@@ -2384,75 +2384,96 @@ function startJubChapterQuiz() {
     startQuizPool(null, { chapters: [selectedJubChapter], types: ['jubjub'], includeStudied: true });
 }
 
-function buildJubPrintDocument(cards, chapter) {
-    const title = `Stack Up - 줍줍 · 챕터 ${chapter} · ${cards.length}문장`;
-    return buildSentencePrintDocument(cards.map(card => ({
-        ...card, memo: jubCollectionMemo(card), source: card.section || PART_LABELS[card.baseType] || 'MS'
-    })), title);
-}
-
-function buildSentencePrintDocument(cards, heading) {
-    const title = escapeCardText(heading);
-    const rows = cards.map((card, index) => {
-        return `<tr>
-            <td class="num-col">${index + 1}</td>
-            <td class="eng-col">
-                <div class="eng-text">${escapeCardText(card.eng)}</div>
-                ${card.ipa ? `<div class="ipa-text">${escapeCardText(card.ipa)}</div>` : ''}
-                <div class="source-text">[출처: ${escapeCardText(card.source)}]</div>
-            </td>
-            <td class="kor-col">
-                <div class="kor-text">${escapeCardText(card.kor)}</div>
-                ${card.memo ? `<div class="memo-text">ℹ️ ${escapeCardText(card.memo)}</div>` : ''}
-            </td>
-        </tr>`;
-    }).join('');
-
-    const content = element('article', 'sentence-print-content');
-    content.innerHTML = `<h2>📑 ${title}</h2>
-        <table>
-            <thead>
-                <tr><th scope="col">No</th><th scope="col">🇺🇸 영어 / 발음기호</th><th scope="col">🇰🇷 한글 뜻 / 📝 메모</th></tr>
-            </thead>
-            <tbody>${rows}</tbody>
-        </table>`;
-    return content;
-}
-
 function printJubCollection() {
     if (!progressReady) return;
-    openSentencePrintDocument(buildJubPrintDocument(cardsInJubChapter(), selectedJubChapter));
+    const chapter = selectedJubChapter;
+    const cards = cardsInJubChapter().map(card => ({
+        ...card, memo: jubCollectionMemo(card), source: card.section || PART_LABELS[card.baseType] || 'MS'
+    }));
+    openSentencePrintDocument(cards, `Stack Up - 줍줍 · 챕터 ${chapter} · ${cards.length}문장`);
 }
 
 const sentencePrintPreview = document.getElementById('sentence-print-preview');
 const sentencePrintScroll = document.getElementById('sentence-print-scroll');
-const sentencePrintPage = document.getElementById('sentence-print-page');
-let sentencePrintReturnFocus;
-let sentencePrintPreviousTitle;
+const sentencePrintStatus = document.getElementById('sentence-print-status');
+const sentencePrintStart = document.getElementById('sentence-print-start');
+const sentencePdfSaveDialog = document.getElementById('sentence-pdf-save');
+const sentencePdfSaveStatus = document.getElementById('sentence-pdf-save-status');
+const sentencePdfShare = document.getElementById('sentence-pdf-share');
+let sentencePdfSession;
 
-function openSentencePrintDocument(content) {
+async function openSentencePrintDocument(cards, title) {
     if (sentencePrintPreview.open) return;
-    sentencePrintReturnFocus = document.activeElement;
-    sentencePrintPreviousTitle ??= document.title;
-    document.title = content.querySelector('h2').textContent.replace(/^📑 /u, '');
-    sentencePrintPage.replaceChildren(content.cloneNode(true));
-    sentencePrintScroll.replaceChildren(content);
-    document.body.classList.add('sentence-preview-open');
+    sentencePdfSession?.controller.abort();
+    const session = { focus: document.activeElement, controller: new AbortController() };
+    sentencePdfSession = session;
+    const { signal } = session.controller;
+    sentencePrintStart.disabled = true;
+    sentencePrintScroll.replaceChildren();
+    sentencePrintStatus.textContent = 'A4 PDF를 만드는 중이에요…';
     sentencePrintPreview.showModal();
     sentencePrintScroll.scrollTop = 0;
+
+    try {
+        const { createSentencePdf, renderSentencePdf } = await import('./pdf-assets/sentence-pdf.mjs');
+        if (signal.aborted) return;
+        const blob = await createSentencePdf(cards, title);
+        if (signal.aborted) return;
+        const name = title.replace(/[<>:"/\\|?*\x00-\x1F]+/g, '-').slice(0, 110).trim() + '.pdf';
+        session.file = new File([blob], name, { type: 'application/pdf' });
+        sentencePrintStart.disabled = false;
+        const count = await renderSentencePdf(session.file, sentencePrintScroll, signal, () => {
+            sentencePrintStatus.textContent = '일부 페이지를 표시하지 못했어요. PDF 파일은 저장할 수 있어요.';
+        });
+        if (!signal.aborted) sentencePrintStatus.textContent = `A4 · ${count}쪽`;
+    } catch (error) {
+        if (signal.aborted) return;
+        console.error('PDF 미리보기 오류:', error);
+        sentencePrintStatus.textContent = session.file
+            ? '미리보기를 표시하지 못했어요. PDF 파일은 저장할 수 있어요.'
+            : 'PDF를 만들지 못했어요. 미리보기를 닫고 다시 열어 주세요.';
+    }
 }
 
-document.getElementById('sentence-print-start').addEventListener('click', () => window.print());
+sentencePrintStart.addEventListener('click', () => {
+    const file = sentencePdfSession?.file;
+    if (!file || sentencePdfSaveDialog.open) return;
+    const canShare = Boolean(navigator.share && navigator.canShare?.({ files: [file] }));
+    document.getElementById('sentence-pdf-name').textContent = file.name;
+    sentencePdfShare.hidden = !canShare;
+    sentencePdfSaveStatus.textContent = canShare
+        ? '공유 메뉴를 열고 ‘파일에 저장’을 선택하면 폴더를 고를 수 있어요.'
+        : '다운로드를 누른 뒤 브라우저의 다운로드 목록에서 확인할 수 있어요.';
+    sentencePdfSaveDialog.showModal();
+});
+
+sentencePdfShare.addEventListener('click', async () => {
+    const file = sentencePdfSession?.file;
+    if (!file) return;
+    try {
+        await navigator.share({ files: [file] });
+    } catch (error) {
+        if (error.name !== 'AbortError' && sentencePdfSaveDialog.open && sentencePdfSession?.file === file) {
+            sentencePdfSaveStatus.textContent = '공유 메뉴를 열지 못했어요. 다운로드를 눌러 저장해 주세요.';
+        }
+    }
+});
+
+document.getElementById('sentence-pdf-download').addEventListener('click', () => {
+    const file = sentencePdfSession?.file;
+    if (!file) return;
+    downloadMissionFile({ file });
+    sentencePdfSaveStatus.textContent = '다운로드를 요청했어요. 브라우저의 다운로드 목록에서 확인해 주세요.';
+});
 
 sentencePrintPreview.addEventListener('close', () => {
     if (sentencePrintPreview.open) return;
-    document.body.classList.remove('sentence-preview-open');
-    sentencePrintPage.replaceChildren();
+    if (sentencePdfSaveDialog.open) sentencePdfSaveDialog.close();
+    const session = sentencePdfSession;
+    sentencePdfSession = undefined;
+    session?.controller.abort();
     sentencePrintScroll.replaceChildren();
-    document.title = sentencePrintPreviousTitle;
-    sentencePrintPreviousTitle = undefined;
-    sentencePrintReturnFocus?.focus({ preventScroll: true });
-    sentencePrintReturnFocus = null;
+    session?.focus?.focus({ preventScroll: true });
 });
 
 function nextJubHarvestMilestone(progress) {
@@ -3797,7 +3818,7 @@ function printExpressionSearch() {
     const name = learningListNames[learningListKind] || '검색 결과';
     const query = expressionSearchInput.value.trim();
     const title = `Stack Up - ${name}${query ? ' · ' + query : ''} · ${cards.length}${learningListKind === 'memos' ? '개' : '문장'}`;
-    openSentencePrintDocument(buildSentencePrintDocument(cards, title));
+    openSentencePrintDocument(cards, title);
 }
 
 expressionSearchInput.addEventListener('input', refreshExpressionSearch);

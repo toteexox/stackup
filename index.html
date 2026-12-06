@@ -22,7 +22,7 @@
         #app-startup-error[hidden] { display: none; }
         .app-starting > :is(.main-content, .sidebar, #login-screen, #scrollTopBtn) { visibility: hidden; }
     </style>
-    <link rel="stylesheet" href="style.css?v=20261206-login-header-fix">
+    <link rel="stylesheet" href="style.css?v=20261206-a4-pdf-save">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=optional" rel="stylesheet">
@@ -30,7 +30,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
-    <script defer src="app.js?v=20261206-login-header-fix"></script>
+    <script defer src="app.js?v=20261206-a4-pdf-save"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -725,17 +725,29 @@
 </dialog>
 <dialog id="sentence-print-preview" aria-labelledby="sentence-print-preview-title">
     <header class="sentence-print-toolbar">
-        <h2 id="sentence-print-preview-title">PDF 미리보기</h2>
+        <h2 id="sentence-print-preview-title">A4 PDF 미리보기</h2>
         <div class="sentence-print-actions">
-            <button type="button" id="sentence-print-start">인쇄 / PDF 저장</button>
+            <button type="button" id="sentence-print-start" disabled>PDF 저장</button>
             <form method="dialog">
                 <button type="submit" autofocus>닫기</button>
             </form>
         </div>
     </header>
+    <p id="sentence-print-status" role="status"></p>
     <div id="sentence-print-scroll" tabindex="0" aria-label="문장 목록 미리보기"></div>
 </dialog>
-<div id="sentence-print-page" aria-hidden="true"></div>
+<dialog id="sentence-pdf-save" class="quiz-tool-dialog" aria-labelledby="sentence-pdf-save-title">
+    <form method="dialog">
+        <h2 id="sentence-pdf-save-title">PDF 저장</h2>
+        <p id="sentence-pdf-name"></p>
+        <p id="sentence-pdf-save-status" role="status"></p>
+        <div class="study-actions">
+            <button type="button" class="study-action" id="sentence-pdf-download">다운로드</button>
+            <button type="button" class="study-action" id="sentence-pdf-share" hidden>공유 메뉴 열기</button>
+            <button type="submit" class="study-action">닫기</button>
+        </div>
+    </form>
+</dialog>
 <div id="scrollTopBtn">🔝</div>
 </body>
 </html>
