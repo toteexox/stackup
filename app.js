@@ -790,8 +790,7 @@ function openTrackerStudy(chapter, part, recordingMission = null) {
     }
     switchMainMode('study', true);
     if (recordingMission) {
-        sidebar.style.display = 'none';
-        sidebar.classList.remove('open');
+        closeStudySidebar();
         document.body.classList.add('mission-study');
         setRecordingMissionDisplay();
     }
@@ -2414,6 +2413,11 @@ async function openSentencePrintDocument(cards, title) {
     sentencePrintPreview.showModal();
     sentencePrintScroll.scrollTop = 0;
 
+    if (location.protocol === 'file:') {
+        sentencePrintStatus.textContent = 'PDF 미리보기와 저장은 Stack Up 웹 주소에서 이용할 수 있어요.';
+        return;
+    }
+
     try {
         const { createSentencePdf, renderSentencePdf } = await import('./pdf-assets/sentence-pdf.mjs');
         if (signal.aborted) return;
@@ -3612,6 +3616,90 @@ async function changeMyPassword(event) {
 
 ;
 /* expression-search.js */
+const stackUpPredicatePattern = (() => {
+const bareEndings = /(?:고(?:는|도|서|있(?:어(?:요)?|는|었다|었어(?:요)?|다))?|거나|든지|지만|지(?:만|는|도|요)?|네요|네|는(?:지|데|군요|다고|대요|다며|답니다|게|건|걸|거(?:야|예요)?|(?:시간|날)(?:에|이|도|은|을|이야)?)?|자(?:고|는)?|자마자|게|기에|기로|기(?:가|는|도|를|만)?|다가|도록|잖아(?:요)?|더라(?:고(?:요)?|도)?|더니|던|던데|니(?:까)?|냐(?:고)?|니라|으?면(?:서|서도)?|으?니(?:까)?|으?려고(?:요)?|으?려면|으?며|으?세요|으?시(?:고|면|니까|죠|나요|더라)?|습니다|습니까|으?십시오)/u.source;
+const connectedEndings = /(?:요|서(?:는|도)?|도|야(?:지|죠|만|요)?|라(?:고|도)?|서야|주(?:다|고|는|면|세요|요)|보(?:다|고|는|면|세요|자|니))?/u.source;
+const pastEndings = /(?:다(?:가|고|면|는|며|니까|는지)?|어(?:요|서(?:는|도)?|도|야(?:지|죠|만)?)?|고(?:는|도)?|지만|지(?:요|만|도)?|죠|네(?:요)?|나(?:요)?|는데|으?니(?:까)?|으?면(?:서)?|을(?:까(?:요)?|지|걸|텐데|지라도)?|던(?:데|가)?|습니다|습니까|겠(?:다|어(?:요)?|네(?:요)?)|더라(?:고(?:요)?|도)?)/u.source;
+const nounEndings = /(?:은|는|이|가|을|를|도|만|까지|부터)?/u.source;
+const futureEndings = /(?:까(?:요)?|래(?:요)?|게(?:요)?|지|수|걸(?:요)?|텐데|뿐|거(?:야|예요|고|라서))?/u.source;
+const likelyNominals = new Set(['가나다', '바다', '마다', '사이다', '소다', '캐나다', '우간다', '판다', '파파야다']);
+const irregularStem = new Map([
+    ['듣','들'], ['걷','걸'], ['묻','물'], ['싣','실'], ['깨닫','깨달'],
+    ['짓','지'], ['낫','나'], ['붓','부'], ['잇','이'],
+    ['돕','도우'], ['곱','고우'], ['덥','더우'], ['춥','추우'], ['어렵','어려우'],
+    ['쉽','쉬우'], ['아름답','아름다우'], ['귀엽','귀여우'], ['고맙','고마우'],
+    ['무섭','무서우'], ['눕','누우'], ['줍','주우'], ['가깝','가까우'], ['즐겁','즐거우']
+]);
+const specialConnections = new Map([
+    ['돕',['도와']], ['곱',['고와']], ['짓',['지어']], ['낫',['나아']], ['붓',['부어']], ['잇',['이어']],
+    ['그렇',['그래']], ['이렇',['이래']], ['저렇',['저래']], ['어떻',['어때']], ['빨갛',['빨개']],
+    ['푸르',['푸르러']], ['이르',['이르러','일러']], ['모르',['몰라']], ['부르',['불러']],
+    ['다르',['달라']], ['고르',['골라']], ['빠르',['빨라']], ['오르',['올라']], ['흐르',['흘러']]
+]);
+
+function lastSyllable(word) {
+    const code = word.charCodeAt(word.length - 1) - 0xac00;
+    return {head: word.slice(0, -1), onset: Math.floor(code / 588), vowel: Math.floor(code / 28) % 21, coda: code % 28};
+}
+function syllable({head, onset, vowel, coda}) {
+    return head + String.fromCharCode(0xac00 + onset * 588 + vowel * 28 + coda);
+}
+function withCoda(word, coda) {
+    const last = lastSyllable(word);
+    return syllable({...last, coda});
+}
+
+function connectedForms(stem) {
+    const {head, onset, vowel, coda} = lastSyllable(stem);
+    if (specialConnections.has(stem)) return specialConnections.get(stem);
+    if (stem.endsWith('하')) return [head + '해', head + '하여'];
+    const vowelEnding = vowel === 0 || vowel === 8 ? '아' : '어';
+    if (coda) return [stem + vowelEnding];
+    if ([0, 1, 4, 5, 6].includes(vowel)) return [stem];
+    if (vowel === 18) {
+        const previous = head && lastSyllable(head).vowel;
+        return [syllable({head, onset, vowel: previous === 0 || previous === 8 ? 0 : 4, coda: 0})];
+    }
+    const contracted = {8: 9, 11: 10, 13: 14, 20: 6}[vowel];
+    return contracted === undefined ? [stem + vowelEnding] :
+        [syllable({head, onset, vowel: contracted, coda: 0}), stem + vowelEnding];
+}
+
+function predicatePattern(term) {
+    const match = /^(?:(.*\S)\s+)?([가-힣]+)다$/u.exec(term);
+    if (!match || likelyNominals.has(match[2] + '다')) return null;
+    const [, prefix, stem] = match;
+    const changedStem = irregularStem.get(stem) || stem;
+    const last = lastSyllable(changedStem);
+    const honorific = last.coda === 8 && changedStem === stem ? withCoda(changedStem, 0) + '시'
+        : changedStem + (last.coda ? '으시' : '시');
+    const stems = [...new Set([stem, changedStem, honorific])];
+    const connected = [...new Set(stems.flatMap(connectedForms))];
+    const patterns = [
+        ...stems.flatMap(form => {
+            const coda = lastSyllable(form).coda;
+            const open = coda === 8 ? withCoda(form, 0) : form;
+            const nForm = coda && coda !== 8 ? form + '은' : withCoda(form, 4);
+            const lForm = coda === 8 ? form : coda ? form + '을' : withCoda(form, 8);
+            const mForm = coda ? form + '음' : withCoda(form, 16);
+            return [
+                form + bareEndings, form + '겠' + pastEndings,
+                nForm + '(?:다|데|지|다고|다며|답니다|줄)?',
+                lForm + futureEndings, mForm + nounEndings,
+                ...(coda === 0 || coda === 8 ? [withCoda(open, 17) + '(?:니다|니까)', open + '는(?:데|지)?'] : [])
+            ];
+        }),
+        ...connected.flatMap(form => [form + connectedEndings, withCoda(form, 20) + pastEndings])
+    ];
+    const escapedPrefix = prefix?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    return new RegExp('(?<![가-힣])' + (escapedPrefix ? escapedPrefix + '\\s+' : '')
+        + '(?:' + patterns.map(pattern => '(?:' + pattern + ')').join('|') + ')(?![가-힣])', 'u');
+}
+
+
+return predicatePattern;
+})();
+
 const expressionSearchDialog = document.getElementById('expression-search-dialog');
 const expressionSearchInput = document.getElementById('expression-search-input');
 const expressionSearchStatus = document.getElementById('expression-search-status');
@@ -3623,6 +3711,907 @@ const expressionSearchPageSize = 40;
 let expressionSearchCatalog;
 let expressionSearchMatches = [];
 let learningListKind = '';
+function registerTextareaResizers(root) {
+    for (const field of root.querySelectorAll('textarea[id]')) {
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'text-area-resize';
+        handle.setAttribute('aria-controls', field.id);
+        const label = [...(field.labels || [])].map(label => label.textContent.trim()).join(' ')
+            || root.getElementById(field.getAttribute('aria-labelledby'))?.textContent.trim();
+        handle.setAttribute('aria-label', (label || '텍스트 입력칸') + ' 높이 조절');
+        handle.title = '위아래로 끌어 높이 조절';
+        const frame = document.createElement('div');
+        frame.className = 'text-area-frame';
+        field.before(frame);
+        frame.append(field, handle);
+        enableTextResize(field, handle);
+    }
+}
+
+function enableTextResize(field, handle) {
+    let drag;
+    function resize(height) {
+        const maximum = Math.max(180, Math.round(window.innerHeight * .75));
+        field.style.height = Math.min(maximum, Math.max(60, height)) + 'px';
+    }
+    handle.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || drag) return;
+        drag = {pointer:event.pointerId, y:event.clientY, height:field.getBoundingClientRect().height};
+        handle.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    handle.addEventListener('pointermove', event => {
+        if (drag?.pointer === event.pointerId) resize(drag.height + event.clientY - drag.y);
+    });
+    for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        handle.addEventListener(eventName, event => {
+            if (drag?.pointer === event.pointerId) drag = undefined;
+        });
+    }
+    handle.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        resize(field.getBoundingClientRect().height + (event.key === 'ArrowDown' ? 28 : -28));
+    });
+}
+
+
+registerTextareaResizers(document);
+
+// Keep each editable field separate so a later edit wins without replacing unrelated drafts.
+function createWritingCloud(uid, chapters) {
+    const ref = userDocument(uid);
+    const journalKey = 'stackup.writing.pending.v1:' + uid;
+    const migrationKey = 'stackup.writing.imported.v1:' + uid;
+    const listeners = new Set();
+    let remote = {};
+    let ready = false;
+    let failed = false;
+    let closed = false;
+    let busy = false;
+    let timer;
+    let sequence = 0;
+    let lastEditTime = 0;
+    let pending = readLocal(journalKey, {});
+    let imported = readLocal(migrationKey, false);
+    const legacy = imported ? {} : legacyDrafts();
+
+    function readLocal(key, fallback) {
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+        catch { return fallback; }
+    }
+    function writeLocal(key, value) {
+        try { localStorage.setItem(key, JSON.stringify(value)); }
+        catch { /* Cloud sync can still proceed without a local journal. */ }
+    }
+    function legacyDrafts() {
+        const result = {};
+        for (const chapter of Object.keys(chapters)) {
+            const data = readLocal('stackup.writing.v1:' + uid + ':' + chapter, null);
+            if (!data) continue;
+            const fields = {};
+            const drafts = {english: data.monologue, ...data.monologueAnswers, ...data.answers};
+            for (const [id, draft] of Object.entries(drafts)) {
+                if (!draft) continue;
+                const input = Array.isArray(draft.sentences)
+                    ? [...draft.sentences, draft.input].filter(Boolean).join('\n') : draft.input;
+                const templates = draft.templates || (draft.refs?.length ? [draft.refs.filter(ref => typeof ref.english === 'string')] : []);
+                for (const [name, value] of Object.entries({input, memo: draft.memo, templates})) {
+                    if (value?.length) fields[id + ':' + name] = {value: JSON.stringify(value), time: 0, token: 'legacy'};
+                }
+            }
+            if (data.personalHints?.length) fields.hints = {value: JSON.stringify(data.personalHints), time: 0, token: 'legacy'};
+            if (Object.keys(fields).length) result[chapter] = fields;
+        }
+        return result;
+    }
+    function latest(a, b) {
+        if (!a) return b;
+        if (!b) return a;
+        return b.time > a.time || b.time === a.time && b.token > a.token ? b : a;
+    }
+    function notify() {
+        for (const {chapter, receive} of listeners) {
+            const cached = remote[chapter] || {};
+            const queue = pending[chapter] || {};
+            const view = {};
+            for (const key of new Set([...Object.keys(cached), ...Object.keys(queue)])) {
+                const item = latest(cached[key], queue[key]);
+                try { view[key] = JSON.parse(item.value); } catch { /* Skip unreadable values. */ }
+            }
+            receive(view, failed ? '동기화하지 못했어요. 연결되면 다시 시도해요.' : '');
+        }
+    }
+
+    function schedule(delay = 450) {
+        clearTimeout(timer);
+        if (!closed && !busy && (Object.keys(pending).length || !imported)) timer = setTimeout(flush, delay);
+    }
+
+    async function flush() {
+        if (busy || closed || auth.currentUser?.uid !== uid) return;
+        busy = true;
+        const queue = pending;
+        const importing = !imported;
+        const importFields = importing ? legacy : {};
+        try {
+            const accepted = await db.runTransaction(async tx => {
+                const stored = (await tx.get(ref)).data()?.stackUpWriting || {};
+                const patch = {};
+                for (const chapter of new Set([...Object.keys(importFields), ...Object.keys(queue)])) {
+                    const updates = {};
+                    const server = stored[chapter] || {};
+                    for (const [key, item] of Object.entries(importFields[chapter] || {})) {
+                        if (!Object.hasOwn(server, key)) updates[key] = item;
+                    }
+                    for (const [key, item] of Object.entries(queue[chapter] || {})) {
+                        const previous = updates[key] || server[key];
+                        if (latest(previous, item) === item) updates[key] = item;
+                    }
+                    if (Object.keys(updates).length) patch[chapter] = updates;
+                }
+                if (Object.keys(patch).length) tx.set(ref, {stackUpWriting: patch}, {merge: true});
+                return {stored, patch};
+            });
+            for (const [chapter, fields] of Object.entries({...accepted.stored, ...accepted.patch})) {
+                const current = {...accepted.stored[chapter], ...accepted.patch[chapter]};
+                remote[chapter] ||= {};
+                for (const [key, item] of Object.entries(current)) {
+                    remote[chapter][key] = latest(remote[chapter][key], item);
+                }
+            }
+            const remaining = {};
+            for (const [chapter, fields] of Object.entries(pending)) {
+                const unacknowledged = Object.fromEntries(Object.entries(fields).filter(([key, item]) => queue[chapter]?.[key] !== item));
+                if (Object.keys(unacknowledged).length) remaining[chapter] = unacknowledged;
+            }
+            pending = remaining;
+            writeLocal(journalKey, pending);
+            if (importing) {
+                imported = true;
+                writeLocal(migrationKey, true);
+            }
+            failed = false;
+            ready = true;
+        } catch {
+            failed = true;
+        } finally {
+            busy = false;
+            notify();
+            schedule(failed ? 8000 : 0);
+        }
+    }
+
+    const stop = ref.onSnapshot(snapshot => {
+        if (closed || snapshot.metadata.hasPendingWrites) return;
+        const next = snapshot.data()?.stackUpWriting || {};
+        for (const [chapter, fields] of Object.entries(next)) {
+            const current = remote[chapter] ||= {};
+            for (const [key, item] of Object.entries(fields)) current[key] = latest(current[key], item);
+        }
+        ready ||= !snapshot.metadata.fromCache;
+        if (ready) schedule(0);
+        notify();
+    }, () => { failed = true; notify(); schedule(8000); });
+    const online = () => schedule(0);
+    window.addEventListener('online', online);
+    schedule();
+
+    return {
+        watch(chapter, receive) {
+            const listener = {chapter, receive};
+            listeners.add(listener);
+            notify();
+            return () => listeners.delete(listener);
+        },
+        edit(chapter, changes) {
+            lastEditTime = Math.max(Date.now(), lastEditTime + 1);
+            const token = crypto.randomUUID?.() || String(++sequence) + Math.random();
+            const items = Object.fromEntries(Object.entries(changes).map(([key, value]) =>
+                [key, {value: JSON.stringify(value), time: lastEditTime, token}]));
+            pending = {...pending, [chapter]: {...pending[chapter], ...items}};
+            writeLocal(journalKey, pending);
+            schedule();
+        },
+        close() {
+            closed = true;
+            stop();
+            clearTimeout(timer);
+            window.removeEventListener('online', online);
+            listeners.clear();
+        }
+    };
+}
+
+// LHT writing workspace
+const initStackUpWriting = (() => {
+    'use strict';
+    return function initStackUpWriting({host, accountId, catalog, workbook, markup, registerTextareaResizers}) {
+        const root = host.attachShadow({mode:'open'});
+        let account = '';
+        let chapter = '01';
+        let cloud, stopWatching;
+        const unsaved = new Map();
+        function visit(next) {
+            stopWatching?.();
+            chapter = next;
+            root.innerHTML = markup;
+            if (!unsaved.has(chapter)) unsaved.set(chapter, new Map());
+            stopWatching = renderChapter(root, account, chapter, catalog, workbook, visit, cloud, unsaved.get(chapter));
+        }
+        function hide() {
+            root.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+            host.hidden = true;
+        }
+        return {
+            show() {
+                const nextAccount = accountId();
+                if (!nextAccount) return;
+                host.hidden = false;
+                if (nextAccount === account) return;
+                cloud?.close();
+                unsaved.clear();
+                account = nextAccount;
+                cloud = account.startsWith('test:') ? null : createWritingCloud(account, workbook);
+                visit('01');
+            },
+            hide,
+            reset() {
+                hide();
+                account = '';
+                stopWatching?.();
+                cloud?.close();
+                cloud = null;
+                unsaved.clear();
+                root.replaceChildren();
+            }
+        };
+
+        function renderChapter(root, account, chapter, catalog, workbook, visit, cloud, unsaved) {
+            const el = id => root.getElementById(id);
+            const storageKey = 'stackup.writing.v1:' + account + ':' + chapter;
+            const blank = () => ({ memo: '', input: '', templates: [] });
+            const {monologueQuestions, questions, workbookReferences} = workbook[chapter];
+            el('chapter-caption').replaceChildren(document.createTextNode('CHAPTER ' + chapter + ' '), element('span', workbook[chapter].title));
+            const stages = [
+                ...monologueQuestions.map((question, index) => ({ ...question, step: 1, name: 'Q' + (index + 1) })),
+                ...questions.map((question, index) => ({ ...question, step: 2, name: 'LHT' + (index + 1) }))
+            ];
+            const defaults = {
+                step: 1, monologueQuestion: 'english',
+                monologue: blank(), monologueAnswers: {}, question: questions[0].id,
+                answers: {}, personalHints: []
+            };
+            let state = defaults;
+            try {
+                const saved = JSON.parse(localStorage.getItem(storageKey));
+                if (saved) {
+                    state = { ...defaults, ...saved };
+                    delete state.completed;
+                    delete state.finished;
+                    delete state.unlocked;
+                    for (const item of [state.monologue, ...Object.values(state.monologueAnswers), ...Object.values(state.answers)]) {
+                        if (Array.isArray(item.sentences)) item.input = [...item.sentences, item.input].filter(Boolean).join('\n');
+                        if (!Array.isArray(item.templates)) {
+                            const refs = (item.refs || []).filter(ref => typeof ref.english === 'string' && /[.!?…]/.test(ref.english));
+                            item.templates = refs.length ? [refs] : [];
+                        }
+                        delete item.sentences;
+                        delete item.refs;
+                    }
+                }
+            } catch {}
+            if (!questions.some(question => question.id === state.question)) state.question = questions[0].id;
+
+            const composer = el('english');
+            const templateDialog = el('template-dialog');
+            const searchDialog = el('search-dialog');
+            const searchQuery = el('query');
+            const confirmation = el('confirm-dialog');
+            let selectedTemplate = -1;
+            let visibleResults = 16;
+            let deleteIndex = -1;
+
+            function cacheDrafts() {
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(state));
+                } catch { /* Account synchronization handles storage errors separately. */ }
+            }
+
+            function save(name) {
+                cacheDrafts();
+                if (name === 'hints') cloud?.edit(chapter, {hints: state.personalHints});
+                else cloud?.edit(chapter, {[activeStage().id + ':' + name]: draft()[name]});
+            }
+
+            function draftFor(id) {
+                if (id === 'english') return state.monologue;
+                return monologueQuestions.some(question => question.id === id) ? state.monologueAnswers[id] : state.answers[id];
+            }
+
+            function draft() {
+                if (state.step === 2) return state.answers[state.question] ||= blank();
+                return state.monologueQuestion === 'english' ? state.monologue : (state.monologueAnswers[state.monologueQuestion] ||= blank());
+            }
+
+            function element(tag, value) {
+                const output = document.createElement(tag);
+                if (value != null) output.textContent = value;
+                return output;
+            }
+
+            function button(label, callback, accessibleName) {
+                const output = element('button', label);
+                output.type = 'button';
+                if (accessibleName) output.setAttribute('aria-label', accessibleName);
+                if (callback) output.addEventListener('click', callback);
+                return output;
+            }
+
+            function confirmChange(message, label, callback, returnFocus) {
+                el('confirm-message').textContent = message;
+                el('confirm-action').textContent = label;
+                confirmation.returnValue = '';
+                confirmation.addEventListener('close', () => {
+                    if (confirmation.returnValue === 'confirm') callback();
+                    else returnFocus?.focus();
+                }, { once: true });
+                confirmation.showModal();
+            }
+
+            function answerVisible(visible) {
+                composer.hidden = !visible;
+                el('answer-toggle').setAttribute('aria-expanded', String(visible));
+            }
+
+            registerTextareaResizers(root);
+
+            function hasAnswer(text) {
+                return text.split('\n').some(line => /[A-Za-z]+\s+[A-Za-z]/.test(line) && !line.includes('___'));
+            }
+
+            const stopButtons = stages.map(stage => {
+                const stop = button(stage.name, () => goTo(stage));
+                el('progress-stops').append(stop);
+                return stop;
+            });
+
+            function activeStage() {
+                const id = state.step === 2 ? state.question : state.monologueQuestion;
+                return stages.find(stage => stage.id === id) || stages[0];
+            }
+
+            function renderStageButtons() {
+                const current = activeStage();
+                for (const [index, stage] of stages.entries()) {
+                    const stop = stopButtons[index];
+                    const complete = hasAnswer(draftFor(stage.id)?.input || '');
+                    stop.classList.toggle('is-complete', complete);
+                    if (stage === current) stop.setAttribute('aria-current', 'step');
+                    else stop.removeAttribute('aria-current');
+                    stop.setAttribute('aria-label', stage.name + (complete ? ' 완료' : ''));
+                }
+            }
+
+            function render() {
+                const current = activeStage();
+                renderStageButtons();
+                el('question-number').textContent = current.name;
+                el('question-text').textContent = current.text;
+                refreshDraftInputs();
+                answerVisible(true);
+            }
+
+            function goTo(stage) {
+                state.step = stage.step;
+                if (stage.step === 1) state.monologueQuestion = stage.id;
+                else state.question = stage.id;
+                cacheDrafts();
+                render();
+            }
+
+            const saveAnswer = el('writing-save');
+            function refreshDraftInputs() {
+                const buffered = unsaved.get(activeStage().id) || {};
+                const record = draft();
+                const memo = buffered.memo ?? record.memo;
+                const input = buffered.input ?? record.input;
+                if (el('memo').value !== memo) el('memo').value = memo;
+                if (composer.value !== input) composer.value = input;
+                saveAnswer.disabled = !Object.keys(buffered).length;
+            }
+
+            function bufferEdit(name, value) {
+                const id = activeStage().id;
+                const buffered = unsaved.get(id) || {};
+                if (draft()[name] === value) delete buffered[name];
+                else buffered[name] = value;
+                if (Object.keys(buffered).length) unsaved.set(id, buffered);
+                else unsaved.delete(id);
+                saveAnswer.disabled = !unsaved.has(id);
+            }
+
+            saveAnswer.onclick = () => {
+                const id = activeStage().id;
+                const buffered = unsaved.get(id);
+                if (!buffered) return;
+                Object.assign(draft(), buffered);
+                unsaved.delete(id);
+                cacheDrafts();
+                cloud?.edit(chapter, Object.fromEntries(Object.entries(buffered).map(([key, value]) => [id + ':' + key, value])));
+                saveAnswer.disabled = true;
+                renderStageButtons();
+            };
+
+            el('answer-toggle').onclick = () => answerVisible(composer.hidden);
+            el('memo').oninput = () => bufferEdit('memo', el('memo').value);
+            composer.oninput = () => bufferEdit('input', composer.value);
+
+            function workbookLines() {
+                return (monologueQuestions.find(question => question.id === state.monologueQuestion) || monologueQuestions[0]).templates;
+            }
+
+            function workbookTemplateLine(stem) {
+                const line = stem.includes('___') ? stem.trim() : stem.trim() + ' ___';
+                return /[.!?]$/.test(line) ? line : line + '.';
+            }
+
+            function activeTemplate() {
+                return draft().templates[selectedTemplate];
+            }
+
+            // Both hold interactions use the pointer so a finger drag and a mouse drag behave the same.
+            function onHold(target, callbacks) {
+                let pointer = null, start, timer, held = false, suppress = false;
+                target.addEventListener('pointerdown', event => {
+                    if (event.button !== 0 || pointer !== null) return;
+                    suppress = false;
+                    pointer = event.pointerId;
+                    start = { x: event.clientX, y: event.clientY };
+                    target.setPointerCapture(pointer);
+                    timer = setTimeout(() => {
+                        held = suppress = true;
+                        callbacks.start();
+                    }, 380);
+                });
+                target.addEventListener('pointermove', event => {
+                    if (event.pointerId !== pointer) return;
+                    if (held) callbacks.move?.(event);
+                    else if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) clearTimeout(timer);
+                });
+                const stop = event => {
+                    if (event.pointerId !== pointer) return;
+                    clearTimeout(timer);
+                    pointer = null;
+                    if (held) callbacks.end?.(event.type === 'pointerup');
+                    held = false;
+                };
+                for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, stop);
+                target.addEventListener('contextmenu', event => event.preventDefault());
+                target.addEventListener('click', event => {
+                    if (suppress && event.detail) {
+                        event.preventDefault();
+                        event.stopImmediatePropagation();
+                        suppress = false;
+                    }
+                }, true);
+            }
+
+            function renderTemplates() {
+                const tabs = el('template-tabs');
+                tabs.replaceChildren();
+                const base = button('기본 템플릿', () => selectTemplate(-1, true));
+                base.setAttribute('aria-pressed', String(selectedTemplate === -1));
+                tabs.append(base);
+                draft().templates.forEach((_, index) => {
+                    const wrapper = element('div');
+                    wrapper.className = 'template-tab';
+                    const tab = button('템플릿 ' + (index + 1), () => selectTemplate(index, true));
+                    tab.setAttribute('aria-pressed', String(selectedTemplate === index));
+                    const remove = button('×', () => confirmChange('이 템플릿을 정말 삭제할까요?', '삭제', () => {
+                        const templates = draft().templates;
+                        templates.splice(index, 1);
+                        if (selectedTemplate === index) selectedTemplate = -1;
+                        else if (selectedTemplate > index) selectedTemplate -= 1;
+                        deleteIndex = -1;
+                        save('templates');
+                        selectTemplate(selectedTemplate, true);
+                    }, remove), '템플릿 ' + (index + 1) + ' 삭제');
+                    remove.className = 'remove-template';
+                    remove.hidden = deleteIndex !== index;
+                    const reveal = () => {
+                        deleteIndex = index;
+                        tabs.querySelectorAll('.remove-template').forEach(other => { other.hidden = other !== remove; });
+                    };
+                    onHold(tab, {start: reveal});
+                    tab.addEventListener('keydown', event => {
+                        if (event.key !== 'Delete') return;
+                        event.preventDefault();
+                        reveal();
+                        remove.focus();
+                    });
+                    wrapper.append(tab, remove);
+                    tabs.append(wrapper);
+                });
+                const list = el('template-list');
+                list.hidden = selectedTemplate !== -1;
+                list.replaceChildren(...workbookLines().map(([stem, hint]) => {
+                    const line = element('li', workbookTemplateLine(stem));
+                    line.append(element('small', hint));
+                    return line;
+                }));
+                el('personal-template').hidden = selectedTemplate === -1;
+                renderPins();
+            }
+
+            function selectTemplate(index, focus = false) {
+                selectedTemplate = index;
+                deleteIndex = -1;
+                renderTemplates();
+                if (focus) el('template-tabs').querySelector('[aria-pressed="true"]').focus();
+            }
+
+            function addTemplate() {
+                draft().templates.push([]);
+                selectedTemplate = draft().templates.length - 1;
+                save('templates');
+                renderTemplates();
+            }
+
+            function pinButton(eng, active, action) {
+                const pin = button('📍', action, (active ? '핀 해제: ' : '핀 고정: ') + eng);
+                pin.className = 'pin';
+                pin.setAttribute('aria-pressed', String(active));
+                return pin;
+            }
+
+            function togglePin(ref, focus) {
+                const refs = activeTemplate();
+                const index = refs?.findIndex(item => item.english === ref.english) ?? -1;
+                if (index >= 0) {
+                    confirmChange('이 문장의 핀을 해제할까요?', '핀 해제', () => {
+                        refs.splice(index, 1);
+                        refreshPins(ref);
+                    }, focus);
+                    return;
+                }
+                if (!refs) addTemplate();
+                activeTemplate().push(ref);
+                refreshPins(ref);
+            }
+
+            function refreshPins(ref) {
+                save('templates');
+                renderPins();
+                if (searchDialog.open) {
+                    renderSearch();
+                    const pin = [...el('results').querySelectorAll('.pin')].find(button => button.dataset.english === ref.english);
+                    (pin || searchQuery).focus({preventScroll:true});
+                } else {
+                    (el('saved-refs').querySelector('.pin') || el('search-open')).focus({preventScroll:true});
+                }
+            }
+
+            function enableDrag(list, handle, row, index, move) {
+                let pointer = null;
+                let origin, preview, liftOffset, previewLeft;
+                let destination = index;
+
+                handle.addEventListener('pointerdown', event => {
+                    if (event.button !== 0 || pointer !== null || list.children.length < 2) return;
+                    pointer = event.pointerId;
+                    origin = {x: event.clientX, y: event.clientY};
+                    destination = index;
+                    handle.setPointerCapture(pointer);
+                });
+
+                function markPosition(y) {
+                    const rows = Array.from(list.children);
+                    const position = rows.findIndex(item => {
+                        const box = item.getBoundingClientRect();
+                        return y < box.top + box.height / 2;
+                    });
+                    const slot = position < 0 ? rows.length : position;
+                    destination = slot > index ? slot - 1 : slot;
+                    const marker = slot === rows.length ? rows[rows.length - 1] : rows[slot];
+                    rows.forEach(item => {
+                        item.classList.toggle('drop-before', destination !== index && item === marker && slot !== rows.length);
+                        item.classList.toggle('drop-after', destination !== index && item === marker && slot === rows.length);
+                    });
+                }
+
+                handle.addEventListener('pointermove', event => {
+                    if (event.pointerId !== pointer) return;
+                    const distance = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
+                    if (!preview) {
+                        if (distance < 3) return;
+                        const box = row.getBoundingClientRect();
+                        liftOffset = origin.y - box.top;
+                        previewLeft = box.left;
+                        preview = element('div', row.querySelector('strong').textContent);
+                        preview.className = 'drag-preview';
+                        preview.setAttribute('aria-hidden', 'true');
+                        preview.style.width = box.width + 'px';
+                        templateDialog.append(preview);
+                        row.classList.add('is-dragging');
+                    }
+                    preview.style.left = previewLeft + 'px';
+                    preview.style.top = (event.clientY - liftOffset) + 'px';
+                    const bounds = templateDialog.getBoundingClientRect();
+                    if (event.clientY > bounds.bottom - 25) templateDialog.scrollTop += 14;
+                    if (event.clientY < bounds.top + 25) templateDialog.scrollTop -= 14;
+                    markPosition(event.clientY);
+                });
+
+                function finish(event) {
+                    if (event.pointerId !== pointer) return;
+                    pointer = null;
+                    if (!preview) return;
+                    preview.remove();
+                    preview = null;
+                    row.classList.remove('is-dragging');
+                    list.querySelector('.drop-before,.drop-after')?.classList.remove('drop-before','drop-after');
+                    if (event.type === 'pointerup') move(destination);
+                }
+                for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, finish);
+                handle.addEventListener('contextmenu', event => event.preventDefault());
+            }
+
+            function renderPins() {
+                const refs = activeTemplate() || [];
+                const list = el('saved-refs');
+                el('insert-template').disabled = selectedTemplate !== -1 && !refs.length;
+                list.replaceChildren(...refs.map((ref, index) => {
+                    const row = element('li');
+                    const handle = button('⠿', null, '문장 ' + (index + 1) + ' 이동. 끌거나 위아래 방향키를 사용하세요.');
+                    handle.className = 'drag-handle';
+                    function move(nextIndex) {
+                        if (nextIndex < 0 || nextIndex >= refs.length || nextIndex === index) return;
+                        refs.splice(nextIndex, 0, refs.splice(index, 1)[0]);
+                        save('templates');
+                        renderPins();
+                        list.children[nextIndex].querySelector('.drag-handle').focus({preventScroll:true});
+                    }
+                    handle.addEventListener('keydown', event => {
+                        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                        event.preventDefault();
+                        move(index + (event.key === 'ArrowUp' ? -1 : 1));
+                    });
+                    enableDrag(list, handle, row, index, move);
+                    const pin = pinButton(ref.english, true, () => togglePin(ref, pin));
+                    row.append(handle, pin, element('strong', ref.english));
+                    return row;
+                }));
+            }
+
+            function normalize(value) {
+                return value.trim().normalize('NFKC').toLowerCase();
+            }
+            // Expand Korean dictionary-form queries with common endings, at word boundaries.
+            function findSentences(term) {
+                if (!term) return [];
+                const pattern = stackUpPredicatePattern(term);
+                const exact = [];
+                const inflected = [];
+                for (const ref of catalog()) {
+                    const korean = normalize(ref.korean);
+                    if (normalize(ref.english).includes(term) || korean.includes(term)) exact.push(ref);
+                    else if (pattern?.test(korean)) inflected.push(ref);
+                }
+                return [...exact, ...inflected];
+            }
+
+            function renderSearch() {
+                const term = normalize(searchQuery.value);
+                const matches = findSentences(term);
+                el('result-status').textContent = !term ? ''
+                    : matches.length ? '영어 문장 ' + matches.length + '개' : '일치하는 영어 문장이 없어요.';
+                el('more').hidden = matches.length <= visibleResults;
+                const refs = activeTemplate() || [];
+                el('results').replaceChildren(...matches.slice(0, visibleResults).map(ref => {
+                    const row = element('li');
+                    const active = refs.some(item => item.english === ref.english);
+                    const pin = pinButton(ref.english, active, () => togglePin(ref, pin));
+                    pin.dataset.english = ref.english;
+                    const copy = element('div');
+                    copy.append(element('strong', ref.english), element('p', ref.korean + ' (CH' + ref.chapter + ' ' + ref.part + ')'));
+                    row.append(pin, copy);
+                    return row;
+                }));
+            }
+            el('search-open').onclick = () => {
+                visibleResults = 16;
+                searchQuery.value = '';
+                renderSearch();
+                searchDialog.showModal();
+            };
+            searchQuery.oninput = () => { visibleResults = 16; renderSearch(); };
+            el('more').onclick = () => {
+                visibleResults += 16;
+                renderSearch();
+                el('results').children[visibleResults - 16]?.querySelector('.pin').focus();
+            };
+            el('template-open').onclick = () => {
+                selectTemplate(-1);
+                templateDialog.showModal();
+            };
+            el('add-template').onclick = () => {
+                addTemplate();
+                el('template-tabs').querySelector('[aria-pressed="true"]').focus();
+            };
+            el('insert-template').onclick = () => {
+                const template = selectedTemplate === -1 ? workbookLines().map(([stem]) => workbookTemplateLine(stem))
+                    : activeTemplate().map(ref => ref.english);
+                const prior = composer.value.trimEnd();
+                const lines = new Set(prior.split('\n').map(line => line.trim()));
+                composer.value = [prior, template.filter(line => !lines.has(line)).join('\n')].filter(Boolean).join('\n\n');
+                bufferEdit('input', composer.value);
+                templateDialog.close();
+                answerVisible(true);
+                composer.focus();
+                const blankAt = composer.value.indexOf('___', prior.length);
+                if (blankAt >= 0) composer.setSelectionRange(blankAt, blankAt + 3);
+            };
+            const hintDialog = el('hint-dialog');
+            const hintForm = el('hint-form');
+            const hintEnglish = el('hint-english');
+            const hintKorean = el('hint-korean');
+            const hintList = el('workbook-refs');
+            const hintAdd = el('hint-add');
+            const hintEntryDialog = el('hint-entry-dialog');
+
+            function hintCard(ref, personal = false) {
+                const row = element('li');
+                if (personal) row.className = 'personal-hint';
+                const term = element('strong', ref.english);
+                term.lang = 'en';
+                row.append(term);
+                if (ref.korean) row.append(element('span', ref.korean));
+                return row;
+            }
+
+            function renderHintList() {
+                hintList.replaceChildren(
+                    ...[...state.personalHints].reverse().map(ref => hintCard(ref, true)),
+                    ...workbookReferences.map(ref => hintCard(ref))
+                );
+            }
+            renderHintList();
+
+            el('hint-open').onclick = () => hintDialog.showModal();
+            hintAdd.onclick = () => {
+                hintForm.reset();
+                hintEnglish.setCustomValidity('');
+                hintEntryDialog.showModal();
+            };
+            el('hint-cancel').onclick = () => hintEntryDialog.close();
+            hintEnglish.oninput = () => hintEnglish.setCustomValidity('');
+            hintKorean.oninput = () => hintEnglish.setCustomValidity('');
+            hintForm.onsubmit = event => {
+                event.preventDefault();
+                const ref = {english: hintEnglish.value.trim(), korean: hintKorean.value.trim()};
+                if (!ref.english) {
+                    hintEnglish.setCustomValidity('영어 단어나 표현을 입력해 주세요.');
+                    hintEnglish.reportValidity();
+                    return;
+                }
+                const duplicate = [...workbookReferences, ...state.personalHints].some(item =>
+                    normalize(item.english) === normalize(ref.english) && normalize(item.korean) === normalize(ref.korean));
+                if (duplicate) {
+                    hintEnglish.setCustomValidity('이미 추가된 참고단어예요.');
+                    hintEnglish.reportValidity();
+                    return;
+                }
+                state.personalHints.push(ref);
+                hintList.prepend(hintCard(ref, true));
+                save('hints');
+                hintEntryDialog.close();
+                hintDialog.scrollTop = 0;
+            };
+
+            const colors = ['#c2e5fc','#afc9fb','#798de2','#c7e293','#a4d39f','#b2e4dd'];
+            for (const [index, id] of Object.keys(workbook).sort().entries()) {
+                const tab = button('', () => visit(id), 'Chapter ' + id);
+                tab.append(element('span', 'CH ' + id));
+                tab.style.setProperty('--cover', colors[index % colors.length]);
+                if (id === chapter) tab.setAttribute('aria-current', 'page');
+                el('chapter-index').append(tab);
+            }
+            render();
+            return cloud?.watch(chapter, (fields, error) => {
+                const current = activeStage();
+                let templatesChanged = false;
+                for (const stage of stages) {
+                    const group = stage.step === 2 ? state.answers : state.monologueAnswers;
+                    for (const name of ['input', 'memo', 'templates']) {
+                        const key = stage.id + ':' + name;
+                        if (!Object.hasOwn(fields, key)) continue;
+                        const record = stage.id === 'english' ? state.monologue : (group[stage.id] ||= blank());
+                        if (JSON.stringify(record[name]) === JSON.stringify(fields[key])) continue;
+                        record[name] = fields[key];
+                        if (stage !== current) continue;
+                        if (name === 'templates') templatesChanged = true;
+                    }
+                }
+                if (fields.hints && JSON.stringify(state.personalHints) !== JSON.stringify(fields.hints)) {
+                    state.personalHints = fields.hints;
+                    renderHintList();
+                }
+                if (templatesChanged && templateDialog.open) {
+                    if (selectedTemplate >= draft().templates.length) selectedTemplate = -1;
+                    renderTemplates();
+                    if (searchDialog.open) renderSearch();
+                }
+                el('save-status').textContent = error;
+                refreshDraftInputs();
+                renderStageButtons();
+                cacheDrafts();
+            });
+        }
+    };
+})();
+
+const writingHost = document.getElementById('stackup-writing');
+let writingWorkspace;
+let writingLoad;
+
+function loadWritingScript(file) {
+    return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = file + '?v=20261207-lht-account-save';
+        script.onload = resolve;
+        script.onerror = () => {
+            script.remove();
+            reject(new Error(file + ' 로딩 실패'));
+        };
+        document.head.append(script);
+    });
+}
+
+async function openWritingWorkspace() {
+    writingHost.hidden = false;
+    if (writingWorkspace) {
+        writingWorkspace.show();
+        return;
+    }
+    writingHost.textContent = '작문 연습장을 준비하고 있어요.';
+    try {
+        if (typeof stackUpWritingWorkbook === 'undefined') {
+            writingLoad ??= loadWritingScript('lht-workbook.js');
+            await writingLoad;
+        }
+        if (currentAppMode !== 'lht' || !currentUserUid || writingHost.hidden) return;
+        writingHost.textContent = '';
+        writingWorkspace ??= initStackUpWriting({
+            host: writingHost,
+            accountId: () => currentUserUid && (testMode ? 'test:' + currentUserUid : currentUserUid),
+            workbook: stackUpWritingWorkbook,
+            registerTextareaResizers,
+            markup: document.getElementById('stackup-writing-view').innerHTML,
+            catalog: () => {
+                const entries = [...getExpressionSearchCatalog(), ...savedJubs.filter(jub => jub?.ch)
+                    .map(jub => expressionSearchEntry(makeJubCard(jub), '줍줍'))];
+                const seen = new Set();
+                return entries.flatMap(entry => {
+                    if (!entry.english || !entry.korean || seen.has(entry.english)) return [];
+                    seen.add(entry.english);
+                    return [{english: entry.english, korean: entry.korean, chapter: entry.card.wk, part: entry.area}];
+                });
+            }
+        });
+        writingWorkspace.show();
+    } catch (error) {
+        writingLoad = null;
+        if (currentAppMode !== 'lht' || writingHost.hidden) return;
+        writingHost.textContent = '작문 연습장을 열지 못했어요. LHT 탭을 다시 눌러 주세요.';
+        console.error(error);
+    }
+}
+function hideWritingWorkspace() {
+    writingWorkspace?.hide();
+    writingHost.hidden = true;
+}
 const learningListNames = { originals: '줍줍 문장', variants: '변형 문장', memos: '상황 메모' };
 
 function normalizeExpressionSearch(text) {
@@ -3694,10 +4683,15 @@ function refreshExpressionSearch() {
         ...getExpressionSearchCatalog(), ...savedJubs.filter(jub => jub?.ch).map(jub =>
             expressionSearchEntry(makeJubCard(jub), '줍줍'))
     ];
-    expressionSearchMatches = entries.filter(entry =>
-        !query || entry.englishSearch.includes(query) || entry.koreanSearch.includes(query) ||
-        (learningListKind === 'memos' && normalizeExpressionSearch(entry.memo).includes(query))
-    );
+    const alternate = typeof stackUpPredicatePattern === 'function' ? stackUpPredicatePattern(query) : null;
+    const exact = [];
+    const inflected = [];
+    for (const entry of entries) {
+        const memo = learningListKind === 'memos' ? normalizeExpressionSearch(entry.memo) : '';
+        if (!query || entry.englishSearch.includes(query) || entry.koreanSearch.includes(query) || memo.includes(query)) exact.push(entry);
+        else if (alternate && (alternate.test(entry.koreanSearch) || alternate.test(memo))) inflected.push(entry);
+    }
+    expressionSearchMatches = [...exact, ...inflected];
     const count = expressionSearchMatches.length.toLocaleString('ko-KR');
     expressionSearchStatus.textContent = learningListKind
         ? (expressionSearchMatches.length ? `${count}${learningListKind === 'memos' ? '개' : '문장'}`
@@ -3818,7 +4812,7 @@ function printExpressionSearch() {
     const name = learningListNames[learningListKind] || '검색 결과';
     const query = expressionSearchInput.value.trim();
     const title = `Stack Up - ${name}${query ? ' · ' + query : ''} · ${cards.length}${learningListKind === 'memos' ? '개' : '문장'}`;
-    openSentencePrintDocument(cards, title);
+    void openSentencePrintDocument(cards, title);
 }
 
 expressionSearchInput.addEventListener('input', refreshExpressionSearch);
@@ -3857,6 +4851,8 @@ expressionSearchMore.addEventListener('click', () => {
                 await initializeSignedInHome(user);
             } else {
                 testMode = false;
+                writingWorkspace?.reset();
+                hideWritingWorkspace();
                 currentUserUid = null;
                 currentMemberId = '';
                 missionPromptOwner = '';
@@ -3873,9 +4869,8 @@ expressionSearchMore.addEventListener('click', () => {
                 clearMissionState();
                 sessionRecordCache.forEach(url => URL.revokeObjectURL(url));
                 sessionRecordCache.clear();
-                document.body.classList.add('showing-login');
                 loginScreen.style.display = 'flex';
-                document.querySelector('.main-content').inert = true;
+                document.querySelector('.main-content').inert = false;
                 document.getElementById('app-startup-error').hidden = true;
                 document.body.classList.remove('app-starting');
                 clearHomePreview();
@@ -3903,12 +4898,13 @@ expressionSearchMore.addEventListener('click', () => {
         const main = document.querySelector('.main-content');
         try {
             const preview = requestedTestMode ? null : readHomePreview(user.uid);
-            if (preview) {
+            if (!requestedTestMode) {
                 main.inert = true;
-                showEntryScreen(preview);
+                const pending = element('p', 'mission-empty', '학습 기록을 불러오고 있어요.');
+                showEntryScreen(preview || [[pending], []]);
                 headerActions.hidden = false;
                 loginScreen.style.display = 'none';
-                document.body.classList.remove('app-starting', 'showing-login');
+                document.body.classList.remove('app-starting');
             }
             let recordings = requestedTestMode ? null : restoreMissionRecordings(user.uid);
             const adminAccess = checkAdminAccess(user.uid);
@@ -3927,12 +4923,12 @@ expressionSearchMore.addEventListener('click', () => {
             currentMemberId = typeof profileData.userId === 'string' ? profileData.userId : '';
             const progress = testMode ? readTestProgress() : profileData;
             applyLoadedProgress(progress);
-            if (preview) renderStackUpHome();
+            if (!requestedTestMode) renderStackUpHome();
             else showEntryScreen();
             main.inert = false;
             headerActions.hidden = false;
             loginScreen.style.display = 'none';
-            document.body.classList.remove('app-starting', 'showing-login');
+            document.body.classList.remove('app-starting');
             setFirstPasswordChange(profileData.passwordChanged === false);
             void recordings.then(() => {
                 if (initialMissionRecordings === recordings) initialMissionRecordings = null;
@@ -4043,7 +5039,7 @@ expressionSearchMore.addEventListener('click', () => {
 
     // 💡 첫 진입 화면 제어 (엔트리 화면 모드 탭 완벽 숨김 + 스크롤 최상단 3단 리셋)
     function syncMainModeTabs(mode) {
-        for (const tab of ['study', 'quiz', 'jub']) {
+        for (const tab of ['study', 'quiz', 'jub', 'lht']) {
             const button = document.getElementById('btn-' + tab + '-mode');
             button.classList.toggle('active', mode === tab);
             button.setAttribute('aria-pressed', mode === tab);
@@ -4055,6 +5051,7 @@ expressionSearchMore.addEventListener('click', () => {
         isQuizMode = false;
         syncMainModeTabs('home');
         document.getElementById('jub-collection').hidden = true;
+        hideWritingWorkspace();
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -4082,7 +5079,7 @@ expressionSearchMore.addEventListener('click', () => {
         quizPlayArea.style.display = 'none';
         mypageArea.style.display = 'none';
         practiceBarSection.style.display = 'none';
-        sidebar.style.display = 'none';
+        closeStudySidebar();
         
         document.body.classList.remove('quiz-mode-active');
         stopAll();
@@ -4174,11 +5171,12 @@ expressionSearchMore.addEventListener('click', () => {
         } else {
             updateMyPageStatisticsUI();
             document.getElementById('jub-collection').hidden = true;
+            hideWritingWorkspace();
             mainStudyContainer.style.display = 'none';
             quizSetupArea.style.display = 'none';
             quizPlayArea.style.display = 'none';
             setStudyToolbarVisible(false);
-            sidebar.style.display = 'none';
+            closeStudySidebar();
             mypageArea.style.display = 'block';
             document.getElementById('main-scroll-area').scrollTop = 0;
             
@@ -4322,23 +5320,41 @@ expressionSearchMore.addEventListener('click', () => {
         openQuizFromStats([...new Set(savedJubs.map(jub => jub.ch))], ['jubjub'], status);
     }
 
+    function closeStudySidebar() {
+        sidebar.style.display = 'none';
+        sidebar.classList.remove('open');
+        document.getElementById('study-menu-toggle').setAttribute('aria-expanded', 'false');
+    }
+
     function toggleSidebar() {
         if (document.body.classList.contains('mission-study')) return;
-        const open = sidebar.style.display !== 'block';
+        if (sidebar.classList.contains('open')) {
+            closeStudySidebar();
+            return;
+        }
         updateSidebarTop();
-        sidebar.style.display = open ? 'block' : 'none';
-        sidebar.classList.toggle('open', open);
+        sidebar.style.display = 'block';
+        sidebar.classList.add('open');
+        sidebar.scrollTop = 0;
+        document.getElementById('study-menu-toggle').setAttribute('aria-expanded', 'true');
     }
-    
+
     function updateSidebarTop() {
-        const top = practiceBarSection.getBoundingClientRect().bottom;
-        sidebar.style.setProperty('--study-sidebar-top', `${Math.max(0, top)}px`);
+        const toolbarBottom = practiceBarSection.getBoundingClientRect().bottom;
+        const headerBottom = document.querySelector('.sticky-header').getBoundingClientRect().bottom;
+        sidebar.style.setProperty('--study-sidebar-top', Math.ceil(Math.max(toolbarBottom, headerBottom)) + 'px');
     }
+
     function repositionOpenSidebar() {
         if (sidebar.classList.contains('open')) updateSidebarTop();
     }
+
     window.addEventListener('resize', repositionOpenSidebar);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(repositionOpenSidebar).observe(practiceBarSection);
+    if (typeof ResizeObserver === 'function') {
+        const studySidebarObserver = new ResizeObserver(repositionOpenSidebar);
+        studySidebarObserver.observe(practiceBarSection);
+        studySidebarObserver.observe(document.querySelector('.sticky-header'));
+    }
 
     let studyDisplayBeforeMission = null;
 
@@ -4406,8 +5422,18 @@ expressionSearchMore.addEventListener('click', () => {
 
         stopAll();
 
+        hideWritingWorkspace();
+        if (mode === 'lht') {
+            closeStudySidebar();
+            mainStudyContainer.style.display = 'none';
+            quizPlayArea.style.display = 'none';
+            quizSetupArea.style.display = 'none';
+            document.getElementById('main-scroll-area').scrollTop = 0;
+            void openWritingWorkspace();
+            return;
+        }
         if (mode === 'jub') {
-            sidebar.style.display = 'none';
+            closeStudySidebar();
             mainStudyContainer.style.display = 'none';
             quizPlayArea.style.display = 'none';
             quizSetupArea.style.display = 'none';
@@ -4418,7 +5444,7 @@ expressionSearchMore.addEventListener('click', () => {
 
         document.getElementById('main-scroll-area').scrollTop = 0;
         if (mode === 'quiz') {
-            sidebar.style.display = 'none';
+            closeStudySidebar();
             mainStudyContainer.style.display = 'none';
             quizPlayArea.style.display = 'none';
             quizSetupArea.style.display = 'block';
@@ -4431,7 +5457,7 @@ expressionSearchMore.addEventListener('click', () => {
         } else {
             syncStudySpeedButtons();
             updateStudyToolbar(null, null, false);
-            if(window.innerWidth > 768) { sidebar.style.display = 'block'; }
+            closeStudySidebar();
             quizSetupArea.style.display = 'none';
             quizPlayArea.style.display = 'none';
             mainStudyContainer.style.display = 'block';
@@ -4593,7 +5619,7 @@ function loadContent(wk, type, el) {
 
     document.querySelectorAll('.sub-item').forEach(s => s.classList.remove('active')); 
     if(el) el.classList.add('active'); // 💡 el이 있을 때만 활성화 (자동 진입 대비)
-    if (window.innerWidth <= 1024) { sidebar.classList.remove('open'); sidebar.style.display = 'none'; }
+    if (window.innerWidth <= 1024) closeStudySidebar();
         
         const hasAudio = !!(data.audio && data.audio.trim() !== "");
 
@@ -5907,8 +6933,7 @@ loadSavedQuizSetup();
         if (window.innerWidth <= 1024 && sidebarEl.classList.contains('open')) {
             // 💡 사이드바 영역 '바깥쪽(!contains)'을 클릭했을 때만 닫히도록 수정!
             if (!sidebarEl.contains(event.target) && !isMenuBtn) {
-                sidebarEl.classList.remove('open');
-                sidebarEl.style.display = 'none';
+                closeStudySidebar();
             }
         }
     });
