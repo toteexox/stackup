@@ -3852,8 +3852,9 @@ expressionSearchMore.addEventListener('click', () => {
                 clearMissionState();
                 sessionRecordCache.forEach(url => URL.revokeObjectURL(url));
                 sessionRecordCache.clear();
+                document.body.classList.add('showing-login');
                 loginScreen.style.display = 'flex';
-                document.querySelector('.main-content').inert = false;
+                document.querySelector('.main-content').inert = true;
                 document.getElementById('app-startup-error').hidden = true;
                 document.body.classList.remove('app-starting');
                 clearHomePreview();
@@ -3886,7 +3887,7 @@ expressionSearchMore.addEventListener('click', () => {
                 showEntryScreen(preview);
                 headerActions.hidden = false;
                 loginScreen.style.display = 'none';
-                document.body.classList.remove('app-starting');
+                document.body.classList.remove('app-starting', 'showing-login');
             }
             let recordings = requestedTestMode ? null : restoreMissionRecordings(user.uid);
             const adminAccess = checkAdminAccess(user.uid);
@@ -3910,7 +3911,7 @@ expressionSearchMore.addEventListener('click', () => {
             main.inert = false;
             headerActions.hidden = false;
             loginScreen.style.display = 'none';
-            document.body.classList.remove('app-starting');
+            document.body.classList.remove('app-starting', 'showing-login');
             setFirstPasswordChange(profileData.passwordChanged === false);
             void recordings.then(() => {
                 if (initialMissionRecordings === recordings) initialMissionRecordings = null;

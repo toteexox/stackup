@@ -929,6 +929,9 @@ body.stack-home .scroll-area { padding-top: 16px; }
 
 /* Korean clock and Stack Up practice card */
 .stack-clock { display: grid; align-content: center; gap: 2px; }
+@media (max-width: 1024px) {
+    .top-nav-row .stack-clock { justify-self: start; justify-items: start; text-align: start; }
+}
 .stack-clock .stack-clock-date { font-size: 10px; font-weight: 700; }
 .stack-clock time { font-size: 13px; font-weight: 800; line-height: 1.15; }
 /* Classic Stack Up practice controls and card */
@@ -1628,7 +1631,11 @@ body {
     height: 100dvh;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
              env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overflow-y: auto;
+    align-items: flex-start;
 }
+#login-screen .login-card { margin-block: auto; }
+body.showing-login > :is(.main-content, .sidebar, #scrollTopBtn) { display: none !important; }
 #first-password-note[hidden], #password-back[hidden] { display: none; }
 @media (pointer: coarse) {
     input:not([type="checkbox"]):not([type="radio"]), textarea, select { font-size: max(16px, 1em) !important; }
