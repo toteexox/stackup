@@ -22,7 +22,7 @@
         #app-startup-error[hidden] { display: none; }
         .app-starting > :is(.main-content, .sidebar, #login-screen, #scrollTopBtn) { visibility: hidden; }
     </style>
-    <link rel="stylesheet" href="style.css?v=20261206-partial-ipa-mission-share">
+    <link rel="stylesheet" href="style.css?v=20261206-pdf-preview">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=optional" rel="stylesheet">
@@ -30,7 +30,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
-    <script defer src="app.js?v=20261206-partial-ipa-mission-share"></script>
+    <script defer src="app.js?v=20261206-pdf-preview"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -48,7 +48,7 @@
             </div>
             <p style="font-size:14px; color:var(--gray-text); margin-bottom:20px;">공부방 전용 시스템입니다. 아이디를 입력해 주세요.</p>
             
-            <input type="text" id="user-id" class="login-input" placeholder="ID 입력 (예: Jennie)">
+            <input type="text" id="user-id" class="login-input" placeholder="ID 입력(예 : Jennie)">
             <input type="password" id="user-pw" class="login-input" placeholder="비밀번호 입력">
             
             <div style="display:flex; align-items:center; justify-content:flex-start; margin-bottom:12px; gap:8px;">
@@ -723,6 +723,19 @@
         </div>
     </form>
 </dialog>
+<dialog id="sentence-print-preview" aria-labelledby="sentence-print-preview-title">
+    <header class="sentence-print-toolbar">
+        <h2 id="sentence-print-preview-title">PDF 미리보기</h2>
+        <div class="sentence-print-actions">
+            <button type="button" id="sentence-print-start">인쇄 / PDF 저장</button>
+            <form method="dialog">
+                <button type="submit" autofocus>닫기</button>
+            </form>
+        </div>
+    </header>
+    <div id="sentence-print-scroll" tabindex="0" aria-label="문장 목록 미리보기"></div>
+</dialog>
+<div id="sentence-print-page" aria-hidden="true"></div>
 <div id="scrollTopBtn">🔝</div>
 </body>
 </html>

@@ -2408,84 +2408,52 @@ function buildSentencePrintDocument(cards, heading) {
         </tr>`;
     }).join('');
 
-    return `<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <title>${title}</title>
-    <style>
-        /* 📄 A4 페이지 설정 및 하단 중앙 페이지 번호 */
-        @page {
-            size: A4;
-            margin: 20mm;
-            @bottom-center {
-                content: counter(page);
-                font-size: 13px;
-                color: #64748b;
-                font-family: 'Pretendard', -apple-system, sans-serif;
-            }
-        }
-
-        body { font-family: 'Pretendard', -apple-system, sans-serif; padding: 20px; color: #212529; max-width: 900px; margin: 0 auto; background: #fff; }
-        h1 { font-size: 22px; border-bottom: 2px solid #339af0; padding-bottom: 10px; margin-bottom: 20px; color: #1e293b; }
-
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 12px 14px; vertical-align: middle; }
-
-        /* 📌 테이블 헤더 고정 및 페이지 넘김 시 반복 설정 */
-        thead { display: table-header-group; }
-        th { 
-            position: sticky; 
-            top: 0; 
-            background: #f8f9fa; 
-            font-size: 13px; 
-            color: #495057; 
-            text-align: center; 
-            z-index: 10; 
-        }
-
-        .num-col { width: 40px; text-align: center; font-weight: bold; color: #64748b; font-size: 13px; background: #f8f9fa; }
-        .eng-col { width: 50%; }
-        .kor-col { width: 45%; }
-        .kor-text { font-weight: 700; color: #2b8a3e; font-size: 15px; }
-        .eng-text { font-weight: 700; color: #1e293b; font-size: 15px; margin-bottom: 4px; }
-        .ipa-text { color: #64748b; font-size: 13px; margin-bottom: 4px; font-style: italic; }
-        .memo-text { color: #64748b; font-size: 13px; margin-top: 6px; font-style: italic; font-weight: 400; line-height: 1.4; }
-        .source-text { color: #adb5bd; font-size: 11px; }
-
-        tr { page-break-inside: avoid; break-inside: avoid; }
-    </style>
-</head>
-<body>
-    <h1>📑 ${title}</h1>
-    <table>
-        <thead>
-            <tr><th>No</th><th>🇺🇸 영어 / 발음기호</th><th>🇰🇷 한글 뜻 / 📝 메모</th></tr>
-        </thead>
-        <tbody>${rows}</tbody>
-    </table>
-    <script>
-        window.addEventListener('load', () => setTimeout(() => window.print(), 300));
-    </script>
-</body>
-</html>`;
+    const content = element('article', 'sentence-print-content');
+    content.innerHTML = `<h2>📑 ${title}</h2>
+        <table>
+            <thead>
+                <tr><th scope="col">No</th><th scope="col">🇺🇸 영어 / 발음기호</th><th scope="col">🇰🇷 한글 뜻 / 📝 메모</th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table>`;
+    return content;
 }
 
 function printJubCollection() {
     if (!progressReady) return;
-    if (!openSentencePrintDocument(buildJubPrintDocument(cardsInJubChapter(), selectedJubChapter))) {
-        showAppNotice('PDF 창을 열려면 브라우저에서 팝업을 허용해 주세요.');
-    }
+    openSentencePrintDocument(buildJubPrintDocument(cardsInJubChapter(), selectedJubChapter));
 }
 
-function openSentencePrintDocument(html) {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return false;
-    printWindow.opener = null;
-    printWindow.document.write(html);
-    printWindow.document.close();
-    return true;
+const sentencePrintPreview = document.getElementById('sentence-print-preview');
+const sentencePrintScroll = document.getElementById('sentence-print-scroll');
+const sentencePrintPage = document.getElementById('sentence-print-page');
+let sentencePrintReturnFocus;
+let sentencePrintPreviousTitle;
+
+function openSentencePrintDocument(content) {
+    if (sentencePrintPreview.open) return;
+    sentencePrintReturnFocus = document.activeElement;
+    sentencePrintPreviousTitle ??= document.title;
+    document.title = content.querySelector('h2').textContent.replace(/^📑 /u, '');
+    sentencePrintPage.replaceChildren(content.cloneNode(true));
+    sentencePrintScroll.replaceChildren(content);
+    document.body.classList.add('sentence-preview-open');
+    sentencePrintPreview.showModal();
+    sentencePrintScroll.scrollTop = 0;
 }
+
+document.getElementById('sentence-print-start').addEventListener('click', () => window.print());
+
+sentencePrintPreview.addEventListener('close', () => {
+    if (sentencePrintPreview.open) return;
+    document.body.classList.remove('sentence-preview-open');
+    sentencePrintPage.replaceChildren();
+    sentencePrintScroll.replaceChildren();
+    document.title = sentencePrintPreviousTitle;
+    sentencePrintPreviousTitle = undefined;
+    sentencePrintReturnFocus?.focus({ preventScroll: true });
+    sentencePrintReturnFocus = null;
+});
 
 function nextJubHarvestMilestone(progress) {
     return (Math.floor(spentJubGrapes(progress) / grapesPerHarvest) + 1) * grapesPerHarvest;
@@ -3829,9 +3797,7 @@ function printExpressionSearch() {
     const name = learningListNames[learningListKind] || '검색 결과';
     const query = expressionSearchInput.value.trim();
     const title = `Stack Up - ${name}${query ? ' · ' + query : ''} · ${cards.length}${learningListKind === 'memos' ? '개' : '문장'}`;
-    if (!openSentencePrintDocument(buildSentencePrintDocument(cards, title))) {
-        expressionSearchStatus.textContent = 'PDF 창을 열려면 브라우저에서 팝업을 허용해 주세요.';
-    }
+    openSentencePrintDocument(buildSentencePrintDocument(cards, title));
 }
 
 expressionSearchInput.addEventListener('input', refreshExpressionSearch);
