@@ -1720,8 +1720,10 @@ body:is(.mission-study, .mission-quiz, .tracker-study, :has(#quiz-play-area[styl
 #member-admin .admin-list-tools input { flex: 1 1 140px; }
 #member-admin .admin-reset-all { border-color: #e03131; background: #e03131; color: #fff; }
 #member-admin .admin-reset-member { border: 0; background: #f59f00; color: #fff; }
-#member-admin .admin-delete-member { border: 0; background: #fa5252; color: #fff; }
-#member-admin .admin-delete-member:disabled { opacity: .55; }
+#member-admin .admin-member-access { white-space: nowrap; }
+#member-admin .admin-member-access:disabled { opacity: .55; }
+.admin-member-access-status { padding: 2px 6px; border-radius: 5px; background: #eff3f7; color: #46566b; font-size: 12px; }
+.admin-member-access-status.suspended { background: #fff0df; color: #7a461f; }
 
 body.hide-details #main-study-container .study-context-memo { display: none; }
 #sidebar { position: fixed; inset: var(--study-sidebar-top, 85px) auto env(safe-area-inset-bottom) 0;
@@ -1772,7 +1774,7 @@ body.hide-details #main-study-container .study-context-memo { display: none; }
  .text-area-frame > textarea[hidden], textarea[hidden] + .text-area-resize { display:none; }
 }
 
-#member-admin .admin-password-reset { background:#e8f0fb; border-color:#ccddf2; color:#294c79; white-space:nowrap; }
+#admin-reset-dialog .admin-password-reset { justify-self: start; background: #e8f0fb; border-color: #ccddf2; color: #294c79; }
 
 @media (max-width: 640px) {
     body:not(.mission-study) #main-study-container .card-with-jub { position: relative; }

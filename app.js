@@ -1782,6 +1782,8 @@ let adminAllowed = false;
 let adminLoading = false;
 let members = [];
 let adminServerMembers = [];
+let adminMemberStatuses = new Map();
+let adminMemberAccessRunning = false;
 const selectedAdminMembers = new Set();
 let adminResetRunning = false;
 let adminResetTargets = [];
@@ -1821,6 +1823,7 @@ function hideMemberAdmin() {
     if (adminResetDialog.open) adminResetDialog.close();
     members = [];
     adminServerMembers = [];
+    adminMemberStatuses.clear();
     adminResetTargets = [];
     selectedAdminMembers.clear();
     memberList.replaceChildren();
@@ -1844,16 +1847,32 @@ function openMemberAdmin() {
 }
 
 async function loadAdminMembers() {
-    if (!adminAllowed || adminLoading) return;
+    if (!adminAllowed || adminLoading || adminMemberAccessRunning) return;
     adminLoading = true;
     const uid = currentUserUid;
     try {
         const result = await db.collection('studyUsers').get({ source: 'server' });
         if (uid !== currentUserUid || !adminAllowed) return;
         adminServerMembers = result.docs;
+        adminMemberStatuses.clear();
         refreshAdminMemberList();
+        if (testMode || !memberPasswordResetUrl()) return;
+        const ids = result.docs.map(doc => doc.id)
+            .filter(id => id !== uid && /^[A-Za-z0-9_-]{1,128}$/.test(id));
+        const nextStatuses = new Map();
+        for (let offset = 0; offset < ids.length; offset += 100) {
+            if (uid !== currentUserUid || !adminAllowed || testMode || !adminDialog.open) return;
+            const {members: statuses} = await callMemberWorker('/members/status', {uids: ids.slice(offset, offset + 100)});
+            for (const [id, status] of Object.entries(statuses)) nextStatuses.set(id, status.disabled);
+        }
+        if (uid === currentUserUid && adminAllowed && !testMode && adminDialog.open) {
+            adminMemberStatuses = nextStatuses;
+            renderAdminMembers();
+        }
     } catch (error) {
-        if (uid === currentUserUid) adminMessage.textContent = error.message;
+        if (uid === currentUserUid && adminDialog.open) {
+            adminMessage.textContent = '회원 정보나 로그인 상태를 확인하지 못했어요. 회원 목록을 새로고침해 주세요.';
+        }
     } finally {
         adminLoading = false;
     }
@@ -1938,16 +1957,21 @@ function renderAdminMembers() {
         detail.append(identity, metrics);
         row.append(detail);
         const actions = element('div', 'admin-member-actions');
-        const remove = missionButton('삭제', 'study-action admin-delete-member',
-            event => deleteAdminMemberProfile(document.id, name, event.currentTarget));
-        remove.disabled = document.id === currentUserUid;
         actions.append(missionButton('선택초기화', 'study-action admin-reset-member',
             () => openAdminReset('member', document.id)));
-        if (!testMode && document.id !== currentUserUid && memberPasswordResetUrl()) {
-            actions.append(missionButton('비밀번호 초기화', 'study-action admin-password-reset',
-                event => resetAdminMemberPassword(document.id, name, event.currentTarget)));
+        if (document.id !== currentUserUid && (testMode || memberPasswordResetUrl())) {
+            const disabled = testMode ? data.loginDisabled === true : adminMemberStatuses.get(document.id);
+            const status = element('span', 'admin-member-access-status',
+                disabled === undefined ? '로그인 상태 미확인' : disabled ? '사용 중지됨' : '사용 중');
+            status.classList.toggle('suspended', disabled === true);
+            identity.append(status);
+            const action = missionButton(disabled ? '다시 활성화' : '사용 중지',
+                'study-action admin-member-access',
+                event => updateAdminMemberAccess(document.id, name, !disabled, event.currentTarget));
+            action.id = 'admin-access-' + document.id;
+            action.disabled = disabled === undefined || adminMemberAccessRunning;
+            actions.append(action);
         }
-        actions.append(remove);
         row.append(actions);
         if (Array.isArray(review?.keys)) {
             const done = review.keys.filter(key => review.done?.[key]).length;
@@ -1973,14 +1997,38 @@ function memberPasswordResetUrl() {
     }
 }
 
+async function callMemberWorker(route, body) {
+    const endpoint = memberPasswordResetUrl();
+    const operator = auth.currentUser;
+    if (!endpoint || !adminAllowed || testMode || !adminDialog.open || operator?.uid !== currentUserUid) {
+        throw new Error('Worker unavailable');
+    }
+    const token = await operator.getIdToken();
+    if (operator.uid !== currentUserUid || !adminAllowed || testMode || !adminDialog.open) {
+        throw new Error('Admin session changed');
+    }
+    const response = await fetch(new URL(route, endpoint), {
+        method: 'POST',
+        credentials: 'omit',
+        headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        const error = new Error('Worker request failed');
+        error.code = data.code;
+        throw error;
+    }
+    return data;
+}
+
 async function resetAdminMemberPassword(uid, name, button) {
     if (!adminAllowed || testMode || !adminDialog.open || !uid || uid === currentUserUid ||
-        adminPasswordResetRunning || button.disabled) return;
+        adminPasswordResetRunning || adminMemberAccessRunning || adminResetRunning ||
+        !adminResetDialog.open || button.hidden || button.disabled || !memberPasswordResetUrl()) return;
     if (!confirm(name + ' 회원의 비밀번호를 초기화하고 새 임시 비밀번호를 발급할까요?')) return;
 
-    const endpoint = memberPasswordResetUrl();
-    const operator = firebase.auth().currentUser;
-    if (!endpoint || operator?.uid !== currentUserUid) return;
+    adminResetDialog.close();
 
     const admin = currentUserUid;
     const close = document.getElementById('admin-close');
@@ -1991,20 +2039,7 @@ async function resetAdminMemberPassword(uid, name, button) {
     clearAdminCredential();
     adminMessage.textContent = '임시 비밀번호를 발급하는 중이에요.';
     try {
-        const token = await operator.getIdToken();
-        if (!stillOpen()) return;
-        const response = await fetch(endpoint, {
-            method: 'POST',
-            credentials: 'omit',
-            headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
-            body: JSON.stringify({uid})
-        });
-        const data = await response.json();
-        if (!response.ok) {
-            const error = new Error('Password reset failed');
-            error.code = data.code;
-            throw error;
-        }
+        const data = await callMemberWorker('/reset', {uid});
         if (!stillOpen()) return;
         if (typeof data?.temporaryPassword !== 'string' || !data.temporaryPassword) throw new Error('Missing password');
         credentialInput.value = data.temporaryPassword;
@@ -2034,27 +2069,47 @@ async function resetAdminMemberPassword(uid, name, button) {
     }
 }
 
-async function deleteAdminMemberProfile(uid, name, button) {
-    if (!adminAllowed || !uid || uid === currentUserUid || button.disabled) return;
+async function updateAdminMemberAccess(uid, name, disabled, button) {
+    if (!adminAllowed || !adminDialog.open || !uid || uid === currentUserUid ||
+        adminMemberAccessRunning || adminLoading || adminPasswordResetRunning || button.disabled) return;
+    const action = disabled ? '사용 중지' : '다시 활성화';
+    if (!confirm(`${name} 회원의 로그인을 ${action}할까요? 학습 기록은 보관돼요.`)) return;
     if (testMode) {
-        if (!confirm(`테스트 목록에서 ${name} 회원을 삭제할까요?`)) return;
-        saveAdminTestMembers({ ...readAdminTestMembers(), [uid]: null });
+        const member = members.find(candidate => candidate.id === uid);
+        if (!member) return;
+        saveAdminTestMembers({ ...readAdminTestMembers(), [uid]: { ...member.data(), loginDisabled: disabled } });
         refreshAdminMemberList();
+        adminMessage.textContent = `테스트 목록에서 ${name} 회원을 ${action}했어요.`;
+        document.getElementById('admin-access-' + uid)?.focus({preventScroll: true});
         return;
     }
-    if (!confirm(`${name}의 회원 정보와 학습 기록을 삭제할까요? Firebase 로그인 계정은 별도로 관리돼요.`)) return;
     const admin = currentUserUid;
-    button.disabled = true;
+    const close = document.getElementById('admin-close');
+    const stillOpen = () => admin === currentUserUid && adminAllowed && adminDialog.open && !testMode;
+    adminMemberAccessRunning = true;
+    close.disabled = true;
+    renderAdminMembers();
+    adminMessage.textContent = '회원 로그인 상태를 변경하는 중이에요.';
+    let reload = false;
     try {
-        await userDocument(uid).delete();
-        if (admin === currentUserUid && adminAllowed) {
-            await loadAdminMembers();
-            adminMessage.textContent = '회원의 저장 기록을 삭제했어요.';
-        }
+        const result = await callMemberWorker('/members/access', {uid, disabled});
+        if (result.disabled !== disabled) throw new Error('Access status unavailable');
+        if (!stillOpen()) return;
+        adminMemberStatuses.set(uid, disabled);
+        adminMessage.textContent = `${name} 회원을 ${action}했어요.`;
     } catch {
-        if (admin === currentUserUid && adminAllowed) adminMessage.textContent = '회원 기록을 삭제하지 못했어요. Firebase 권한을 확인해 주세요.';
+        if (!stillOpen()) return;
+        adminMemberStatuses.delete(uid);
+        adminMessage.textContent = '변경 결과를 확인하지 못했어요. 회원의 로그인 상태를 다시 확인할게요.';
+        reload = true;
     } finally {
-        button.disabled = false;
+        adminMemberAccessRunning = false;
+        close.disabled = false;
+        if (stillOpen()) {
+            renderAdminMembers();
+            if (reload) void loadAdminMembers();
+            else document.getElementById('admin-access-' + uid)?.focus({preventScroll: true});
+        }
     }
 }
 
@@ -2078,7 +2133,8 @@ function toggleVisibleAdminMembers() {
 }
 
 async function openAdminReset(scope = 'selected', memberId = '') {
-    if (!adminAllowed || adminResetRunning || adminResetDialog.open) return;
+    if (!adminAllowed || adminResetRunning || adminPasswordResetRunning ||
+        adminMemberAccessRunning || adminResetDialog.open) return;
     let targets = scope === 'member' ? [memberId] : [...selectedAdminMembers];
     if (scope === 'all' && testMode) {
         targets = members.map(member => member.id);
@@ -2100,6 +2156,15 @@ async function openAdminReset(scope = 'selected', memberId = '') {
     }
     if (!targets.length) return;
     adminResetTargets = targets;
+    const passwordButton = document.getElementById('admin-reset-password');
+    const member = scope !== 'all' && targets.length === 1 && targets[0] !== currentUserUid
+        ? members.find(candidate => candidate.id === targets[0]) : null;
+    passwordButton.hidden = !member || testMode || !memberPasswordResetUrl() ||
+        adminMemberStatuses.get(member.id) === true;
+    passwordButton.onclick = passwordButton.hidden ? null : () => {
+        const data = member.data();
+        void resetAdminMemberPassword(member.id, data.userId || data.email || '선택한', passwordButton);
+    };
     const options = progressResetDialog.querySelector('.reset-options').cloneNode(true);
     for (const choice of options.querySelectorAll('input')) choice.checked = false;
     document.getElementById('admin-reset-options').replaceChildren(options);
@@ -2239,7 +2304,7 @@ document.getElementById('admin-create').addEventListener('submit', async event =
 
 document.getElementById('admin-filter').addEventListener('input', renderAdminMembers);
 adminDialog.addEventListener('cancel', event => {
-    if (adminPasswordResetRunning) event.preventDefault();
+    if (adminPasswordResetRunning || adminMemberAccessRunning) event.preventDefault();
 });
 adminDialog.addEventListener('close', () => {
     clearAdminCredential();
@@ -6567,7 +6632,7 @@ function navigateQuiz(dir, isAuto = false) {
                 audio: {
                     echoCancellation: false,
                     noiseSuppression: false,
-                    autoGainControl: false
+                    autoGainControl: true
                 }
             });
             if (activeCapture !== capture) { release(); return; }
