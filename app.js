@@ -76,7 +76,7 @@ async function clearTestProgress() {
     if (!confirm('이 브라우저에 저장된 테스트 미션·복습·회독·줍줍 기록을 초기화할까요?')) return;
     localStorage.removeItem(testStorageKey('progress'));
     localStorage.removeItem(testStorageKey('admin-members'));
-    for (const url of sessionRecordCache.values()) URL.revokeObjectURL(url);
+    sessionRecordCache.forEach(releaseQuizRecordingSource);
     sessionRecordCache.clear();
     clearMissionState();
     await readLocalMissionRecordings(currentUserUid, true);
@@ -5131,6 +5131,7 @@ expressionSearchMore.addEventListener('click', () => {
             if (user) {
                 await initializeSignedInHome(user);
             } else {
+                closeDesktopQuizMic();
                 testMode = false;
                 writingWorkspace?.reset();
                 hideWritingWorkspace();
@@ -5148,7 +5149,7 @@ expressionSearchMore.addEventListener('click', () => {
                 hideMemberAdmin();
                 document.getElementById('test-controls').hidden = true;
                 clearMissionState();
-                sessionRecordCache.forEach(url => URL.revokeObjectURL(url));
+                sessionRecordCache.forEach(releaseQuizRecordingSource);
                 sessionRecordCache.clear();
                 loginScreen.style.display = 'flex';
                 document.querySelector('.main-content').inert = false;
@@ -5275,6 +5276,8 @@ expressionSearchMore.addEventListener('click', () => {
     let autoQuizPace = 1.5;
     const MAX_RECORDING_MS = 5 * 60 * 1000;
     let activeCapture = null;
+    let desktopQuizMic = null;
+    window.addEventListener('pagehide', closeDesktopQuizMic);
     let playbackRequest = 0;
 
     const loginScreen = document.getElementById('login-screen'),
@@ -5315,6 +5318,7 @@ expressionSearchMore.addEventListener('click', () => {
     
     document.getElementById('user-pw').addEventListener('keypress', e => { if (e.key === 'Enter') handleLoginSubmit(); });
     async function handleLogout() {
+        closeDesktopQuizMic();
         endAutoQuiz();
         stopAll();
         if (!auth) return;
@@ -5333,6 +5337,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function showEntryScreen(preview = null, trackerReturn = null) {
+        closeDesktopQuizMic();
         const entryId = ++homeEntryId;
         setTrackerStudyOrigin(null);
         currentAppMode = 'home';
@@ -5449,6 +5454,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function toggleMyPageView() {
+        closeDesktopQuizMic();
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -5696,6 +5702,7 @@ expressionSearchMore.addEventListener('click', () => {
 
     // 💡 메인 모드 스위처 (학습 / 툭탁 연습)
     function switchMainMode(mode, skipRestore = false, writingChapter) {
+        closeDesktopQuizMic();
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -6267,6 +6274,7 @@ function loadContent(wk, type, el) {
 
         quizSetupArea.style.display = 'none';
         quizPlayArea.style.display = 'block';
+        prepareDesktopQuizMic();
         renderQuizCard();
 
         document.getElementById('main-scroll-area').scrollTop = 0;
@@ -6306,6 +6314,7 @@ function loadContent(wk, type, el) {
 
 function resetQuizSetup() {
     if (savingQuizRound === quizRoundCards) return;
+    closeDesktopQuizMic();
     if (quizOrigin) {
         const { view, scrollTop, previousMode, restore, trackerOrigin } = quizOrigin;
         if (view === 'search' || view === 'learning-list') {
@@ -6463,15 +6472,7 @@ function renderQuizCard() {
 
     updateQuizStatusBadge(document.getElementById('quiz-status-badge'), displayedRating);
 
-    const recordPlayer = document.getElementById('record-player');
-    if (savedRecording) {
-        recordedAudioUrl = savedRecording;
-        recordPlayer.src = recordedAudioUrl;
-        recordPlayer.load();
-    } else {
-        recordedAudioUrl = null;
-        recordPlayer.removeAttribute('src');
-    }
+    setQuizRecordingSource(savedRecording);
 
 
 
@@ -6710,37 +6711,145 @@ function navigateQuiz(dir, isAuto = false) {
         else start();
     }
 
+    function setQuizRecordingSource(url) {
+        recordedAudioUrl = url || null;
+        const recording = document.getElementById('record-player');
+        if (recording.getAttribute('src') === recordedAudioUrl) return;
+        if (recordedAudioUrl) recording.src = recordedAudioUrl;
+        else recording.removeAttribute('src');
+        recording.load();
+    }
+
+    function releaseQuizRecordingSource(url) {
+        if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+    }
+
+    function readQuizRecordingDataUrl(recording) {
+        return new Promise(resolve => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+            reader.onerror = reader.onabort = () => resolve(null);
+            reader.readAsDataURL(recording);
+        }).catch(() => null);
+    }
+
     function beginCardRecording(key) {
         return beginCapture({
-            accept: blob => {
+            regularQuiz: !dailyReview,
+            accept: (blob, dataUrl) => {
                 const previous = sessionRecordCache.get(key);
-                const next = URL.createObjectURL(blob);
+                const next = dataUrl || URL.createObjectURL(blob);
                 sessionRecordCache.set(key, next);
                 const current = quizPool[currentQuizIndex];
                 if (current && cardKey(current) === key && quizPlayArea.style.display === 'block') {
-                    recordedAudioUrl = next;
-                    const player = document.getElementById('record-player');
-                    player.src = next;
-                    player.load();
+                    setQuizRecordingSource(next);
                 }
-                if (previous) URL.revokeObjectURL(previous);
+                releaseQuizRecordingSource(previous);
             }
         });
     }
 
-    async function beginCapture({ accept, preferM4a = false }) {
+    function isDesktopRecordingDevice() {
+        return window.matchMedia('(pointer: fine) and (hover: hover)').matches;
+    }
+
+    function prepareDesktopQuizMic() {
+        if (!isDesktopRecordingDevice() || desktopQuizMic || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
+        const mic = {stream: null, pending: null};
+        desktopQuizMic = mic;
+        mic.pending = navigator.mediaDevices.getUserMedia({audio: true})
+            .then(stream => {
+                if (desktopQuizMic === mic) {
+                    mic.stream = stream;
+                    return stream;
+                }
+                stream.getTracks().forEach(track => track.stop());
+                return null;
+            })
+            .catch(() => null)
+            .finally(() => { mic.pending = null; });
+    }
+
+    function closeDesktopQuizMic() {
+        const stream = desktopQuizMic?.stream;
+        desktopQuizMic = null;
+        if (!stream) return;
+        if (activeCapture?.stream === stream) stopRecording();
+        else stream.getTracks().forEach(track => track.stop());
+    }
+
+    function releaseCapture(capture) {
+        clearTimeout(capture.limitTimer);
+        const stream = capture.stream;
+        capture.stream = null;
+        if (stream && stream !== desktopQuizMic?.stream) stream.getTracks().forEach(track => track.stop());
+    }
+
+    function measureRecordingChannel(samples) {
+        let energy = 0;
+        for (const sample of samples) energy += sample * sample;
+        return {samples, energy};
+    }
+
+    function encodeRecordingWav(samples, sampleRate) {
+        const bytes = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(bytes);
+        for (const [offset, text] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']]) {
+            for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+        }
+        view.setUint32(4, bytes.byteLength - 8, true);
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true); // PCM
+        view.setUint16(22, 1, true); // Mono
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, sampleRate * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        view.setUint32(40, samples.length * 2, true);
+        for (let i = 0; i < samples.length; i++) {
+            const sample = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(44 + i * 2, Math.round(sample * 32767), true);
+        }
+        return new Blob([bytes], {type: 'audio/wav'});
+    }
+
+    async function centerOneSidedRecording(blob, settings) {
+        const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!Decoder) return blob;
+        let timer;
+        try {
+            // Offline decoding does not open or change a live Bluetooth/audio output route.
+            const inputRate = settings.sampleRate;
+            const sampleRate = inputRate >= 8000 && inputRate <= 96000 ? inputRate : 48000;
+            const decoder = new Decoder(1, 1, sampleRate);
+            const bytes = await blob.arrayBuffer();
+            const audio = await Promise.race([
+                decoder.decodeAudioData(bytes),
+                new Promise(resolve => { timer = setTimeout(() => resolve(null), 4000); })
+            ]);
+            if (!audio?.length || audio.numberOfChannels < 2) return blob;
+            const channels = Array.from({length: audio.numberOfChannels}, (_, index) =>
+                measureRecordingChannel(audio.getChannelData(index))).sort((a, b) => b.energy - a.energy);
+            const [main, other] = channels;
+            // Keep balanced stereo and center a clearly one-sided recording at its original level.
+            return main.energy > other.energy * 10
+                ? encodeRecordingWav(main.samples, audio.sampleRate) : blob;
+        } catch {
+            return blob;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function beginCapture({ accept, preferM4a = false, regularQuiz = false }) {
         if (activeCapture) return;
         stopAll();
         const capture = { uid: currentUserUid, recorder: null, stream: null, started: false, stopping: false };
         activeCapture = capture;
         syncMicButtons();
         const chunks = [];
-        const release = () => {
-            clearTimeout(capture.limitTimer);
-            capture.stream?.getTracks().forEach(track => track.stop());
-        };
         const failure = message => {
-            release();
+            releaseCapture(capture);
             if (activeCapture !== capture) return;
             activeCapture = null;
             syncMicButtons();
@@ -6751,14 +6860,26 @@ function navigateQuiz(dir, isAuto = false) {
             if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
                 throw new Error('마이크를 사용할 수 있는 HTTPS 브라우저에서 열어 주세요.');
             }
-            capture.stream = await navigator.mediaDevices.getUserMedia({
-                audio: {
-                    echoCancellation: false,
-                    noiseSuppression: false,
-                    autoGainControl: true
-                }
+            const desktop = isDesktopRecordingDevice();
+            const audio = desktop ? true : {
+                echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: {ideal: 1}
+            };
+            const desktopQuiz = desktop && regularQuiz;
+            const mic = desktopQuiz ? desktopQuizMic : null;
+            const readyStream = mic?.pending ? await mic.pending : mic?.stream;
+            if (activeCapture !== capture) return;
+            capture.stream = readyStream?.active ? readyStream : await navigator.mediaDevices.getUserMedia({audio});
+            if (activeCapture !== capture) { releaseCapture(capture); return; }
+            if (mic && desktopQuizMic === mic) mic.stream = capture.stream;
+            const track = capture.stream.getAudioTracks()[0];
+            const settings = track?.getSettings?.() || {};
+            console.info('Stack Up 녹음 설정', {
+                inputDevice: track?.label || '브라우저 미보고',
+                inputChannels: settings.channelCount ?? '브라우저 미보고',
+                autoGainControl: settings.autoGainControl ?? '브라우저 미보고',
+                noiseSuppression: settings.noiseSuppression ?? '브라우저 미보고',
+                echoCancellation: settings.echoCancellation ?? '브라우저 미보고'
             });
-            if (activeCapture !== capture) { release(); return; }
             const useM4a = preferM4a && MediaRecorder.isTypeSupported?.('audio/mp4');
             const recorder = useM4a ? new MediaRecorder(capture.stream, { mimeType: 'audio/mp4' })
                 : new MediaRecorder(capture.stream);
@@ -6773,16 +6894,21 @@ function navigateQuiz(dir, isAuto = false) {
             };
             recorder.ondataavailable = event => { if (event.data?.size) chunks.push(event.data); };
             recorder.onerror = () => failure('녹음 장치에서 오류가 발생했어요.');
-            recorder.onstop = () => {
-                release();
+            recorder.onstop = async () => {
+                releaseCapture(capture);
+                if (activeCapture !== capture) return;
+                capture.stopping = true;
+                syncMicButtons();
+                const raw = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || '' });
+                const recording = raw.size && desktop ? await centerOneSidedRecording(raw, settings) : raw;
+                const dataUrl = recording.size && desktopQuiz ? await readQuizRecordingDataUrl(recording) : null;
                 if (activeCapture !== capture) return;
                 activeCapture = null;
                 if (capture.uid !== currentUserUid) return;
-                const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || '' });
-                if (blob.size) {
-                    accept(blob);
+                if (recording.size) {
+                    accept(recording, dataUrl);
                 } else {
-                    alert('녹음 데이터가 비어 있어요. 이어폰과 마이크 연결을 확인하고 다시 녹음해 주세요.');
+                    alert('녹음 데이터가 비어 있어요. 마이크 입력을 확인한 뒤 다시 녹음해 주세요.');
                 }
                 syncMicButtons();
                 capture.afterStop?.();
@@ -6800,6 +6926,7 @@ function navigateQuiz(dir, isAuto = false) {
         if (afterStop) capture.afterStop = afterStop;
         if (!capture.recorder) {
             activeCapture = null;
+            releaseCapture(capture);
             syncMicButtons();
             afterStop?.();
             return;
@@ -6811,7 +6938,7 @@ function navigateQuiz(dir, isAuto = false) {
         try {
             capture.recorder.stop();
         } catch (error) {
-            capture.stream.getTracks().forEach(track => track.stop());
+            releaseCapture(capture);
             activeCapture = null;
             syncMicButtons();
             capture.afterStop?.();
@@ -6827,6 +6954,7 @@ function navigateQuiz(dir, isAuto = false) {
         const button = document.getElementById('play-record-btn');
         const label = document.getElementById('record-btn-text');
         try {
+            recording.playbackRate = player.playbackRate;
             await recording.play();
             if (request !== playbackRequest || recording.paused || !button.isConnected) return;
             label.textContent = '⏹️ 재생 정지';
@@ -6901,7 +7029,7 @@ function navigateQuiz(dir, isAuto = false) {
 
         const start = Number(row?.dataset.start);
         const end = Number(row?.dataset.end);
-        if (end > start) {
+        if (event.target.closest('.play-btn, .badge') && end > start) {
             const shouldStop = !isAutoPlaying && row.classList.contains('playing');
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
             stopAll();
@@ -6913,7 +7041,6 @@ function navigateQuiz(dir, isAuto = false) {
             return;
         }
 
-        // Text-only cards still toggle their secondary text.
         const card = event.target.closest('.card');
         if (!card) return;
         const hidden = document.body.classList.contains('hide-details');
@@ -6996,7 +7123,8 @@ function navigateQuiz(dir, isAuto = false) {
         if (!isShadowing) {
             studyPlaybackRows.sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start));
             studyListeningRange = {
-                end: Math.max(...studyPlaybackRows.map(row => Number(row.dataset.end)))
+                end: Math.max(...studyPlaybackRows.map(row => Number(row.dataset.end))),
+                bySentence: lastStudyType === 'useful_mystory' || lastStudyType === 'useful_realconvo'
             };
         }
         playStudySentence(0);
@@ -7021,8 +7149,14 @@ function navigateQuiz(dir, isAuto = false) {
     function playStudySentence(index, leadIn) {
         const row = studyPlaybackRows[index];
         const start = Number(row.dataset.start);
-        if (studyListeningRange) studyListeningRange.holdHighlightUntil = leadIn > 0 ? start : 0;
         highlightStudySentence(index);
+        if (studyListeningRange?.bySentence) {
+            const end = Number(row.dataset.end);
+            const trim = Math.min(0.5, (end - start) / 4);
+            playPart(start, end - trim, 1);
+            return;
+        }
+        if (studyListeningRange) studyListeningRange.holdHighlightUntil = leadIn > 0 ? start : 0;
         playPart(start, studyListeningRange?.end ?? Number(row.dataset.end), leadIn);
     }
 
@@ -7044,6 +7178,18 @@ function navigateQuiz(dir, isAuto = false) {
         if (currentRepeat < studyRepeatLimit) playStudySentence(0);
         else stopAll();
         return true;
+    }
+
+    function finishUsefulListeningSentence() {
+        if (stopTime <= 0 || (player.currentTime < stopTime && !player.ended)) return;
+        player.pause();
+        stopTime = 0;
+        const next = studyPlaybackIndex + 1;
+        if (next === studyPlaybackRows.length && ++currentRepeat >= studyRepeatLimit) {
+            stopAll();
+            return;
+        }
+        window.shadowTimer = setTimeout(() => playStudySentence(next % studyPlaybackRows.length), 1000);
     }
 
     function checkStudyAudioEnd() {
@@ -7101,8 +7247,7 @@ function navigateQuiz(dir, isAuto = false) {
 
 
         playbackRequest++;
-        if (activeCapture?.recorder) stopRecording();
-        else if (activeCapture) activeCapture = null;
+        if (activeCapture) stopRecording();
 
         // 💡 3. 토글되었던 버튼 텍스트와 색상 원래대로 복구
         const nativeBtnText = document.getElementById('native-btn-text');
@@ -7120,6 +7265,10 @@ function navigateQuiz(dir, isAuto = false) {
 
     function finishAudioSegment() {
         if (player.seeking) return;
+        if (studyListeningRange?.bySentence) {
+            finishUsefulListeningSentence();
+            return;
+        }
         if (studyListeningRange) {
             if (!finishListeningPassIfNeeded() && player.currentTime >= studyListeningRange.holdHighlightUntil) {
                 const index = studyPlaybackRows.findLastIndex(row => Number(row.dataset.start) <= player.currentTime);
@@ -7163,7 +7312,8 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function setSpeed(s, btn) {
-        player.playbackRate = s; 
+        player.playbackRate = s;
+        document.getElementById('record-player').playbackRate = s;
         document.querySelectorAll('#quiz-play-area .btn-grp .btn').forEach(b => { if(b.innerText.includes('x')) b.classList.remove('active'); });
         if(btn) {
             btn.classList.add('active');
