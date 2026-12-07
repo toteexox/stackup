@@ -1138,6 +1138,17 @@ body.stack-home .scroll-area { padding-top: 16px; }
 }
 
 /* Study tools */
+#study-sentence-nav:not([hidden]) {
+    position: fixed; z-index: 97; top: 63%;
+    right: max(10px, env(safe-area-inset-right), calc((100% - 1220px) / 2));
+    transform: translateY(-50%); display: flex; gap: 4px; padding: 4px;
+    background: #fff; border: 1px solid #cbd9ec; border-radius: 14px; box-shadow: 0 4px 16px #203a6326;
+}
+#study-sentence-nav button {
+    min-height: 44px; padding: 0 9px; border: 0; background: #eaf2ff;
+    color: #224c81; font-size: 13px; white-space: nowrap;
+}
+#study-sentence-nav button[aria-disabled="true"] { background: #f3f5f8; color: #737d8c; cursor: default; }
 #tracker-study-back { display: none; }
 body.tracker-study #tracker-study-back {
     display: inline-flex; align-items: center; min-height: 36px; padding: 4px 8px;
@@ -1608,6 +1619,23 @@ dialog.mypage-dialog form > * { flex-shrink: 0; }
 .my-learning-list-button:focus-visible::after { outline: 2px solid #2764ad; outline-offset: 2px; }
 .my-learning-summary .my-learning-penalties { color: #b22525; }
 .my-learning-summary .my-learning-missions { color: #237837; }
+.my-learning-summary .my-learning-grapes, .admin-grapes { color: #674694; }
+.mypage-overall .writing-progress {
+    margin-top: 12px; gap: 6px; border-color: #d9dde3; background: #f8f9fa;
+}
+#writing-progress-title { font-weight: 800; color: #30363d; }
+#writing-progress-summary { color: #4b525c; }
+#writing-progress-status { margin: 0; color: #555d66; font-size: 13px; }
+#writing-progress-status:empty { display: none; }
+#writing-progress-list {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(3px, 1vw, 9px); list-style: none; margin: 0; padding: 0;
+}
+#writing-progress-list:empty { display: none; }
+.writing-progress-chapter { width: 100%; line-height: 1.15; background: #e9ecef; color: #343b45; }
+.writing-chapter-label { font-size: clamp(9px, 1.8vw, 13px); font-weight: 700; white-space: nowrap; }
+.writing-progress-chapter .rate-val { font-size: clamp(12px, 2.5vw, 21px); }
+.writing-progress-chapter:focus-visible { outline: 2px solid #2764ad; outline-offset: 1px; }
 #mission-day-dialog .study-action { border: 0; box-shadow: none; }
 #mission-day-title:focus { outline: 0; }
 #mission-day-dialog .study-action:focus-visible { outline: 0; background: #dce8f7; color: #21446e; }

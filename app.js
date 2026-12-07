@@ -1930,9 +1930,12 @@ function renderAdminMembers() {
         const detail = element('div', 'admin-member-detail');
         const metrics = element('div', 'admin-member-metrics');
         const percent = (done, total) => total ? Math.min(100, Math.round(done / total * 100)) : 0;
+        const rewards = data.jubRewards || {};
         metrics.append(element('span', 'admin-penalties', `⚠️ 패널티 ${penalties}회`),
             element('span', 'admin-learning', `📚 학습률 ${ratings}/${totalCards}장 (${percent(ratings, totalCards)}%)`),
             element('span', 'admin-missions', `🎯 미션 완료 ${completed}/${totalMissions}일 (${percent(completed, totalMissions)}%)`),
+            element('span', '', `줍줍 완료 ${earnedJubGrapes(rewards)}일`),
+            element('span', 'admin-grapes', `누적 🍇 ${totalJubBunches(rewards)}송이`),
             element('span', '', `🧺 줍줍 ${jubs}장`), element('span', '', `✏️ 변형문장 ${variants}장`), element('span', '', `📝 메모 ${memos}개`));
         const memberName = element('strong', '', name);
         const memberLabel = element('label', 'admin-member-name');
@@ -2316,6 +2319,7 @@ adminDialog.addEventListener('close', () => {
 const jubCollection = document.getElementById('jub-collection');
 const jubPuzzleDialog = document.getElementById('jub-puzzle-dialog');
 const grapesPerHarvest = 5;
+const bunchesPerHarvest = 2;
 const grapesPerBoard = 10;
 const jubQuizPositions = [3, 6, 9];
 const jubPuzzleSize = 10;
@@ -2361,9 +2365,14 @@ function jubQuizForSlot(progress, position) {
     return { reward, ready: earnedJubGrapes(progress) >= reward };
 }
 
+function totalJubBunches(progress) {
+    // The base credit is one bunch per harvest, including harvests from previous versions.
+    return (progress.harvests || 0) + (progress.bonusBunches || 0);
+}
+
 function currentJubBunches(progress) {
     const used = Object.keys(progress.subMissionDays || {}).length;
-    return Math.max(0, (progress.harvests || 0) - used);
+    return Math.max(0, totalJubBunches(progress) - used);
 }
 
 function canStartJubSubMission(date) {
@@ -2387,7 +2396,7 @@ async function claimJubSubMissionDay(uid, date) {
 }
 
 function spentJubGrapes(progress) {
-    // Harvests saved before this update each used ten grapes.
+    // Earliest harvest records did not store how many grapes were used (ten per harvest).
     return progress.spentGrapes ?? (progress.harvests || 0) * 10;
 }
 
@@ -2453,7 +2462,7 @@ function renderJubRewards() {
             marker.disabled = !progressReady || jubHarvestPending || milestone !== nextHarvest || !ready;
             marker.classList.toggle('harvest-ready', !marker.disabled);
             slot.classList.toggle('harvest-ready', !marker.disabled);
-            marker.setAttribute('aria-label', `${position}번째 포도알 · 포도 수확`);
+            marker.setAttribute('aria-label', `${position}번째 포도알 · 포도 ${bunchesPerHarvest}송이 수확`);
             if (marker.disabled) marker.title = '포도알 5개가 모이면 수확할 수 있어요.';
             slot.append(marker);
         } else {
@@ -2462,7 +2471,7 @@ function renderJubRewards() {
         return slot;
     }));
     document.getElementById('jub-grape-status').textContent =
-        `오늘 ${today}/${additionsPerGrape} 문장 · 총 수확 ${jubRewards.harvests || 0}송이 · 현재 ${currentJubBunches(jubRewards)}송이`;
+        `오늘 ${today}/${additionsPerGrape} 문장 · 총 수확 ${totalJubBunches(jubRewards)}송이 · 현재 ${currentJubBunches(jubRewards)}송이`;
 }
 
 function cardsInJubChapter() {
@@ -2662,18 +2671,18 @@ async function harvestJubGrapes(milestone, restoreFocus) {
             if (milestone !== nextJubHarvestMilestone(progress) || available < grapesPerHarvest) {
                 return { patch: null, value: { progress, harvested: false } };
             }
-            const harvested = {
-                ...progress,
+            const credit = {
                 harvests: (progress.harvests || 0) + 1,
-                spentGrapes: spentJubGrapes(progress) + Math.min(available, grapesPerHarvest)
+                bonusBunches: (progress.bonusBunches || 0) + bunchesPerHarvest - 1,
+                spentGrapes: spentJubGrapes(progress) + grapesPerHarvest
             };
-            return { patch: { jubRewards: harvested }, value: { progress: harvested, harvested: true } };
+            return { patch: { jubRewards: credit }, value: { progress: { ...progress, ...credit }, harvested: true } };
         });
         if (uid !== currentUserUid) return;
         jubRewards = result.progress;
         if (result.harvested) {
             renderStackUpHome();
-            showAppNotice('포도 1송이를 수확했어요! 🍇 서브미션에 사용할 수 있어요.');
+            showAppNotice(`포도 ${bunchesPerHarvest}송이를 수확했어요! 🍇 서브미션에 사용할 수 있어요.`);
         }
     } catch {
         showAppNotice('포도를 수확하지 못했어요. 다시 시도해 주세요.');
@@ -3925,6 +3934,22 @@ function enableTextResize(field, handle) {
 
 registerTextareaResizers(document);
 
+function writingHasAnswer(text) {
+    return typeof text === 'string' &&
+        text.split('\n').some(line => /[A-Za-z]+\s+[A-Za-z]/.test(line) && !line.includes('___'));
+}
+
+function readWritingCache(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch { return fallback; }
+}
+
+function latestWritingField(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    return b.time > a.time || b.time === a.time && b.token > a.token ? b : a;
+}
+
 // Keep each editable field separate so a later edit wins without replacing unrelated drafts.
 function createWritingCloud(uid, chapters) {
     const ref = userDocument(uid);
@@ -3939,14 +3964,10 @@ function createWritingCloud(uid, chapters) {
     let timer;
     let sequence = 0;
     let lastEditTime = 0;
-    let pending = readLocal(journalKey, {});
-    let imported = readLocal(migrationKey, false);
+    let pending = readWritingCache(journalKey, {});
+    let imported = readWritingCache(migrationKey, false);
     const legacy = imported ? {} : legacyDrafts();
 
-    function readLocal(key, fallback) {
-        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
-        catch { return fallback; }
-    }
     function writeLocal(key, value) {
         try { localStorage.setItem(key, JSON.stringify(value)); }
         catch { /* Cloud sync can still proceed without a local journal. */ }
@@ -3954,7 +3975,7 @@ function createWritingCloud(uid, chapters) {
     function legacyDrafts() {
         const result = {};
         for (const chapter of Object.keys(chapters)) {
-            const data = readLocal('stackup.writing.v1:' + uid + ':' + chapter, null);
+            const data = readWritingCache('stackup.writing.v1:' + uid + ':' + chapter, null);
             if (!data) continue;
             const fields = {};
             const drafts = {english: data.monologue, ...data.monologueAnswers, ...data.answers};
@@ -3972,18 +3993,13 @@ function createWritingCloud(uid, chapters) {
         }
         return result;
     }
-    function latest(a, b) {
-        if (!a) return b;
-        if (!b) return a;
-        return b.time > a.time || b.time === a.time && b.token > a.token ? b : a;
-    }
     function notify() {
         for (const {chapter, receive} of listeners) {
             const cached = remote[chapter] || {};
             const queue = pending[chapter] || {};
             const view = {};
             for (const key of new Set([...Object.keys(cached), ...Object.keys(queue)])) {
-                const item = latest(cached[key], queue[key]);
+                const item = latestWritingField(cached[key], queue[key]);
                 try { view[key] = JSON.parse(item.value); } catch { /* Skip unreadable values. */ }
             }
             receive(view, failed ? '동기화하지 못했어요. 연결되면 다시 시도해요.' : '');
@@ -4013,7 +4029,7 @@ function createWritingCloud(uid, chapters) {
                     }
                     for (const [key, item] of Object.entries(queue[chapter] || {})) {
                         const previous = updates[key] || server[key];
-                        if (latest(previous, item) === item) updates[key] = item;
+                        if (latestWritingField(previous, item) === item) updates[key] = item;
                     }
                     if (Object.keys(updates).length) patch[chapter] = updates;
                 }
@@ -4024,7 +4040,7 @@ function createWritingCloud(uid, chapters) {
                 const current = {...accepted.stored[chapter], ...accepted.patch[chapter]};
                 remote[chapter] ||= {};
                 for (const [key, item] of Object.entries(current)) {
-                    remote[chapter][key] = latest(remote[chapter][key], item);
+                    remote[chapter][key] = latestWritingField(remote[chapter][key], item);
                 }
             }
             const remaining = {};
@@ -4054,7 +4070,7 @@ function createWritingCloud(uid, chapters) {
         const next = snapshot.data()?.stackUpWriting || {};
         for (const [chapter, fields] of Object.entries(next)) {
             const current = remote[chapter] ||= {};
-            for (const [key, item] of Object.entries(fields)) current[key] = latest(current[key], item);
+            for (const [key, item] of Object.entries(fields)) current[key] = latestWritingField(current[key], item);
         }
         ready ||= !snapshot.metadata.fromCache;
         if (ready) schedule(0);
@@ -4111,16 +4127,28 @@ const initStackUpWriting = (() => {
             host.hidden = true;
         }
         return {
-            show() {
+            show(requestedChapter) {
                 const nextAccount = accountId();
                 if (!nextAccount) return;
+                const target = Object.hasOwn(workbook, requestedChapter) ? requestedChapter : null;
                 host.hidden = false;
-                if (nextAccount === account) return;
-                cloud?.close();
-                unsaved.clear();
-                account = nextAccount;
-                cloud = account.startsWith('test:') ? null : createWritingCloud(account, workbook);
-                visit('01');
+                try {
+                    if (nextAccount === account) {
+                        if (target && target !== chapter) visit(target);
+                        return;
+                    }
+                    cloud?.close();
+                    unsaved.clear();
+                    account = nextAccount;
+                    cloud = account.startsWith('test:') ? null : createWritingCloud(account, workbook);
+                    visit(target || '01');
+                } catch (error) {
+                    stopWatching?.();
+                    cloud?.close();
+                    cloud = null;
+                    account = '';
+                    throw error;
+                }
             },
             hide,
             reset() {
@@ -4228,14 +4256,14 @@ const initStackUpWriting = (() => {
 
             function answerVisible(visible) {
                 composer.hidden = !visible;
-                el('answer-toggle').setAttribute('aria-expanded', String(visible));
+                const toggle = el('answer-toggle');
+                const label = visible ? '가리고 말해보기' : '답변 다시 보기';
+                toggle.setAttribute('aria-expanded', String(visible));
+                toggle.setAttribute('aria-label', label);
+                el('answer-toggle-tip').textContent = label;
             }
 
             registerTextareaResizers(root);
-
-            function hasAnswer(text) {
-                return text.split('\n').some(line => /[A-Za-z]+\s+[A-Za-z]/.test(line) && !line.includes('___'));
-            }
 
             const stopButtons = stages.map(stage => {
                 const stop = button(stage.name, () => goTo(stage));
@@ -4252,7 +4280,7 @@ const initStackUpWriting = (() => {
                 const current = activeStage();
                 for (const [index, stage] of stages.entries()) {
                     const stop = stopButtons[index];
-                    const complete = hasAnswer(draftFor(stage.id)?.input || '');
+                    const complete = writingHasAnswer(draftFor(stage.id)?.input);
                     stop.classList.toggle('is-complete', complete);
                     if (stage === current) stop.setAttribute('aria-current', 'step');
                     else stop.removeAttribute('aria-current');
@@ -4725,8 +4753,14 @@ let writingLoad;
 function loadWritingScript(file) {
     return new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = file + '?v=20261207-lht-account-save';
-        script.onload = resolve;
+        script.src = file + '?v=20261207-jub-harvest';
+        script.onload = () => {
+            if (typeof stackUpWritingWorkbook !== 'undefined') resolve();
+            else {
+                script.remove();
+                reject(new Error(file + ' 교재 데이터를 찾지 못했어요.'));
+            }
+        };
         script.onerror = () => {
             script.remove();
             reject(new Error(file + ' 로딩 실패'));
@@ -4735,24 +4769,102 @@ function loadWritingScript(file) {
     });
 }
 
-async function openWritingWorkspace() {
-    writingHost.hidden = false;
-    if (writingWorkspace) {
-        writingWorkspace.show();
-        return;
+async function getWritingWorkbook() {
+    if (typeof stackUpWritingWorkbook === 'undefined') {
+        writingLoad ??= loadWritingScript('lht-workbook.js').catch(error => {
+            writingLoad = null;
+            throw error;
+        });
+        await writingLoad;
     }
-    writingHost.textContent = '작문 연습장을 준비하고 있어요.';
-    try {
-        if (typeof stackUpWritingWorkbook === 'undefined') {
-            writingLoad ??= loadWritingScript('lht-workbook.js');
-            await writingLoad;
+    return stackUpWritingWorkbook;
+}
+
+function writingCompletionByChapter(workbook, remote, account, localOnly = false) {
+    const pending = localOnly ? {} : readWritingCache('stackup.writing.pending.v1:' + account, {});
+    const useLocal = localOnly || !readWritingCache('stackup.writing.imported.v1:' + account, false);
+    return Object.keys(workbook).sort().map(chapter => {
+        const {monologueQuestions, questions} = workbook[chapter];
+        const ids = new Set([...monologueQuestions, ...questions].map(question => question.id));
+        const cached = useLocal ? readWritingCache('stackup.writing.v1:' + account + ':' + chapter, {}) : {};
+        const drafts = {english: cached.monologue, ...cached.monologueAnswers, ...cached.answers};
+        let completed = 0;
+        for (const id of ids) {
+            const key = id + ':input';
+            const field = latestWritingField(remote[chapter]?.[key], pending[chapter]?.[key]);
+            if (field) {
+                try { if (writingHasAnswer(JSON.parse(field.value))) completed++; }
+                catch { /* Unreadable cloud entries do not count as completed. */ }
+                continue;
+            }
+            const draft = drafts[id];
+            const input = Array.isArray(draft?.sentences)
+                ? [...draft.sentences, draft.input].filter(Boolean).join('\n') : draft?.input;
+            if (writingHasAnswer(input)) completed++;
         }
+        const total = ids.size;
+        return {chapter, completed, total, percent: total ? Math.round(completed / total * 100) : 0};
+    });
+}
+
+let writingProgressRequest = 0;
+async function renderMyWritingProgress() {
+    const uid = currentUserUid;
+    if (!uid) return;
+    const localOnly = testMode;
+    const account = localOnly ? 'test:' + uid : uid;
+    const request = ++writingProgressRequest;
+    const list = document.getElementById('writing-progress-list');
+    const status = document.getElementById('writing-progress-status');
+    const summary = document.getElementById('writing-progress-summary');
+    const current = () => request === writingProgressRequest && currentUserUid === uid && localOnly === testMode &&
+        mypageArea.style.display === 'block';
+    status.textContent = '작문 기록을 불러오는 중이에요.';
+    summary.textContent = '';
+    list.replaceChildren();
+    try {
+        const [workbook, data] = await Promise.all([
+            getWritingWorkbook(), localOnly ? {} : readProgressDocument(uid)
+        ]);
+        if (!current()) return;
+        const rows = writingCompletionByChapter(workbook, data.stackUpWriting || {}, account, localOnly);
+        let completedCount = 0;
+        let questionCount = 0;
+        for (const {chapter, completed, total, percent} of rows) {
+            completedCount += completed;
+            questionCount += total;
+            const row = element('li');
+            const button = missionButton('', 'ch-rate-box writing-progress-chapter', () => switchMainMode('lht', false, chapter));
+            button.setAttribute('aria-label', `챕터 ${chapter} 작문 연습장 열기, 답변 ${total}개 중 ${completed}개 완료 (${percent}%)`);
+            button.append(element('span', 'writing-chapter-label', 'CH ' + chapter),
+                element('strong', 'rate-val', percent + '%'),
+                element('span', 'rate-count', `${completed}/${total}`));
+            row.append(button);
+            list.append(row);
+        }
+        const percent = questionCount ? Math.round(completedCount / questionCount * 100) : 0;
+        summary.textContent = `(${percent}%, ${completedCount}/${questionCount})`;
+        status.textContent = '';
+    } catch {
+        if (current()) status.textContent = '작문 기록을 불러오지 못했어요. 마이페이지를 다시 열어 주세요.';
+    }
+}
+
+async function openWritingWorkspace(chapter) {
+    writingHost.hidden = false;
+    try {
+        if (writingWorkspace) {
+            writingWorkspace.show(chapter);
+            return;
+        }
+        writingHost.textContent = '작문 연습장을 준비하고 있어요.';
+        const workbook = await getWritingWorkbook();
         if (currentAppMode !== 'lht' || !currentUserUid || writingHost.hidden) return;
         writingHost.textContent = '';
         writingWorkspace ??= initStackUpWriting({
             host: writingHost,
             accountId: () => currentUserUid && (testMode ? 'test:' + currentUserUid : currentUserUid),
-            workbook: stackUpWritingWorkbook,
+            workbook,
             registerTextareaResizers,
             markup: document.getElementById('stackup-writing-view').innerHTML,
             catalog: () => {
@@ -4766,11 +4878,14 @@ async function openWritingWorkspace() {
                 });
             }
         });
-        writingWorkspace.show();
+        writingWorkspace.show(chapter);
     } catch (error) {
-        writingLoad = null;
         if (currentAppMode !== 'lht' || writingHost.hidden) return;
-        writingHost.textContent = '작문 연습장을 열지 못했어요. LHT 탭을 다시 눌러 주세요.';
+        const output = writingHost.shadowRoot || writingHost;
+        const message = typeof stackUpWritingWorkbook === 'undefined'
+            ? '교재 파일(lht-workbook.js)을 불러오지 못했어요. LHT 탭을 다시 눌러 주세요.'
+            : '작문 연습장을 열지 못했어요. LHT 탭을 다시 눌러 주세요.';
+        output.replaceChildren(element('p', '', message));
         console.error(error);
     }
 }
@@ -5119,6 +5234,8 @@ expressionSearchMore.addEventListener('click', () => {
         currentUserUid = null, currentMemberId = '', cardStats = {}, savedJubs = [], progressReady = false;
 
     let studyListeningRange = null;
+    let studyPlaybackRows = [];
+    let studyPlaybackIndex = -1;
     let studySegment = null;
     let studyAudioFrame = 0;
     let studyRepeatLimit = Number(localStorage.getItem('stackup_v2_repeat')) || 2;
@@ -5169,6 +5286,9 @@ expressionSearchMore.addEventListener('click', () => {
           quizPlayArea = document.getElementById('quiz-play-area'),
           quizCardRenderZone = document.getElementById('quiz-card-render-zone'),
           statusIcon = document.getElementById('global-status-icon'),
+          studySentenceNav = document.getElementById('study-sentence-nav'),
+          previousStudySentence = document.getElementById('study-sentence-previous'),
+          nextStudySentence = document.getElementById('study-sentence-next'),
           player = document.getElementById('player'),
           practiceBarSection = document.getElementById('practice-bar-section'),
           sidebar = document.getElementById('sidebar');
@@ -5352,6 +5472,7 @@ expressionSearchMore.addEventListener('click', () => {
             setStudyToolbarVisible(false);
             closeStudySidebar();
             mypageArea.style.display = 'block';
+            void renderMyWritingProgress();
             document.getElementById('main-scroll-area').scrollTop = 0;
             
             document.getElementById('top-left-modes').style.display = 'flex';
@@ -5440,6 +5561,8 @@ expressionSearchMore.addEventListener('click', () => {
         const metrics = [
             ['패널티', `${penalties}회`, 'my-learning-penalties'],
             ['미션 완료', `${completed}/${totalMissions}일 (${missionPercent}%)`, 'my-learning-missions'],
+            ['줍줍 완료', `${earnedJubGrapes(jubRewards)}일`, ''],
+            ['누적 🍇', `${totalJubBunches(jubRewards)}송이`, 'my-learning-grapes'],
             ['줍줍', `${originals}문장`, '', 'originals'],
             ['변형', `${variants}문장`, '', 'variants'],
             ['메모', `${memos}개`, '', 'memos']
@@ -5572,7 +5695,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     // 💡 메인 모드 스위처 (학습 / 툭탁 연습)
-    function switchMainMode(mode, skipRestore = false) {
+    function switchMainMode(mode, skipRestore = false, writingChapter) {
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -5604,7 +5727,7 @@ expressionSearchMore.addEventListener('click', () => {
             quizPlayArea.style.display = 'none';
             quizSetupArea.style.display = 'none';
             document.getElementById('main-scroll-area').scrollTop = 0;
-            void openWritingWorkspace();
+            void openWritingWorkspace(writingChapter);
             return;
         }
         if (mode === 'jub') {
@@ -6743,10 +6866,12 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
-    function scrollToActive(el) {
+    function scrollToActive(el, topOffset = 0.25) {
         if (!el) return;
         const container = document.getElementById('main-scroll-area');
-        container.scrollTo({ top: el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - (container.clientHeight * 0.25), behavior: 'smooth' });
+        const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top +
+            container.scrollTop - container.clientHeight * topOffset;
+        container.scrollTo({ top, behavior: 'smooth' });
     }
 
     mainStudyContainer.addEventListener('click', event => {
@@ -6867,44 +6992,56 @@ function navigateQuiz(dir, isAuto = false) {
         statusIcon.textContent = '⏹️';
         statusIcon.setAttribute('aria-label', '전체듣기 중지');
         statusIcon.title = '전체듣기 중지';
+        studyPlaybackRows = rows;
         if (!isShadowing) {
-            const orderedRows = rows.sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start));
+            studyPlaybackRows.sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start));
             studyListeningRange = {
-                rows: orderedRows,
-                start: Number(orderedRows[0].dataset.start),
-                end: Math.max(...orderedRows.map(row => Number(row.dataset.end))),
-                highlighted: null
+                end: Math.max(...studyPlaybackRows.map(row => Number(row.dataset.end)))
             };
-            playListeningPass();
+        }
+        playStudySentence(0);
+    }
+
+    function syncStudySentenceNav() {
+        studySentenceNav.hidden = !isAutoPlaying || studyPlaybackRows.length < 2;
+        previousStudySentence.setAttribute('aria-disabled', String(studyPlaybackIndex <= 0));
+        nextStudySentence.setAttribute('aria-disabled', String(studyPlaybackIndex >= studyPlaybackRows.length - 1));
+    }
+
+    function highlightStudySentence(index) {
+        if (index === studyPlaybackIndex) return;
+        studyPlaybackRows[studyPlaybackIndex]?.classList.remove('active-play', 'playing');
+        studyPlaybackIndex = index;
+        const row = studyPlaybackRows[index];
+        row.classList.add('active-play', 'playing');
+        syncStudySentenceNav();
+        scrollToActive(row, 0.08);
+    }
+
+    function playStudySentence(index, leadIn) {
+        const row = studyPlaybackRows[index];
+        const start = Number(row.dataset.start);
+        if (studyListeningRange) studyListeningRange.holdHighlightUntil = leadIn > 0 ? start : 0;
+        highlightStudySentence(index);
+        playPart(start, studyListeningRange?.end ?? Number(row.dataset.end), leadIn);
+    }
+
+    function moveStudySentence(offset) {
+        const index = studyPlaybackIndex + offset;
+        if (!isAutoPlaying || studyPlaybackIndex < 0 || index < 0 || index >= studyPlaybackRows.length) return;
+        if (studyListeningRange) {
+            playStudySentence(index, 0.5);
             return;
         }
-
-        const first = rows[0];
-        first.classList.add('active-play', 'playing');
-        scrollToActive(first);
-        playPart(Number(first.dataset.start), Number(first.dataset.end));
-    }
-
-    function highlightListeningRow(row) {
-        const previous = studyListeningRange.highlighted;
-        if (previous === row) return;
-        previous?.classList.remove('active-play', 'playing');
-        studyListeningRange.highlighted = row;
-        row.classList.add('active-play', 'playing');
-        scrollToActive(row);
-    }
-
-    function playListeningPass() {
-        const { rows, start, end } = studyListeningRange;
-        highlightListeningRow(rows[0]);
-        playPart(start, end);
+        currentRepeat = 0;
+        playStudySentence(index);
     }
 
     function finishListeningPassIfNeeded() {
         if (player.seeking || (player.currentTime < studyListeningRange.end && !player.ended)) return false;
 
         currentRepeat++;
-        if (currentRepeat < studyRepeatLimit) playListeningPass();
+        if (currentRepeat < studyRepeatLimit) playStudySentence(0);
         else stopAll();
         return true;
     }
@@ -6919,13 +7056,12 @@ function navigateQuiz(dir, isAuto = false) {
         return Math.min(0.32 * studyPlaybackSpeed, (end - start) / 4);
     }
 
-    function playPart(start, end) {
+    function playPart(start, end, leadIn = 0.17 * studyPlaybackSpeed) {
         if (activeCapture && studySession?.mission) return;
         clearTimeout(window.shadowTimer);
         if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll(); return; }
 
         player.playbackRate = studyPlaybackSpeed;
-        const leadIn = 0.17 * studyPlaybackSpeed;
         // Keep most of short chunks even when the speed-based trim exceeds their length.
         studySegment = { start, end };
         const endTrim = studyListeningRange ? 0 : studyEndTrim(start, end);
@@ -6933,7 +7069,7 @@ function navigateQuiz(dir, isAuto = false) {
         player.currentTime = Math.max(0, start - leadIn);
         cancelAnimationFrame(studyAudioFrame);
         studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
-        const request = playbackRequest;
+        const request = ++playbackRequest;
         player.play().catch(() => {
             if (request !== playbackRequest) return;
             stopAll();
@@ -6946,6 +7082,9 @@ function navigateQuiz(dir, isAuto = false) {
         player.pause(); isAutoPlaying = false; stopTime = 0; clearTimeout(window.shadowTimer);
         currentRepeat = 0;
         studyListeningRange = null;
+        studyPlaybackRows = [];
+        studyPlaybackIndex = -1;
+        syncStudySentenceNav();
         studySegment = null;
         cancelAnimationFrame(studyAudioFrame);
         studyAudioFrame = 0;
@@ -6982,9 +7121,9 @@ function navigateQuiz(dir, isAuto = false) {
     function finishAudioSegment() {
         if (player.seeking) return;
         if (studyListeningRange) {
-            if (!finishListeningPassIfNeeded()) {
-                const row = studyListeningRange.rows.findLast(item => Number(item.dataset.start) <= player.currentTime);
-                if (row) highlightListeningRow(row);
+            if (!finishListeningPassIfNeeded() && player.currentTime >= studyListeningRange.holdHighlightUntil) {
+                const index = studyPlaybackRows.findLastIndex(row => Number(row.dataset.start) <= player.currentTime);
+                if (index >= 0) highlightStudySentence(index);
             }
             return;
         }
@@ -6997,7 +7136,7 @@ function navigateQuiz(dir, isAuto = false) {
             if (nativeBtnText) nativeBtnText.innerText = "🔊 원어민 음성 듣기";
 
             if (isQuizMode) return;
-            const active = mainStudyContainer.querySelector('.card.playing, .chat-row.playing');
+            const active = studyPlaybackRows[studyPlaybackIndex];
             if (isAutoPlaying && active) handleRepeatProcess(active);
             else mainStudyContainer.querySelectorAll('.playing, .chunk.active').forEach(el => el.classList.remove('playing', 'active'));
         }
@@ -7015,22 +7154,12 @@ function navigateQuiz(dir, isAuto = false) {
             window.shadowTimer = setTimeout(() => playPart(start, end), pauseTime);
         } else {
             currentRepeat = 0;
-            window.shadowTimer = setTimeout(() => handleNext(el), pauseTime);
+            window.shadowTimer = setTimeout(() => {
+                const index = studyPlaybackIndex + 1;
+                if (studyPlaybackRows[index]) playStudySentence(index);
+                else stopAll();
+            }, pauseTime);
         }
-    }
-
-    function handleNext(el) {
-        const rows = studyAudioRows();
-        const index = rows.indexOf(el);
-        if (!isAutoPlaying || index < 0) { stopAll(); return; }
-
-        const next = rows[index + 1];
-        if (!next) { stopAll(); return; }
-
-        el.classList.remove('playing', 'active-play');
-        next.classList.add('playing', 'active-play');
-        scrollToActive(next);
-        playPart(Number(next.dataset.start), Number(next.dataset.end));
     }
 
     function setSpeed(s, btn) {
