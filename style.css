@@ -1138,6 +1138,11 @@ body.stack-home .scroll-area { padding-top: 16px; }
 }
 
 /* Study tools */
+#tracker-study-back { display: none; }
+body.tracker-study #tracker-study-back {
+    display: inline-flex; align-items: center; min-height: 36px; padding: 4px 8px;
+    font-size: 13px; white-space: nowrap;
+}
 #practice-bar-section[inert] { display: none !important; }
 #practice-bar-section .practice-bar-stacked { flex-direction: row !important; flex-wrap: wrap; }
 #practice-bar-section .practice-row1 { width: auto !important; gap: 8px !important; overflow: visible; }
@@ -1204,6 +1209,15 @@ body.mission-study #study-tuktak-button { display: none; }
 @media (max-width: 640px) {
     .study-speed-controls { order: 1; width: 100%; justify-content: flex-end; }
     .study-toolbar-actions { margin-left: auto; }
+    body.tracker-study #practice-bar-section .practice-bar-stacked {
+        display: grid !important;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "options options actions" "back speed speed";
+    }
+    body.tracker-study #practice-bar-section .practice-row1 { grid-area: options; }
+    body.tracker-study .study-toolbar-actions { grid-area: actions; }
+    body.tracker-study #tracker-study-back { grid-area: back; }
+    body.tracker-study .study-speed-controls { grid-area: speed; }
 }
 
 #main-study-container { width: 100%; max-width: 860px; margin-inline: auto; }
@@ -1756,4 +1770,19 @@ body.hide-details #main-study-container .study-context-memo { display: none; }
     clip-path:polygon(100% 0,100% 100%,0 100%); pointer-events:none;
  }
  .text-area-frame > textarea[hidden], textarea[hidden] + .text-area-resize { display:none; }
+}
+
+#member-admin .admin-password-reset { background:#e8f0fb; border-color:#ccddf2; color:#294c79; white-space:nowrap; }
+
+@media (max-width: 640px) {
+    body:not(.mission-study) #main-study-container .card-with-jub { position: relative; }
+    body:not(.mission-study) #main-study-container .card-with-jub > .card { min-width: 0; min-height: 84px; }
+    body:not(.mission-study) #main-study-container .card-with-jub > .jub-side-btn {
+        position: absolute; top: 39px; right: 3px; z-index: 1;
+        width: 40px; height: 40px; padding: 0;
+        border: 0; border-radius: 8px; background: transparent; box-shadow: none;
+    }
+    #main-study-container .card-with-jub > .jub-side-btn .jub-text { display: none; }
+    body:not(.mission-study) #main-study-container .card-with-jub > .card > .card-main-row { padding-right: 34px; }
+    body:not(.mission-study) #main-study-container .card-with-jub > .card > .study-context-memo { margin-right: 34px; }
 }

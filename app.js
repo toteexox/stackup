@@ -264,6 +264,8 @@ let renderedCalendarDay = '';
 let studySession = null;
 let pendingRecordingMission = null;
 let pendingTrackerReturn = false;
+let trackerStudyOrigin = null;
+let homeEntryId = 0;
 let dailyReview = null;
 const ROUND_RECORDED_MESSAGE = '1회독 추가';
 let appNoticeTimer;
@@ -307,6 +309,7 @@ function clearMissionState() {
     studySession = null;
     pendingRecordingMission = null;
     pendingTrackerReturn = false;
+    trackerStudyOrigin = null;
     dailyReview = null;
 }
 
@@ -654,6 +657,7 @@ function renderStackUpHome() {
             const key = chapter + '_' + part;
             const rounds = missionState.rounds?.[key] ?? Number(legacyRounds.has(key));
             const button = missionButton('', 'tracker-part' + (rounds ? ' studied' : ''), () => openTrackerStudy(chapter, part));
+            button.id = 'tracker-part-' + key;
             button.disabled = !studyCatalog[chapter]?.[part];
             const cards = makeChapterCards(chapter, [part]);
             const total = new Set(cards.map(cardKey)).size;
@@ -788,7 +792,12 @@ function openTrackerStudy(chapter, part, recordingMission = null) {
         alert('이 파트의 학습 데이터를 찾지 못했어요.');
         return;
     }
+    const origin = recordingMission ? null : {
+        partId: 'tracker-part-' + chapter + '_' + part,
+        scrollTop: document.getElementById('main-scroll-area').scrollTop
+    };
     switchMainMode('study', true);
+    setTrackerStudyOrigin(origin);
     if (recordingMission) {
         closeStudySidebar();
         document.body.classList.add('mission-study');
@@ -796,10 +805,19 @@ function openTrackerStudy(chapter, part, recordingMission = null) {
     }
     pendingRecordingMission = recordingMission;
     pendingTrackerReturn = !recordingMission;
-    if (!recordingMission) document.body.classList.add('tracker-study');
     const group = document.getElementById('group-' + chapter);
     if (group) toggleAccordion(chapter, true);
     loadContent(chapter, part, group?.querySelector('[data-part="' + part + '"]'));
+}
+
+function setTrackerStudyOrigin(origin) {
+    trackerStudyOrigin = origin;
+    document.body.classList.toggle('tracker-study', Boolean(origin));
+}
+
+function returnToTracker() {
+    if (!trackerStudyOrigin || currentAppMode !== 'study') return;
+    showEntryScreen(null, trackerStudyOrigin);
 }
 
 function attachStudyTools(chapter, part) {
@@ -840,7 +858,7 @@ function attachStudyTools(chapter, part) {
         try {
             if (!mission) {
                 await updateMissionState(state => ({ stackUpHome: { rounds: { [key]: nextPartRound(state, key) } } }));
-                if (complete.isConnected) {
+                if (complete.isConnected && currentAppMode === 'study' && studySession === session) {
                     if (returnToHome) showEntryScreen();
                     else complete.textContent = '✓ 학습 완료';
                     showAppNotice(ROUND_RECORDED_MESSAGE, { square: true });
@@ -1924,7 +1942,12 @@ function renderAdminMembers() {
             event => deleteAdminMemberProfile(document.id, name, event.currentTarget));
         remove.disabled = document.id === currentUserUid;
         actions.append(missionButton('선택초기화', 'study-action admin-reset-member',
-            () => openAdminReset('member', document.id)), remove);
+            () => openAdminReset('member', document.id)));
+        if (!testMode && document.id !== currentUserUid && memberPasswordResetUrl()) {
+            actions.append(missionButton('비밀번호 초기화', 'study-action admin-password-reset',
+                event => resetAdminMemberPassword(document.id, name, event.currentTarget)));
+        }
+        actions.append(remove);
         row.append(actions);
         if (Array.isArray(review?.keys)) {
             const done = review.keys.filter(key => review.done?.[key]).length;
@@ -1934,6 +1957,81 @@ function renderAdminMembers() {
     }
     if (!memberList.childElementCount) memberList.append(element('p', '', '표시할 회원이 없어요.'));
     syncAdminResetSelection();
+}
+
+let adminPasswordResetRunning = false;
+function memberPasswordResetUrl() {
+    const configured = document.querySelector('meta[name="stackup-password-reset-url"]')?.content.trim();
+    if (!configured) return null;
+    try {
+        const url = new URL(configured);
+        return url.protocol === 'https:' && url.hostname.endsWith('.workers.dev') &&
+            !url.username && !url.password && !url.port && !url.search && !url.hash &&
+            url.pathname === '/reset' ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+async function resetAdminMemberPassword(uid, name, button) {
+    if (!adminAllowed || testMode || !adminDialog.open || !uid || uid === currentUserUid ||
+        adminPasswordResetRunning || button.disabled) return;
+    if (!confirm(name + ' 회원의 비밀번호를 초기화하고 새 임시 비밀번호를 발급할까요?')) return;
+
+    const endpoint = memberPasswordResetUrl();
+    const operator = firebase.auth().currentUser;
+    if (!endpoint || operator?.uid !== currentUserUid) return;
+
+    const admin = currentUserUid;
+    const close = document.getElementById('admin-close');
+    const stillOpen = () => admin === currentUserUid && adminAllowed && adminDialog.open && !testMode;
+    adminPasswordResetRunning = true;
+    button.disabled = true;
+    close.disabled = true;
+    clearAdminCredential();
+    adminMessage.textContent = '임시 비밀번호를 발급하는 중이에요.';
+    try {
+        const token = await operator.getIdToken();
+        if (!stillOpen()) return;
+        const response = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'omit',
+            headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
+            body: JSON.stringify({uid})
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            const error = new Error('Password reset failed');
+            error.code = data.code;
+            throw error;
+        }
+        if (!stillOpen()) return;
+        if (typeof data?.temporaryPassword !== 'string' || !data.temporaryPassword) throw new Error('Missing password');
+        credentialInput.value = data.temporaryPassword;
+        credentialBox.hidden = false;
+        adminMessage.textContent = data.profilePending
+            ? name + ' 회원의 임시 비밀번호를 발급했어요. 다음 로그인에서 비밀번호 변경 화면이 뜨는지 확인해 주세요.'
+            : name + ' 회원에게 아래 임시 비밀번호를 개인 메시지로 전달해 주세요.';
+        credentialBox.scrollIntoView({block: 'nearest'});
+        credentialInput.focus({preventScroll: true});
+        credentialInput.select();
+    } catch (error) {
+        if (!stillOpen()) return;
+        const messages = {
+            'permission-denied': '관리자 권한을 확인할 수 없어요. 관리자 계정과 서버 설정을 확인해 주세요.',
+            'unauthenticated': '관리자 계정으로 다시 로그인해 주세요.',
+            'aborted': '이미 초기화 중이에요. 잠시 뒤 확인해 주세요.',
+            'not-found': '회원 계정 또는 비밀번호 초기화 기능을 찾을 수 없어요. 배포 상태를 확인해 주세요.',
+            'failed-precondition': '회원의 로그인 상태를 확인해 주세요.',
+            'uncertain': '초기화 결과를 확인하지 못했어요. 2분 뒤 다시 초기화한 뒤 새로 발급된 비밀번호를 전달해 주세요.',
+            'unavailable': '초기화 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.'
+        };
+        adminMessage.textContent = messages[error.code] || '비밀번호 초기화를 확인할 수 없어요. 잠시 뒤 다시 시도해 주세요.';
+    } finally {
+        adminPasswordResetRunning = false;
+        button.disabled = false;
+        close.disabled = false;
+    }
 }
 
 async function deleteAdminMemberProfile(uid, name, button) {
@@ -2140,6 +2238,9 @@ document.getElementById('admin-create').addEventListener('submit', async event =
 });
 
 document.getElementById('admin-filter').addEventListener('input', renderAdminMembers);
+adminDialog.addEventListener('cancel', event => {
+    if (adminPasswordResetRunning) event.preventDefault();
+});
 adminDialog.addEventListener('close', () => {
     clearAdminCredential();
     adminMessage.textContent = '';
@@ -5046,7 +5147,9 @@ expressionSearchMore.addEventListener('click', () => {
         }
     }
 
-    function showEntryScreen(preview = null) {
+    function showEntryScreen(preview = null, trackerReturn = null) {
+        const entryId = ++homeEntryId;
+        setTrackerStudyOrigin(null);
         currentAppMode = 'home';
         isQuizMode = false;
         syncMainModeTabs('home');
@@ -5057,7 +5160,7 @@ expressionSearchMore.addEventListener('click', () => {
         dailyReview = null;
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
-        document.body.classList.remove('mission-study', 'mission-quiz', 'tracker-study');
+        document.body.classList.remove('mission-study', 'mission-quiz');
         document.getElementById('home-mission-notice').hidden = true;
         document.body.classList.add('stack-home');
         if (preview) {
@@ -5091,7 +5194,7 @@ expressionSearchMore.addEventListener('click', () => {
         // 💡 화면 렌더링 딜레이를 완벽히 뚫고 스크롤을 무조건 0으로 끌어올림!
         // 💡 1048번째 줄 에러 완벽 해결 (document.gif(...) 오타 제거)
         const resetScroll = () => {
-            if (!document.body.classList.contains('stack-home')) return;
+            if (entryId !== homeEntryId || !document.body.classList.contains('stack-home')) return;
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             document.body.scrollTop = 0; 
             document.documentElement.scrollTop = 0;
@@ -5103,6 +5206,11 @@ expressionSearchMore.addEventListener('click', () => {
             }
         };
 
+        if (trackerReturn) {
+            document.getElementById('main-scroll-area').scrollTo({ top: trackerReturn.scrollTop, behavior: 'instant' });
+            document.getElementById(trackerReturn.partId)?.focus({ preventScroll: true });
+            return;
+        }
         resetScroll();
         setTimeout(resetScroll, 50);
         setTimeout(resetScroll, 300);
@@ -5161,7 +5269,8 @@ expressionSearchMore.addEventListener('click', () => {
         dailyReview = null;
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
-        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz', 'tracker-study');
+        setTrackerStudyOrigin(null);
+        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz');
         stopAll();
         entryScreen.style.display = 'none';
         if (mypageArea.style.display === 'block') { 
@@ -5404,7 +5513,8 @@ expressionSearchMore.addEventListener('click', () => {
         dailyReview = null;
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
-        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz', 'tracker-study');
+        setTrackerStudyOrigin(null);
+        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz');
         currentAppMode = mode;
         quizMemoMode = false;
         isQuizMode = (mode === 'quiz');
@@ -6009,13 +6119,15 @@ function loadContent(wk, type, el) {
 function resetQuizSetup() {
     if (savingQuizRound === quizRoundCards) return;
     if (quizOrigin) {
-        const { view, scrollTop, previousMode, restore } = quizOrigin;
+        const { view, scrollTop, previousMode, restore, trackerOrigin } = quizOrigin;
         if (view === 'search' || view === 'learning-list') {
             restore();
             return;
         }
-        if (view === 'study' || view === 'jub') switchMainMode(view);
-        else {
+        if (view === 'study' || view === 'jub') {
+            switchMainMode(view);
+            if (trackerOrigin) setTrackerStudyOrigin(trackerOrigin);
+        } else {
             currentAppMode = previousMode;
             toggleMyPageView();
         }
@@ -6636,8 +6748,9 @@ function navigateQuiz(dir, isAuto = false) {
             !lastStudyChapter || !lastStudyType || document.getElementById('study-tuktak-button').disabled) return;
 
         const scrollTop = document.getElementById('main-scroll-area').scrollTop;
+        const trackerOrigin = trackerStudyOrigin;
         switchMainMode('quiz');
-        quizOrigin = { view: 'study', scrollTop };
+        quizOrigin = { view: 'study', scrollTop, trackerOrigin };
         startQuizPool(null, { chapters: [lastStudyChapter], types: [lastStudyType], includeStudied: true });
     }
 

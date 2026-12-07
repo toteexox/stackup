@@ -29,7 +29,7 @@
         #app-startup-error[hidden] { display: none; }
         .app-starting > :is(.main-content, .sidebar, #login-screen, #scrollTopBtn) { visibility: hidden; }
     </style>
-    <link rel="stylesheet" href="style.css?v=20261207-lht-account-save">
+    <link rel="stylesheet" href="style.css?v=20261207-tracker-mobile">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -38,7 +38,8 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
-    <script defer src="app.js?v=20261207-lht-account-save"></script>
+    <meta name="stackup-password-reset-url" content="">
+    <script defer src="app.js?v=20261207-tracker-mobile"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -115,6 +116,7 @@
         <section class="gray-header practice-bar-section" id="practice-bar-section">
             <div class="full-width-container">
                 <div class="practice-bar-stacked">
+                    <button type="button" class="study-action" id="tracker-study-back" onclick="returnToTracker()" aria-label="회독 기록으로 돌아가기">← 뒤로가기</button>
                     <div class="practice-row1">
                         <button type="button" class="btn" id="study-menu-toggle" onclick="toggleSidebar()" aria-label="챕터 선택" aria-expanded="false" aria-controls="sidebar">☰</button>
                         <div style="display: flex; gap: 8px; align-items: center;">
@@ -685,7 +687,7 @@
     <div class="admin-page-inner">
         <div class="admin-heading">
             <h2 id="member-admin-heading">👑 관리자 회원 관리</h2>
-            <button type="button" class="study-action" onclick="document.getElementById('member-admin').close()">← 돌아가기</button>
+            <button type="button" id="admin-close" class="study-action" onclick="document.getElementById('member-admin').close()">← 돌아가기</button>
         </div>
         <details id="admin-create-panel" class="admin-task">
             <summary>➕ 신규회원</summary>
@@ -698,7 +700,7 @@
         <p id="admin-message" role="status"></p>
         <div id="admin-credential" hidden>
             <label for="admin-temporary-password">임시 비밀번호</label>
-            <input id="admin-temporary-password" readonly>
+            <input id="admin-temporary-password" autocomplete="off" readonly>
         </div>
         <section class="admin-task" aria-label="기존 회원">
             <div class="admin-heading">
