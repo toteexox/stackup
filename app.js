@@ -5131,7 +5131,7 @@ expressionSearchMore.addEventListener('click', () => {
             if (user) {
                 await initializeSignedInHome(user);
             } else {
-                closeDesktopQuizMic();
+                closeQuizMic();
                 testMode = false;
                 writingWorkspace?.reset();
                 hideWritingWorkspace();
@@ -5276,8 +5276,8 @@ expressionSearchMore.addEventListener('click', () => {
     let autoQuizPace = 1.5;
     const MAX_RECORDING_MS = 5 * 60 * 1000;
     let activeCapture = null;
-    let desktopQuizMic = null;
-    window.addEventListener('pagehide', closeDesktopQuizMic);
+    let quizMic = null;
+    window.addEventListener('pagehide', closeQuizMic);
     let playbackRequest = 0;
 
     const loginScreen = document.getElementById('login-screen'),
@@ -5318,7 +5318,7 @@ expressionSearchMore.addEventListener('click', () => {
     
     document.getElementById('user-pw').addEventListener('keypress', e => { if (e.key === 'Enter') handleLoginSubmit(); });
     async function handleLogout() {
-        closeDesktopQuizMic();
+        closeQuizMic();
         endAutoQuiz();
         stopAll();
         if (!auth) return;
@@ -5337,7 +5337,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function showEntryScreen(preview = null, trackerReturn = null) {
-        closeDesktopQuizMic();
+        closeQuizMic();
         const entryId = ++homeEntryId;
         setTrackerStudyOrigin(null);
         currentAppMode = 'home';
@@ -5454,7 +5454,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function toggleMyPageView() {
-        closeDesktopQuizMic();
+        closeQuizMic();
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -5702,7 +5702,7 @@ expressionSearchMore.addEventListener('click', () => {
 
     // 💡 메인 모드 스위처 (학습 / 툭탁 연습)
     function switchMainMode(mode, skipRestore = false, writingChapter) {
-        closeDesktopQuizMic();
+        closeQuizMic();
         quizOrigin = null;
         endAutoQuiz();
         dailyReview = null;
@@ -6274,7 +6274,7 @@ function loadContent(wk, type, el) {
 
         quizSetupArea.style.display = 'none';
         quizPlayArea.style.display = 'block';
-        prepareDesktopQuizMic();
+        prepareQuizMic();
         renderQuizCard();
 
         document.getElementById('main-scroll-area').scrollTop = 0;
@@ -6314,7 +6314,7 @@ function loadContent(wk, type, el) {
 
 function resetQuizSetup() {
     if (savingQuizRound === quizRoundCards) return;
-    closeDesktopQuizMic();
+    closeQuizMic();
     if (quizOrigin) {
         const { view, scrollTop, previousMode, restore, trackerOrigin } = quizOrigin;
         if (view === 'search' || view === 'learning-list') {
@@ -6753,13 +6753,13 @@ function navigateQuiz(dir, isAuto = false) {
         return window.matchMedia('(pointer: fine) and (hover: hover)').matches;
     }
 
-    function prepareDesktopQuizMic() {
-        if (!isDesktopRecordingDevice() || desktopQuizMic || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
+    function prepareQuizMic() {
+        if (quizMic || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
         const mic = {stream: null, pending: null};
-        desktopQuizMic = mic;
+        quizMic = mic;
         mic.pending = navigator.mediaDevices.getUserMedia({audio: true})
             .then(stream => {
-                if (desktopQuizMic === mic) {
+                if (quizMic === mic) {
                     mic.stream = stream;
                     return stream;
                 }
@@ -6770,9 +6770,9 @@ function navigateQuiz(dir, isAuto = false) {
             .finally(() => { mic.pending = null; });
     }
 
-    function closeDesktopQuizMic() {
-        const stream = desktopQuizMic?.stream;
-        desktopQuizMic = null;
+    function closeQuizMic() {
+        const stream = quizMic?.stream;
+        quizMic = null;
         if (!stream) return;
         if (activeCapture?.stream === stream) stopRecording();
         else stream.getTracks().forEach(track => track.stop());
@@ -6782,7 +6782,7 @@ function navigateQuiz(dir, isAuto = false) {
         clearTimeout(capture.limitTimer);
         const stream = capture.stream;
         capture.stream = null;
-        if (stream && stream !== desktopQuizMic?.stream) stream.getTracks().forEach(track => track.stop());
+        if (stream && stream !== quizMic?.stream) stream.getTracks().forEach(track => track.stop());
     }
 
     function measureRecordingChannel(samples) {
@@ -6861,16 +6861,16 @@ function navigateQuiz(dir, isAuto = false) {
                 throw new Error('마이크를 사용할 수 있는 HTTPS 브라우저에서 열어 주세요.');
             }
             const desktop = isDesktopRecordingDevice();
-            const audio = desktop ? true : {
+            const audio = desktop || regularQuiz ? true : {
                 echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: {ideal: 1}
             };
             const desktopQuiz = desktop && regularQuiz;
-            const mic = desktopQuiz ? desktopQuizMic : null;
+            const mic = regularQuiz ? quizMic : null;
             const readyStream = mic?.pending ? await mic.pending : mic?.stream;
             if (activeCapture !== capture) return;
             capture.stream = readyStream?.active ? readyStream : await navigator.mediaDevices.getUserMedia({audio});
             if (activeCapture !== capture) { releaseCapture(capture); return; }
-            if (mic && desktopQuizMic === mic) mic.stream = capture.stream;
+            if (mic && quizMic === mic) mic.stream = capture.stream;
             const track = capture.stream.getAudioTracks()[0];
             const settings = track?.getSettings?.() || {};
             console.info('Stack Up 녹음 설정', {
