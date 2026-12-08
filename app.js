@@ -5151,6 +5151,7 @@ expressionSearchMore.addEventListener('click', () => {
                 clearMissionState();
                 sessionRecordCache.forEach(releaseQuizRecordingSource);
                 sessionRecordCache.clear();
+                pendingQuizRatings.clear();
                 loginScreen.style.display = 'flex';
                 document.querySelector('.main-content').inert = false;
                 document.getElementById('app-startup-error').hidden = true;
@@ -5250,6 +5251,7 @@ expressionSearchMore.addEventListener('click', () => {
 
 
     let quizRoundCards = new Set();
+    const pendingQuizRatings = new Map();
     let savingQuizRound = null;
     let quizOrigin = null;
     let currentAppMode = 'study'; // 학습과 툭탁
@@ -6372,7 +6374,7 @@ function renderQuizCard() {
     const missionRating = alreadyReviewed
         ? dailyReview?.ratings?.[progressKey] || missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey]
         : null;
-    const activeRating = dailyReview ? missionRating : savedStatus;
+    const activeRating = dailyReview ? missionRating : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
     const displayedRating = activeRating || savedStatus;
     const currentSpeed = parseFloat(localStorage.getItem('stackup_v2_speed')) || 1.0;
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
@@ -6968,29 +6970,43 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
+    function syncQuizRatingSelection(key, status) {
+        const current = quizPool[currentQuizIndex];
+        if (dailyReview || quizPlayArea.style.display !== 'block' || !current || cardEvaluationKey(current) !== key) return;
+        updateQuizStatusBadge(document.getElementById('quiz-status-badge'), status);
+        document.getElementById('status-choice-grp')?.querySelectorAll('.status-badge-btn').forEach(candidate => {
+            const selected = candidate.textContent.trim() === status;
+            candidate.classList.toggle('disabled-gray', !selected);
+            candidate.setAttribute('aria-pressed', String(selected));
+        });
+    }
+
     async function submitStatusClick(status, button) {
         const card = quizPool[currentQuizIndex];
         if (!card || dailyReview?.finishing || button.parentElement.dataset.saving) return;
         const group = button.parentElement;
-        group.dataset.saving = 'true';
+        const key = cardEvaluationKey(card);
+        const review = dailyReview;
+        if (!review && pendingQuizRatings.has(key)) return;
+
+        const pending = {status};
+        if (review) group.dataset.saving = 'true';
+        else {
+            pendingQuizRatings.set(key, pending);
+            syncQuizRatingSelection(key, status);
+        }
+
         try {
-            if (dailyReview?.kind === 'jubReview') {
-                await scoreJubDailyReview(dailyReview, card, status);
-                return true;
-            }
-            if (dailyReview) { await scoreDailyReview(dailyReview, card, status); return true; }
-            await saveSentenceStatusToCloud(card, status);
-            if (quizPool[currentQuizIndex] !== card || !button.isConnected) return;
-            updateQuizStatusBadge(document.getElementById('quiz-status-badge'), status);
-            button.parentElement.querySelectorAll('.status-badge-btn').forEach(candidate => {
-                candidate.classList.toggle('disabled-gray', candidate !== button);
-                candidate.setAttribute('aria-pressed', String(candidate === button));
-            });
+            if (review?.kind === 'jubReview') await scoreJubDailyReview(review, card, status);
+            else if (review) await scoreDailyReview(review, card, status);
+            else await saveSentenceStatusToCloud(card, status);
             return true;
         } catch (error) {
+            if (pendingQuizRatings.get(key) === pending) syncQuizRatingSelection(key, cardStatus(card));
             alert('성취도를 저장하지 못했어요. ' + error.message);
         } finally {
-            delete group.dataset.saving;
+            if (pendingQuizRatings.get(key) === pending) pendingQuizRatings.delete(key);
+            if (review) delete group.dataset.saving;
         }
     }
 
@@ -7003,9 +7019,11 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     mainStudyContainer.addEventListener('click', event => {
-        if (isQuizMode || activeCapture) return;
+        const recordingMission = document.body.classList.contains('mission-study');
+        if (isQuizMode || (activeCapture && !recordingMission)) return;
         const contextButton = event.target.closest('[data-study-memo-index]');
         if (contextButton) {
+            if (activeCapture) return;
             const wk = lastStudyChapter;
             const type = lastStudyType;
             const data = partItems(wk, type)[Number(contextButton.dataset.studyMemoIndex)];
@@ -7019,11 +7037,12 @@ function navigateQuiz(dir, isAuto = false) {
         const chunkStart = Number(chunk?.dataset.s);
         const chunkEnd = Number(chunk?.dataset.e);
 
+        const playbackOptions = {keepRecording: recordingMission};
         if (row && chunkEnd > chunkStart) {
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
-            stopAll();
+            stopAll(playbackOptions);
             chunk.classList.add('active');
-            playPart(chunkStart, chunkEnd);
+            playPart(chunkStart, chunkEnd, undefined, playbackOptions);
             return;
         }
 
@@ -7032,11 +7051,11 @@ function navigateQuiz(dir, isAuto = false) {
         if (event.target.closest('.play-btn, .badge') && end > start) {
             const shouldStop = !isAutoPlaying && row.classList.contains('playing');
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
-            stopAll();
+            stopAll(playbackOptions);
             if (!shouldStop) {
                 row.classList.add('playing', 'active-play');
                 scrollToActive(row);
-                playPart(start, end);
+                playPart(start, end, undefined, playbackOptions);
             }
             return;
         }
@@ -7202,10 +7221,10 @@ function navigateQuiz(dir, isAuto = false) {
         return Math.min(0.32 * studyPlaybackSpeed, (end - start) / 4);
     }
 
-    function playPart(start, end, leadIn = 0.17 * studyPlaybackSpeed) {
-        if (activeCapture && studySession?.mission) return;
+    function playPart(start, end, leadIn = 0.17 * studyPlaybackSpeed, {keepRecording = false} = {}) {
+        if (activeCapture && studySession?.mission && !keepRecording) return;
         clearTimeout(window.shadowTimer);
-        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll(); return; }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll({keepRecording}); return; }
 
         player.playbackRate = studyPlaybackSpeed;
         // Keep most of short chunks even when the speed-based trim exceeds their length.
@@ -7218,12 +7237,12 @@ function navigateQuiz(dir, isAuto = false) {
         const request = ++playbackRequest;
         player.play().catch(() => {
             if (request !== playbackRequest) return;
-            stopAll();
+            stopAll({keepRecording});
             alert('음원을 재생하지 못했어요. 다시 시도해 주세요.');
         });
     }
 
-    function stopAll() {
+    function stopAll({keepRecording = false} = {}) {
         player.onloadedmetadata = null;
         player.pause(); isAutoPlaying = false; stopTime = 0; clearTimeout(window.shadowTimer);
         currentRepeat = 0;
@@ -7247,7 +7266,7 @@ function navigateQuiz(dir, isAuto = false) {
 
 
         playbackRequest++;
-        if (activeCapture) stopRecording();
+        if (activeCapture && !keepRecording) stopRecording();
 
         // 💡 3. 토글되었던 버튼 텍스트와 색상 원래대로 복구
         const nativeBtnText = document.getElementById('native-btn-text');
