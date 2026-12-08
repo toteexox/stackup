@@ -1044,6 +1044,7 @@ function beginProgressRecording(session, uid) {
     }
     beginCapture({
         preferM4a: true,
+        includeSpeakerAudio: true,
         accept: blob => {
             if (uid !== currentUserUid || !canRunMission(mission.date, mission.makeup)) return;
 
@@ -6843,7 +6844,7 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
-    async function beginCapture({ accept, preferM4a = false, regularQuiz = false }) {
+    async function beginCapture({ accept, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
         if (activeCapture) return;
         stopAll();
         const capture = { uid: currentUserUid, recorder: null, stream: null, started: false, stopping: false };
@@ -6863,8 +6864,11 @@ function navigateQuiz(dir, isAuto = false) {
                 throw new Error('마이크를 사용할 수 있는 HTTPS 브라우저에서 열어 주세요.');
             }
             const desktop = isDesktopRecordingDevice();
-            const audio = desktop || regularQuiz ? true : {
-                echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: {ideal: 1}
+            const useDefaultInput = (desktop || regularQuiz) && !includeSpeakerAudio;
+            const audio = useDefaultInput ? true : {
+                echoCancellation: false,
+                noiseSuppression: false,
+                ...(!desktop && {autoGainControl: true, channelCount: {ideal: 1}})
             };
             const desktopQuiz = desktop && regularQuiz;
             const mic = regularQuiz ? quizMic : null;
