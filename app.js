@@ -802,7 +802,7 @@ function openTrackerStudy(chapter, part, recordingMission = null) {
         closeStudySidebar();
         document.body.classList.add('mission-study');
         setRecordingMissionDisplay();
-        if (isDesktopRecordingDevice()) prepareQuizMic({echoCancellation: false, noiseSuppression: false});
+        if (isDesktopRecordingDevice()) prepareQuizMic();
     }
     pendingRecordingMission = recordingMission;
     pendingTrackerReturn = !recordingMission;
@@ -1022,8 +1022,8 @@ function startProgressRecording() {
             beginProgressRecording(session, uid);
         }
     };
-    if (missionRecordings.has(mission.date)) confirmRecordingOverwrite(start);
-    else start();
+    if (missionRecordings.has(mission.date)) showAppNotice('재녹음이 완료되면 이전 녹음을 교체해요.');
+    start();
 }
 
 function missionRecordingFileName(mission, extension, memberId, user) {
@@ -3912,6 +3912,25 @@ function enableTextResize(field, handle) {
         const maximum = Math.max(180, Math.round(window.innerHeight * .75));
         field.style.height = Math.min(maximum, Math.max(60, height)) + 'px';
     }
+    const key = 'stackup-height-' + field.id;
+    try {
+        const saved = Number(localStorage.getItem(key));
+        if (saved > 0 && Number.isFinite(saved)) resize(saved);
+    } catch {}
+    function saveHeight() {
+        if (key && field.style.height) {
+            try { localStorage.setItem(key, String(parseFloat(field.style.height))); } catch {}
+        }
+    }
+    // Native desktop resize handles update the inline height directly.
+    if (typeof MutationObserver === 'function') {
+        let lastHeight = field.style.height;
+        new MutationObserver(() => {
+            if (field.style.height === lastHeight) return;
+            lastHeight = field.style.height;
+            if (!drag && /^\d+(?:\.\d+)?px$/.test(lastHeight)) saveHeight();
+        }).observe(field, {attributes:true, attributeFilter:['style']});
+    }
     handle.addEventListener('pointerdown', event => {
         if (event.button !== 0 || drag) return;
         drag = {pointer:event.pointerId, y:event.clientY, height:field.getBoundingClientRect().height};
@@ -3923,13 +3942,14 @@ function enableTextResize(field, handle) {
     });
     for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
         handle.addEventListener(eventName, event => {
-            if (drag?.pointer === event.pointerId) drag = undefined;
+            if (drag?.pointer === event.pointerId) { drag = undefined; saveHeight(); }
         });
     }
     handle.addEventListener('keydown', event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
         resize(field.getBoundingClientRect().height + (event.key === 'ArrowDown' ? 28 : -28));
+        saveHeight();
     });
 }
 
@@ -5528,7 +5548,7 @@ expressionSearchMore.addEventListener('click', () => {
                 stackUpHome: { practiceReviews: { [key]: { effectiveDay, priorStatus, memory: result } } }
             };
         }, { refreshHome: false });
-        updateMyPageStatisticsUI();
+        if (mypageArea.style.display === 'block') updateMyPageStatisticsUI();
     }
 
     function updateMyPageStatisticsUI() {
@@ -6065,7 +6085,8 @@ function loadContent(wk, type, el) {
         if (hasAudio) {
             player.src = data.audio; 
             player.load(); 
-            player.playbackRate = studyPlaybackSpeed; 
+            player.playbackRate = studyPlaybackSpeed;
+            if (player.src && document.body.classList.contains('mission-study') && !isDesktopRecordingDevice()) void prepareMissionAudio(player.src);
         } else {
             player.removeAttribute('src');
             player.load();
@@ -6278,7 +6299,7 @@ function loadContent(wk, type, el) {
 
         quizSetupArea.style.display = 'none';
         quizPlayArea.style.display = 'block';
-        prepareQuizMic();
+        // REC-FIX: 미리 마이크를 열지 않아 iOS 연속 녹음의 입력 스트림 충돌 방지
         renderQuizCard();
 
         document.getElementById('main-scroll-area').scrollTop = 0;
@@ -6554,6 +6575,8 @@ async function finishQuizRound() {
     savingQuizRound = completed;
     endAutoQuiz();
     try {
+        const results = await Promise.all([...pendingQuizRatings.values()].map(entry => entry.finished));
+        if (results.includes(false) || completed !== quizRoundCards) return;
         const recorded = await recordCompletedQuizRounds(quizPool, completed);
         if (quizRoundCards === completed) {
             savingQuizRound = null;
@@ -6605,7 +6628,12 @@ function requestRatingBeforeNext(card) {
             || quizPool[currentQuizIndex] !== card) return;
         const button = [...document.querySelectorAll('#status-choice-grp button')].find(item => item.textContent === rating);
         if (!button || button.disabled) return;
-        const saved = await submitStatusClick(rating, button);
+        const saving = submitStatusClick(rating, button);
+        if (!session && pendingQuizRatings.has(cardEvaluationKey(card))) {
+            navigateQuiz(1);
+            return;
+        }
+        const saved = await saving;
         if (!saved || dailyReview !== session || quizPlayArea.style.display !== 'block') return;
         if (session?.kind === 'jubReview') {
             await completeJubReview();
@@ -6644,7 +6672,8 @@ function navigateQuiz(dir, isAuto = false) {
         return;
     }
     const mark = partRoundKey(qItem) + '_' + cardKey(qItem);
-    if (dir > 0 && !isAutoQuizMode && !quizRoundCards.has(mark) && !cardStatus(qItem)) {
+    const saving = pendingQuizRatings.get(cardEvaluationKey(qItem));
+    if (dir > 0 && !saving && !isAutoQuizMode && !quizRoundCards.has(mark) && !cardStatus(qItem)) {
         requestRatingBeforeNext(qItem);
         return;
     }
@@ -6690,17 +6719,6 @@ function navigateQuiz(dir, isAuto = false) {
         play.disabled = !!activeCapture || !recordedAudioUrl;
     }
 
-    const recordingOverwriteDialog = document.getElementById('recording-overwrite-dialog');
-
-    function confirmRecordingOverwrite(start) {
-        if (recordingOverwriteDialog.open) return;
-        recordingOverwriteDialog.returnValue = '';
-        recordingOverwriteDialog.addEventListener('close', () => {
-            if (recordingOverwriteDialog.returnValue === 'yes') start();
-        }, { once: true });
-        recordingOverwriteDialog.showModal();
-    }
-
     function startRecording() {
         if (activeCapture) return;
         const card = quizPool[currentQuizIndex];
@@ -6711,8 +6729,8 @@ function navigateQuiz(dir, isAuto = false) {
             if (uid !== currentUserUid || quizPool[currentQuizIndex] !== card || quizPlayArea.style.display !== 'block') return;
             beginCardRecording(key);
         };
-        if (sessionRecordCache.has(key)) confirmRecordingOverwrite(start);
-        else start();
+        if (sessionRecordCache.has(key)) showAppNotice('재녹음이 완료되면 이전 녹음을 교체해요.');
+        start();
     }
 
     function setQuizRecordingSource(url) {
@@ -6784,14 +6802,19 @@ function navigateQuiz(dir, isAuto = false) {
 
     function releaseCapture(capture) {
         if (capture.context) {
+            clearInterval(capture.levelTimer);
             capture.reference?.stop();
+            capture.micSource?.disconnect();
+            capture.voiceMeter?.disconnect();
+            capture.micGain?.disconnect();
+            capture.mix?.stream.getTracks().forEach(track => track.stop());
             void capture.context.close().catch(() => {});
             capture.context = null;
         }
         clearTimeout(capture.limitTimer);
         const stream = capture.stream;
         capture.stream = null;
-        if (stream && stream !== quizMic?.stream) stream.getTracks().forEach(track => track.stop());
+        if (stream) stream.getTracks().forEach(track => track.stop());
     }
 
     function measureRecordingChannel(samples) {
@@ -6850,126 +6873,183 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
-    const missionRecorderModule = `class StackUpRecorder extends AudioWorkletProcessor {
-    constructor() {
-        super();
-        this.buffer = new Float32Array(2048);
-        this.used = 0;
-        this.running = true;
-        this.port.onmessage = () => {
-            this.running = false;
-            if (this.used) this.port.postMessage(this.buffer.slice(0, this.used));
-            this.port.postMessage(null);
-        };
-    }
-    process(inputs) {
-        if (!this.running) return false;
-        const samples = inputs[0][0];
-        if (!samples) return true;
-        for (let offset = 0; offset < samples.length;) {
-            const count = Math.min(samples.length - offset, this.buffer.length - this.used);
-            this.buffer.set(samples.subarray(offset, offset + count), this.used);
-            this.used += count;
-            offset += count;
-            if (this.used === this.buffer.length) {
-                this.port.postMessage(this.buffer, [this.buffer.buffer]);
-                this.buffer = new Float32Array(2048);
-                this.used = 0;
+    // Mobile mission: gently lift quiet mic input; leave the desktop mixer untouched.
+    // Only measured speech changes the gain, and changes are smoothed to avoid pumping.
+    function monitorMissionVoice(capture) {
+        const meter = capture.context.createAnalyser();
+        meter.fftSize = 2048;
+        capture.micSource.connect(meter);
+        capture.voiceMeter = meter;
+        const frame = new Float32Array(meter.fftSize);
+        const levels = capture.voiceLevels = [];
+        capture.levelTimer = setInterval(() => {
+            if (capture.stopping) return;
+            if (capture.reference) {
+                const levels = capture.voiceLevels;
+                if (levels.length && capture.referenceMeter) {
+                    capture.referenceMeter.getFloatTimeDomainData(frame);
+                    const rms = Math.sqrt(measureRecordingChannel(frame).energy / frame.length);
+                    if (rms > .02) {
+                        const speech = levels.slice().sort((a,b) => a-b)[Math.floor(levels.length * .75)];
+                        const target = Math.min(.16, Math.max(.07, speech * capture.micGain.gain.value * 1.15));
+                        capture.referenceGain.gain.setTargetAtTime(Math.max(.4, Math.min(1, target/rms)), capture.context.currentTime, .12);
+                    }
+                }
+                return;
             }
-        }
-        return true;
-    }
-}
-registerProcessor('stackup-recording', StackUpRecorder);`;
-
-    async function createMobileRecorder(capture, context) {
-        const moduleUrl = URL.createObjectURL(new Blob([missionRecorderModule], {type: 'text/javascript'}));
-        try {
-            await context.audioWorklet.addModule(moduleUrl);
-        } finally {
-            URL.revokeObjectURL(moduleUrl);
-        }
-        if (activeCapture !== capture) throw new Error('녹음이 취소됐어요.');
-        const input = context.createMediaStreamSource(capture.stream);
-        const writer = new AudioWorkletNode(context, 'stackup-recording', {
-            channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1]
-        });
-        const parts = [];
-        let finishTimer;
-        let total = 0;
-        const recorder = {
-            state: 'inactive', mimeType: 'audio/wav',
-            start() {
-                input.connect(writer);
-                // The worklet emits silence at its output; only the reference is audible.
-                writer.connect(context.destination);
-                this.state = 'recording';
-                this.onstart();
-            },
-            stop() {
-                if (this.state !== 'recording') return;
-                this.state = 'inactive';
-                writer.port.postMessage('stop');
-                finishTimer = setTimeout(finish, 500);
-            }
-        };
-        function finish() {
-            clearTimeout(finishTimer);
-            writer.port.onmessage = null;
-            writer.port.close();
-            writer.disconnect();
-            input.disconnect();
-            if (total) {
-                const samples = new Float32Array(total);
-                let offset = 0;
-                for (const part of parts) { samples.set(part, offset); offset += part.length; }
-                recorder.ondataavailable({data: encodeRecordingWav(samples, context.sampleRate)});
-            }
-            recorder.onstop();
-        }
-        writer.port.onmessage = ({data}) => {
-            if (data === null) { finish(); return; }
-            parts.push(data);
-            total += data.length;
-        };
-        capture.writer = writer;
-        return recorder;
+            meter.getFloatTimeDomainData(frame);
+            const level = Math.sqrt(measureRecordingChannel(frame).energy / frame.length);
+            if (level < 0.01) return; // Ignore silence and low noise.
+            levels.push(level);
+            if (levels.length > 80) levels.shift();
+            if (levels.length < 5 || !capture.micGain) return;
+            const ordered = levels.slice().sort((a, b) => a - b);
+            const speechLevel = ordered[Math.floor(ordered.length * .75)];
+            const gain = Math.max(1, Math.min(1.65, .09 / speechLevel));
+            capture.micGain.gain.setTargetAtTime(gain, capture.context.currentTime, .25);
+        }, 80);
     }
 
-    async function playMobileMissionReference(capture, start, end, leadIn) {
+    function missionReferenceGain(levels, buffer, from, duration) {
+        if (!levels) return 1;
+        const recent = levels.slice().sort((a, b) => a - b);
+        const target = recent[Math.floor(recent.length * .75)] || .06;
+        const data = buffer.getChannelData(0);
+        const start = Math.floor(from * buffer.sampleRate);
+        const end = Math.min(data.length, Math.ceil((from + duration) * buffer.sampleRate));
+        let energy = 0, count = 0;
+        for (let i = start; i < end; i += 8) {
+            if (Math.abs(data[i]) < .005) continue;
+            energy += data[i] * data[i];
+            count++;
+        }
+        return count ? Math.min(1, target / Math.sqrt(energy / count)) : 1;
+    }
+
+    async function playDesktopMissionReference(capture, start, end, leadIn) {
         const request = ++playbackRequest;
         const context = capture.context;
         try {
             if (context.state !== 'running') await context.resume();
-            if (!capture.referenceBuffer) {
-                capture.referenceBuffer = fetch(player.currentSrc || player.src)
-                    .then(response => {
-                        if (!response.ok) throw new Error('음원을 불러오지 못했어요.');
-                        return response.arrayBuffer();
-                    }).then(bytes => context.decodeAudioData(bytes))
-                    .catch(error => { capture.referenceBuffer = null; throw error; });
-            }
-            const buffer = await capture.referenceBuffer;
+            const buffer = await prepareMissionAudio(player.src, context);
             if (request !== playbackRequest || activeCapture !== capture || capture.stopping || context.state === 'closed') return;
             const source = context.createBufferSource();
             source.buffer = buffer;
             source.playbackRate.value = studyPlaybackSpeed;
             source.connect(context.destination);
-            source.connect(capture.writer);
+            const from = Math.max(0, start - leadIn);
+            const duration = Math.max(0, Math.min(end - studyEndTrim(start, end), buffer.duration) - from);
+            if (!duration) {
+                source.disconnect();
+                throw new Error('원어민 음원에 지정된 구간이 없어요.');
+            }
+            const gain = context.createGain();
+            gain.gain.value = missionReferenceGain(capture.voiceLevels, buffer, from, duration);
+            source.connect(gain);
+            gain.connect(capture.mix);
             capture.reference = source;
             source.onended = () => {
                 source.disconnect();
+                gain.disconnect();
                 if (capture.reference !== source) return;
                 capture.reference = null;
                 mainStudyContainer.querySelectorAll('.playing, .active-play, .chunk.active')
                     .forEach(el => el.classList.remove('playing', 'active-play', 'active'));
             };
-            const from = Math.max(0, start - leadIn);
-            source.start(0, from, Math.max(0, Math.min(end - studyEndTrim(start, end), buffer.duration) - from));
+            source.start(0, from, duration);
         } catch (error) {
             if (request !== playbackRequest || activeCapture !== capture || capture.stopping) return;
+            console.warn('PC 미션 원어민 음성을 녹음에 연결하지 못했어요:', player.src, error);
             stopAll({keepRecording: true});
-            showAppNotice('원어민 음원을 열지 못했어요. 내 녹음은 계속됩니다.');
+            void playStudyMediaSegment(start, end, leadIn, true, () => {
+                showAppNotice('원어민 음성은 재생 중이에요. 이번 문장은 녹음 파일에서 빠질 수 있어요.');
+            });
+        }
+    }
+
+    let missionAudio;
+    function prepareMissionAudio(url, context) {
+        if (!url) return Promise.reject(new Error('원어민 음원 주소가 없어요.'));
+        if (missionAudio?.url !== url) {
+            const entry = {url};
+            missionAudio = entry;
+            entry.bytes = fetch(url).then(response => {
+                if (!response.ok) throw new Error('원어민 음원 다운로드 실패 (HTTP ' + response.status + ')');
+                return response.arrayBuffer();
+            });
+            entry.bytes.catch(() => {
+                if (missionAudio === entry) missionAudio = null;
+            });
+            const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            if (Decoder) {
+                entry.decoding = entry.bytes.then(data => new Decoder(1, 1, 44100).decodeAudioData(data.slice(0)))
+                    .catch(() => null);
+            }
+        }
+        const entry = missionAudio;
+        if (!context) return entry.decoding || entry.bytes.catch(() => null);
+        return Promise.resolve(entry.decoding).then(buffer => buffer ||
+            entry.bytes.then(bytes => context.decodeAudioData(bytes.slice(0)).catch(error => {
+                console.warn('미션 원어민 음원 준비 실패:', error);
+                throw new Error('원어민 음원 파일을 읽지 못했어요.');
+            })));
+    }
+
+    async function playMissionClip(capture, start, end, leadIn) {
+        const context = capture.context;
+        const request = ++playbackRequest;
+        let source, gain, meter;
+        const reference = {stop() {
+            if (source) {
+                source.onended = null;
+                if (reference.started) source.stop();
+                source.disconnect();
+            }
+            gain?.disconnect();
+            meter?.disconnect();
+            capture.referenceMeter = capture.referenceGain = null;
+            capture.reference = null;
+        }};
+        capture.reference = reference;
+        const isCurrent = () => request === playbackRequest && capture === activeCapture && capture.reference === reference && !capture.stopping;
+        const finish = () => {
+            if (isCurrent()) stopAll({keepRecording:true});
+        };
+        try {
+            const ready = context.state === 'running' ? undefined : context.resume().catch(() => {
+                throw new Error('브라우저 오디오를 시작하지 못했어요.');
+            });
+            const [buffer] = await Promise.all([prepareMissionAudio(player.src, context), ready]);
+            if (!isCurrent()) return;
+            const from = Math.max(0, start - leadIn);
+            const until = Math.min(buffer.duration, end - studyEndTrim(start, end));
+            if (until <= from) throw new Error('지정한 원어민 음성 구간이 비어 있어요.');
+
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            source.playbackRate.value = studyPlaybackSpeed;
+            source.connect(context.destination);
+            if (capture.voiceLevels) {
+                gain = context.createGain();
+                meter = context.createAnalyser();
+                meter.fftSize = 2048;
+                source.connect(meter);
+                source.connect(gain);
+                gain.connect(capture.mix);
+                capture.referenceMeter = meter;
+                capture.referenceGain = gain;
+            } else {
+                source.connect(capture.mix);
+            }
+            reference.speed = source.playbackRate;
+            source.onended = finish;
+            source.start(0, from, until - from);
+            reference.started = true;
+        } catch (error) {
+            if (!isCurrent()) return;
+            console.warn('미션 원어민 구간 재생 실패:', error);
+            finish();
+            showAppNotice((error.message || '원어민 음성을 재생하지 못했어요.') + ' 내 녹음은 계속됩니다.');
         }
     }
 
@@ -6982,6 +7062,19 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
             }
         }
         return new MediaRecorder(stream);
+    }
+
+    async function waitForMobileInput(capture, track) {
+        const context = capture.context;
+        if (context.state !== 'running') await context.resume();
+        const start = context.currentTime;
+        const deadline = performance.now() + 2500;
+        while (activeCapture === capture && performance.now() < deadline) {
+            if (track.readyState === 'ended') break;
+            if (!track.muted && context.currentTime - start >= .15) return;
+            await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        throw new Error('마이크 입력이 준비되지 않았어요. 녹음을 다시 눌러 주세요.');
     }
 
     async function beginCapture({ accept, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
@@ -7005,25 +7098,21 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
             }
             const desktop = isDesktopRecordingDevice();
             const Context = window.AudioContext || window.webkitAudioContext;
-            if (!desktop && includeSpeakerAudio && Context && window.AudioWorkletNode && location.protocol !== 'file:') {
+            // 원어민 음원을 녹음에 합치는 미션에서만 Web Audio 사용.
+            // 툭탁/누적 복습은 iOS에서도 마이크를 MediaRecorder에 직접 연결.
+            if (includeSpeakerAudio && Context) {
                 capture.context = new Context();
                 capture.contextReady = capture.context.resume().then(() => true, () => false);
             }
-            const useDefaultInput = (desktop || regularQuiz) && !includeSpeakerAudio;
-            const audio = useDefaultInput ? true : {
-                echoCancellation: false,
-                noiseSuppression: false,
-                ...(!desktop && {autoGainControl: true, channelCount: {ideal: 1}})
-            };
-            const desktopQuiz = desktop && regularQuiz;
-            const mic = regularQuiz || includeSpeakerAudio ? quizMic : null;
+            const mic = desktop && includeSpeakerAudio ? quizMic : null;
             const readyStream = mic?.pending ? await mic.pending : mic?.stream;
             if (activeCapture !== capture) return;
-            capture.stream = readyStream?.active ? readyStream : await navigator.mediaDevices.getUserMedia({audio});
+            capture.stream = readyStream?.getAudioTracks().some(track => track.readyState === 'live' && track.enabled && !track.muted)
+                ? readyStream : await navigator.mediaDevices.getUserMedia({audio:true});
             if (activeCapture !== capture) { releaseCapture(capture); return; }
             if (mic && quizMic === mic) {
-                if (includeSpeakerAudio) quizMic = null;
-                else mic.stream = capture.stream;
+                if (readyStream && readyStream !== capture.stream) readyStream.getTracks().forEach(track => track.stop());
+                quizMic = null;
             }
             const track = capture.stream.getAudioTracks()[0];
             const settings = track?.getSettings?.() || {};
@@ -7034,16 +7123,25 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
                 noiseSuppression: settings.noiseSuppression ?? '브라우저 미보고',
                 echoCancellation: settings.echoCancellation ?? '브라우저 미보고'
             });
-            let recorder;
-            if (capture.context && await capture.contextReady) {
-                try { recorder = await createMobileRecorder(capture, capture.context); }
-                catch (error) { console.warn('기본 녹음 형식으로 전환', error); }
+            let inputStream = capture.stream;
+            if (includeSpeakerAudio || capture.context) {
+                if (!capture.context || !await capture.contextReady) throw new Error('녹음용 오디오를 열지 못했어요. 다시 시도해 주세요.');
+                if (activeCapture !== capture) { releaseCapture(capture); return; }
+                capture.mix = capture.context.createMediaStreamDestination();
+                capture.micSource = capture.context.createMediaStreamSource(capture.stream);
+                if (!desktop && includeSpeakerAudio) {
+                    capture.micGain = capture.context.createGain();
+                    capture.micSource.connect(capture.micGain);
+                    capture.micGain.connect(capture.mix);
+                    monitorMissionVoice(capture);
+                } else {
+                    capture.micSource.connect(capture.mix);
+                }
+                inputStream = capture.mix.stream;
+                if (!desktop) await waitForMobileInput(capture, track);
+                if (activeCapture !== capture) { releaseCapture(capture); return; }
             }
-            if (activeCapture !== capture) { releaseCapture(capture); return; }
-            if (!recorder) {
-                if (capture.context) { void capture.context.close().catch(() => {}); capture.context = null; }
-                recorder = createAudioRecorder(capture.stream, preferM4a);
-            }
+            const recorder = createAudioRecorder(inputStream, preferM4a);
             capture.recorder = recorder;
             recorder.onstart = () => {
                 if (activeCapture !== capture || capture.stopping) return;
@@ -7061,8 +7159,11 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
                 capture.stopping = true;
                 syncMicButtons();
                 const raw = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || '' });
-                const recording = raw.size && desktop ? await centerOneSidedRecording(raw, settings) : raw;
-                const dataUrl = recording.size && desktopQuiz ? await readQuizRecordingDataUrl(recording) : null;
+                const recording = raw.size && desktop && !includeSpeakerAudio ? await centerOneSidedRecording(raw, settings) : raw;
+                // 직접 녹음한 카드 음성은 모바일 PWA에서도 안정적인 Data URL 우선.
+                // 용량이 큰 파일은 메모리 사용을 제한하기 위해 기존 blob URL 유지.
+                const dataUrl = recording.size && !includeSpeakerAudio && recording.size <= 8 * 1024 * 1024
+                    ? await readQuizRecordingDataUrl(recording) : null;
                 if (activeCapture !== capture) return;
                 activeCapture = null;
                 if (capture.uid !== currentUserUid) return;
@@ -7074,8 +7175,7 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
                 syncMicButtons();
                 capture.afterStop?.();
             };
-            if (!desktop && regularQuiz) recorder.start(250);
-            else recorder.start();
+            recorder.start();
         } catch (error) {
             failure(error.name === 'NotAllowedError' ? '브라우저에서 마이크 사용을 허용해 주세요.' :
                 '녹음을 시작하지 못했어요. ' + error.message);
@@ -7149,9 +7249,11 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
         const review = dailyReview;
         if (!review && pendingQuizRatings.has(key)) return;
 
+        const round = quizRoundCards;
         const pending = {status};
         if (review) group.dataset.saving = 'true';
         else {
+            pending.finished = new Promise(resolve => { pending.resolve = resolve; });
             pendingQuizRatings.set(key, pending);
             syncQuizRatingSelection(key, status);
         }
@@ -7159,9 +7261,14 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
         try {
             if (review?.kind === 'jubReview') await scoreJubDailyReview(review, card, status);
             else if (review) await scoreDailyReview(review, card, status);
-            else await saveSentenceStatusToCloud(card, status);
+            else {
+                await saveSentenceStatusToCloud(card, status);
+                pending.resolve(true);
+            }
             return true;
         } catch (error) {
+            pending.resolve?.(false);
+            if (!review) round.delete(partRoundKey(card) + '_' + cardKey(card));
             if (pendingQuizRatings.get(key) === pending) syncQuizRatingSelection(key, cardStatus(card));
             alert('성취도를 저장하지 못했어요. ' + error.message);
         } finally {
@@ -7262,6 +7369,8 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
         studyPlaybackSpeed = speed;
         player.playbackRate = speed;
         localStorage.setItem('stackup_v2_study_speed', speed);
+        const referenceSpeed = activeCapture?.reference?.speed;
+        if (referenceSpeed) referenceSpeed.value = speed;
         if (studySegment && stopTime && !studyListeningRange) {
             stopTime = studySegment.end - studyEndTrim(studySegment.start, studySegment.end);
         }
@@ -7386,11 +7495,18 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
         clearTimeout(window.shadowTimer);
         if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll({keepRecording}); return; }
 
-        if (keepRecording && activeCapture?.writer && activeCapture.started && !activeCapture.stopping) {
-            void playMobileMissionReference(activeCapture, start, end, leadIn);
-            return;
+        if (keepRecording && activeCapture) {
+            if (activeCapture.mix && activeCapture.started && !activeCapture.stopping) {
+                if (isDesktopRecordingDevice()) void playDesktopMissionReference(activeCapture, start, end, leadIn);
+                else void playMissionClip(activeCapture, start, end, leadIn);
+                return;
+            }
+            if (!activeCapture.started || !isDesktopRecordingDevice()) return;
         }
-        if (keepRecording && activeCapture && !activeCapture.started) return;
+        void playStudyMediaSegment(start, end, leadIn, keepRecording);
+    }
+
+    function playStudyMediaSegment(start, end, leadIn, keepRecording, onPlaying) {
         player.playbackRate = studyPlaybackSpeed;
         // Keep most of short chunks even when the speed-based trim exceeds their length.
         studySegment = { start, end };
@@ -7400,10 +7516,15 @@ registerProcessor('stackup-recording', StackUpRecorder);`;
         cancelAnimationFrame(studyAudioFrame);
         studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
         const request = ++playbackRequest;
-        player.play().catch(() => {
-            if (request !== playbackRequest) return;
+        // 실제 플레이 버튼 이벤트 안에서 play()를 먼저 호출해 iOS 사용자 제스처를 유지한다.
+        // 첫 버퍼 해독이 느려도 원어민 음성은 바로 들리도록 한다.
+        return player.play().then(() => {
+            if (request === playbackRequest) onPlaying?.();
+        }).catch(error => {
+            if (request !== playbackRequest || error.name === 'AbortError') return;
+            console.warn('Stack Up 원어민 플레이어 재생 실패:', error);
             stopAll({keepRecording});
-            alert('음원을 재생하지 못했어요. 다시 시도해 주세요.');
+            showAppNotice(player.error?.code === 4 ? '원어민 음원 파일을 찾지 못했거나 이 형식을 재생할 수 없어요.' : '원어민 음성을 재생하지 못했어요. 다시 눌러 주세요.');
         });
     }
 
