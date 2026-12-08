@@ -802,6 +802,7 @@ function openTrackerStudy(chapter, part, recordingMission = null) {
         closeStudySidebar();
         document.body.classList.add('mission-study');
         setRecordingMissionDisplay();
+        if (isDesktopRecordingDevice()) prepareQuizMic({echoCancellation: false, noiseSuppression: false});
     }
     pendingRecordingMission = recordingMission;
     pendingTrackerReturn = !recordingMission;
@@ -6756,11 +6757,11 @@ function navigateQuiz(dir, isAuto = false) {
         return window.matchMedia('(pointer: fine) and (hover: hover)').matches;
     }
 
-    function prepareQuizMic() {
+    function prepareQuizMic(audio = true) {
         if (quizMic || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return;
         const mic = {stream: null, pending: null};
         quizMic = mic;
-        mic.pending = navigator.mediaDevices.getUserMedia({audio: true})
+        mic.pending = navigator.mediaDevices.getUserMedia({audio})
             .then(stream => {
                 if (quizMic === mic) {
                     mic.stream = stream;
@@ -6782,6 +6783,11 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function releaseCapture(capture) {
+        if (capture.context) {
+            capture.reference?.stop();
+            void capture.context.close().catch(() => {});
+            capture.context = null;
+        }
         clearTimeout(capture.limitTimer);
         const stream = capture.stream;
         capture.stream = null;
@@ -6844,6 +6850,140 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
+    const missionRecorderModule = `class StackUpRecorder extends AudioWorkletProcessor {
+    constructor() {
+        super();
+        this.buffer = new Float32Array(2048);
+        this.used = 0;
+        this.running = true;
+        this.port.onmessage = () => {
+            this.running = false;
+            if (this.used) this.port.postMessage(this.buffer.slice(0, this.used));
+            this.port.postMessage(null);
+        };
+    }
+    process(inputs) {
+        if (!this.running) return false;
+        const samples = inputs[0][0];
+        if (!samples) return true;
+        for (let offset = 0; offset < samples.length;) {
+            const count = Math.min(samples.length - offset, this.buffer.length - this.used);
+            this.buffer.set(samples.subarray(offset, offset + count), this.used);
+            this.used += count;
+            offset += count;
+            if (this.used === this.buffer.length) {
+                this.port.postMessage(this.buffer, [this.buffer.buffer]);
+                this.buffer = new Float32Array(2048);
+                this.used = 0;
+            }
+        }
+        return true;
+    }
+}
+registerProcessor('stackup-recording', StackUpRecorder);`;
+
+    async function createMobileRecorder(capture, context) {
+        const moduleUrl = URL.createObjectURL(new Blob([missionRecorderModule], {type: 'text/javascript'}));
+        try {
+            await context.audioWorklet.addModule(moduleUrl);
+        } finally {
+            URL.revokeObjectURL(moduleUrl);
+        }
+        if (activeCapture !== capture) throw new Error('녹음이 취소됐어요.');
+        const input = context.createMediaStreamSource(capture.stream);
+        const writer = new AudioWorkletNode(context, 'stackup-recording', {
+            channelCount: 1, channelCountMode: 'explicit', outputChannelCount: [1]
+        });
+        const parts = [];
+        let finishTimer;
+        let total = 0;
+        const recorder = {
+            state: 'inactive', mimeType: 'audio/wav',
+            start() {
+                input.connect(writer);
+                // The worklet emits silence at its output; only the reference is audible.
+                writer.connect(context.destination);
+                this.state = 'recording';
+                this.onstart();
+            },
+            stop() {
+                if (this.state !== 'recording') return;
+                this.state = 'inactive';
+                writer.port.postMessage('stop');
+                finishTimer = setTimeout(finish, 500);
+            }
+        };
+        function finish() {
+            clearTimeout(finishTimer);
+            writer.port.onmessage = null;
+            writer.port.close();
+            writer.disconnect();
+            input.disconnect();
+            if (total) {
+                const samples = new Float32Array(total);
+                let offset = 0;
+                for (const part of parts) { samples.set(part, offset); offset += part.length; }
+                recorder.ondataavailable({data: encodeRecordingWav(samples, context.sampleRate)});
+            }
+            recorder.onstop();
+        }
+        writer.port.onmessage = ({data}) => {
+            if (data === null) { finish(); return; }
+            parts.push(data);
+            total += data.length;
+        };
+        capture.writer = writer;
+        return recorder;
+    }
+
+    async function playMobileMissionReference(capture, start, end, leadIn) {
+        const request = ++playbackRequest;
+        const context = capture.context;
+        try {
+            if (context.state !== 'running') await context.resume();
+            if (!capture.referenceBuffer) {
+                capture.referenceBuffer = fetch(player.currentSrc || player.src)
+                    .then(response => {
+                        if (!response.ok) throw new Error('음원을 불러오지 못했어요.');
+                        return response.arrayBuffer();
+                    }).then(bytes => context.decodeAudioData(bytes))
+                    .catch(error => { capture.referenceBuffer = null; throw error; });
+            }
+            const buffer = await capture.referenceBuffer;
+            if (request !== playbackRequest || activeCapture !== capture || capture.stopping || context.state === 'closed') return;
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.playbackRate.value = studyPlaybackSpeed;
+            source.connect(context.destination);
+            source.connect(capture.writer);
+            capture.reference = source;
+            source.onended = () => {
+                source.disconnect();
+                if (capture.reference !== source) return;
+                capture.reference = null;
+                mainStudyContainer.querySelectorAll('.playing, .active-play, .chunk.active')
+                    .forEach(el => el.classList.remove('playing', 'active-play', 'active'));
+            };
+            const from = Math.max(0, start - leadIn);
+            source.start(0, from, Math.max(0, Math.min(end - studyEndTrim(start, end), buffer.duration) - from));
+        } catch (error) {
+            if (request !== playbackRequest || activeCapture !== capture || capture.stopping) return;
+            stopAll({keepRecording: true});
+            showAppNotice('원어민 음원을 열지 못했어요. 내 녹음은 계속됩니다.');
+        }
+    }
+
+    function createAudioRecorder(stream, preferM4a) {
+        if (preferM4a && MediaRecorder.isTypeSupported?.('audio/mp4')) {
+            try {
+                return new MediaRecorder(stream, {mimeType: 'audio/mp4'});
+            } catch (error) {
+                if (error.name !== 'NotSupportedError') throw error;
+            }
+        }
+        return new MediaRecorder(stream);
+    }
+
     async function beginCapture({ accept, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
         if (activeCapture) return;
         stopAll();
@@ -6864,6 +7004,11 @@ function navigateQuiz(dir, isAuto = false) {
                 throw new Error('마이크를 사용할 수 있는 HTTPS 브라우저에서 열어 주세요.');
             }
             const desktop = isDesktopRecordingDevice();
+            const Context = window.AudioContext || window.webkitAudioContext;
+            if (!desktop && includeSpeakerAudio && Context && window.AudioWorkletNode && location.protocol !== 'file:') {
+                capture.context = new Context();
+                capture.contextReady = capture.context.resume().then(() => true, () => false);
+            }
             const useDefaultInput = (desktop || regularQuiz) && !includeSpeakerAudio;
             const audio = useDefaultInput ? true : {
                 echoCancellation: false,
@@ -6871,12 +7016,15 @@ function navigateQuiz(dir, isAuto = false) {
                 ...(!desktop && {autoGainControl: true, channelCount: {ideal: 1}})
             };
             const desktopQuiz = desktop && regularQuiz;
-            const mic = regularQuiz ? quizMic : null;
+            const mic = regularQuiz || includeSpeakerAudio ? quizMic : null;
             const readyStream = mic?.pending ? await mic.pending : mic?.stream;
             if (activeCapture !== capture) return;
             capture.stream = readyStream?.active ? readyStream : await navigator.mediaDevices.getUserMedia({audio});
             if (activeCapture !== capture) { releaseCapture(capture); return; }
-            if (mic && quizMic === mic) mic.stream = capture.stream;
+            if (mic && quizMic === mic) {
+                if (includeSpeakerAudio) quizMic = null;
+                else mic.stream = capture.stream;
+            }
             const track = capture.stream.getAudioTracks()[0];
             const settings = track?.getSettings?.() || {};
             console.info('Stack Up 녹음 설정', {
@@ -6886,9 +7034,16 @@ function navigateQuiz(dir, isAuto = false) {
                 noiseSuppression: settings.noiseSuppression ?? '브라우저 미보고',
                 echoCancellation: settings.echoCancellation ?? '브라우저 미보고'
             });
-            const useM4a = preferM4a && MediaRecorder.isTypeSupported?.('audio/mp4');
-            const recorder = useM4a ? new MediaRecorder(capture.stream, { mimeType: 'audio/mp4' })
-                : new MediaRecorder(capture.stream);
+            let recorder;
+            if (capture.context && await capture.contextReady) {
+                try { recorder = await createMobileRecorder(capture, capture.context); }
+                catch (error) { console.warn('기본 녹음 형식으로 전환', error); }
+            }
+            if (activeCapture !== capture) { releaseCapture(capture); return; }
+            if (!recorder) {
+                if (capture.context) { void capture.context.close().catch(() => {}); capture.context = null; }
+                recorder = createAudioRecorder(capture.stream, preferM4a);
+            }
             capture.recorder = recorder;
             recorder.onstart = () => {
                 if (activeCapture !== capture || capture.stopping) return;
@@ -6919,7 +7074,8 @@ function navigateQuiz(dir, isAuto = false) {
                 syncMicButtons();
                 capture.afterStop?.();
             };
-            recorder.start();
+            if (!desktop && regularQuiz) recorder.start(250);
+            else recorder.start();
         } catch (error) {
             failure(error.name === 'NotAllowedError' ? '브라우저에서 마이크 사용을 허용해 주세요.' :
                 '녹음을 시작하지 못했어요. ' + error.message);
@@ -7230,6 +7386,11 @@ function navigateQuiz(dir, isAuto = false) {
         clearTimeout(window.shadowTimer);
         if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll({keepRecording}); return; }
 
+        if (keepRecording && activeCapture?.writer && activeCapture.started && !activeCapture.stopping) {
+            void playMobileMissionReference(activeCapture, start, end, leadIn);
+            return;
+        }
+        if (keepRecording && activeCapture && !activeCapture.started) return;
         player.playbackRate = studyPlaybackSpeed;
         // Keep most of short chunks even when the speed-based trim exceeds their length.
         studySegment = { start, end };
@@ -7247,6 +7408,10 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function stopAll({keepRecording = false} = {}) {
+        if (activeCapture?.reference) {
+            activeCapture.reference.stop();
+            activeCapture.reference = null;
+        }
         player.onloadedmetadata = null;
         player.pause(); isAutoPlaying = false; stopTime = 0; clearTimeout(window.shadowTimer);
         currentRepeat = 0;
