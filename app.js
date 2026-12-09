@@ -6709,10 +6709,11 @@ function renderQuizCard() {
     const englishFullText = escapeCardText(sentenceText(item));
     const jubReview = dailyReview?.kind === 'jubReview';
     const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionState.days?.[dailyReview.date]?.review?.done;
-    const alreadyReviewed = !!reviewDone?.[progressKey];
-    const missionRating = alreadyReviewed
+    const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
+    const alreadyReviewed = Boolean(reviewDone?.[progressKey] || pendingReview);
+    const missionRating = pendingReview?.status || (alreadyReviewed
         ? dailyReview?.ratings?.[progressKey] || missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey]
-        : null;
+        : null);
     const activeRating = dailyReview ? missionRating : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
     const displayedRating = activeRating || savedStatus;
     const currentSpeed = parseFloat(localStorage.getItem('stackup_v2_speed')) || 1.0;
@@ -6933,28 +6934,38 @@ function closeQuizCard() {
 }
 
 const quizRatingDialog = document.getElementById('quiz-rating-dialog');
+const quizRatingForm = quizRatingDialog.querySelector('form');
+let quizRatingRequest;
+
+quizRatingForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const request = quizRatingRequest;
+    const rating = event.submitter?.value;
+    if (!request || !quizRatingDialog.open || !Object.hasOwn(RATINGS, rating)) return;
+    quizRatingRequest = null;
+    quizRatingDialog.close();
+    const {card, session, round} = request;
+    if (dailyReview !== session || quizRoundCards !== round || quizPlayArea.style.display !== 'block' ||
+        quizPool[currentQuizIndex] !== card) return;
+    const button = [...document.querySelectorAll('#status-choice-grp button')].find(item => item.textContent === rating);
+    if (!button || button.disabled) return;
+    const advanceWhileSaving = session?.kind !== 'jubReview' && currentQuizIndex < quizPool.length - 1;
+    const saving = submitStatusClick(rating, button, advanceWhileSaving);
+    const pending = session ? session.pendingRatings?.has(cardKey(card))
+        : pendingQuizRatings.has(cardEvaluationKey(card));
+    if (pending && (!session || advanceWhileSaving)) {
+        navigateQuiz(1);
+        return;
+    }
+    const saved = await saving;
+    if (!saved || dailyReview !== session || quizRoundCards !== round || quizPlayArea.style.display !== 'block') return;
+    if (session?.kind === 'jubReview') await completeJubReview();
+    else if (quizPool[currentQuizIndex] === card) navigateQuiz(1);
+});
 
 function requestRatingBeforeNext(card) {
     if (quizRatingDialog.open) return;
-    const session = dailyReview;
-    quizRatingDialog.returnValue = '';
-    quizRatingDialog.addEventListener('close', async () => {
-        const rating = quizRatingDialog.returnValue;
-        if (!Object.hasOwn(RATINGS, rating) || dailyReview !== session || quizPlayArea.style.display !== 'block'
-            || quizPool[currentQuizIndex] !== card) return;
-        const button = [...document.querySelectorAll('#status-choice-grp button')].find(item => item.textContent === rating);
-        if (!button || button.disabled) return;
-        const saving = submitStatusClick(rating, button);
-        if (!session && pendingQuizRatings.has(cardEvaluationKey(card))) {
-            navigateQuiz(1);
-            return;
-        }
-        const saved = await saving;
-        if (!saved || dailyReview !== session || quizPlayArea.style.display !== 'block') return;
-        if (session?.kind === 'jubReview') {
-            await completeJubReview();
-        } else if (quizPool[currentQuizIndex] === card) navigateQuiz(1);
-    }, { once: true });
+    quizRatingRequest = {card, session:dailyReview, round:quizRoundCards};
     quizRatingDialog.showModal();
 }
 
@@ -6962,15 +6973,25 @@ function navigateQuiz(dir, isAuto = false) {
     const qItem = quizPool[currentQuizIndex];
     if (!qItem || activeCapture || savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
     if (dailyReview) {
-        if (dailyReview.finishing) return;
+        if (dailyReview.finishing || dailyReview.waitingForRatings) return;
         const done = dailyReview.done || missionState.days?.[dailyReview.date]?.review?.done;
-        if (dir > 0 && !done?.[cardKey(qItem)]) {
+        const pending = dailyReview.pendingRatings;
+        if (dir > 0 && !done?.[cardKey(qItem)] && !pending?.has(cardKey(qItem))) {
             requestRatingBeforeNext(qItem);
             return;
         }
         let destination = currentQuizIndex + dir;
         if (destination >= quizPool.length) {
-            destination = quizPool.findIndex(card => !done?.[cardKey(card)]);
+            destination = quizPool.findIndex(card => !done?.[cardKey(card)] && !pending?.has(cardKey(card)));
+            if (destination < 0 && pending?.size) {
+                const session = dailyReview;
+                session.waitingForRatings = true;
+                void Promise.all([...pending.values()].map(item => item.finished)).then(() => {
+                    session.waitingForRatings = false;
+                    if (dailyReview === session && quizPool[currentQuizIndex] === qItem) navigateQuiz(1);
+                });
+                return;
+            }
             if (destination < 0) {
                 if (dailyReview.kind === 'jubReview') {
                     void completeJubReview();
@@ -7557,9 +7578,9 @@ function navigateQuiz(dir, isAuto = false) {
         });
     }
 
-    async function submitStatusClick(status, button) {
+    async function submitStatusClick(status, button, advanceWhileSaving = false) {
         const card = quizPool[currentQuizIndex];
-        if (!card || dailyReview?.finishing || button.parentElement.dataset.saving) return;
+        if (!card || dailyReview?.finishing || dailyReview?.waitingForRatings || button.parentElement.dataset.saving) return;
         const group = button.parentElement;
         const key = cardEvaluationKey(card);
         const review = dailyReview;
@@ -7567,29 +7588,42 @@ function navigateQuiz(dir, isAuto = false) {
 
         const round = quizRoundCards;
         const pending = {status};
-        if (review) group.dataset.saving = 'true';
-        else {
+        const reviewKey = review && cardKey(card);
+        if (review) {
+            review.pendingRatings ||= new Map();
+            if (review.pendingRatings.has(reviewKey)) return;
+            if (!advanceWhileSaving) group.dataset.saving = 'true';
+            const previous = review.ratingQueue || Promise.resolve();
+            pending.finished = previous.then(() => review.kind === 'jubReview'
+                ? scoreJubDailyReview(review, card, status) : scoreDailyReview(review, card, status))
+                .then(() => true, error => {
+                    showAppNotice('성취도를 저장하지 못했어요. ' + error.message);
+                    return false;
+                }).finally(() => {
+                    review.pendingRatings.delete(reviewKey);
+                    delete group.dataset.saving;
+                    if (dailyReview === review && quizPool[currentQuizIndex] === card) renderQuizCard();
+                });
+            review.ratingQueue = pending.finished;
+            review.pendingRatings.set(reviewKey, pending);
+            return pending.finished;
+        } else {
             pending.finished = new Promise(resolve => { pending.resolve = resolve; });
             pendingQuizRatings.set(key, pending);
             syncQuizRatingSelection(key, status);
         }
 
         try {
-            if (review?.kind === 'jubReview') await scoreJubDailyReview(review, card, status);
-            else if (review) await scoreDailyReview(review, card, status);
-            else {
-                await saveSentenceStatusToCloud(card, status);
-                pending.resolve(true);
-            }
+            await saveSentenceStatusToCloud(card, status);
+            pending.resolve(true);
             return true;
         } catch (error) {
             pending.resolve?.(false);
-            if (!review) round.delete(partRoundKey(card) + '_' + cardKey(card));
+            round.delete(partRoundKey(card) + '_' + cardKey(card));
             if (pendingQuizRatings.get(key) === pending) syncQuizRatingSelection(key, cardStatus(card));
             alert('성취도를 저장하지 못했어요. ' + error.message);
         } finally {
             if (pendingQuizRatings.get(key) === pending) pendingQuizRatings.delete(key);
-            if (review) delete group.dataset.saving;
         }
     }
 
