@@ -313,196 +313,6 @@ function clearMissionState() {
     dailyReview = null;
 }
 
-function ratingHistoryPatch(state, before, changes, day, initialize = false) {
-    if (!initialize && !changes) return null;
-    const history = state.ratingHistory || {};
-    const initialDay = state.ratingHistoryStart || day;
-    const oldest = isoDay(utcDay(day) - 6 * DAY_MS);
-    const patch = Object.fromEntries(Object.keys(history).filter(date => date < oldest && history[date])
-        .map(date => [date, null]));
-    const daily = new Map((history[day] || []).map(({key, rating}) => [key, rating]));
-    const initialSize = daily.size;
-    for (const [key, rating] of Object.entries(changes || {})) {
-        const previous = before[key];
-        if (rating !== previous && !daily.has(key)) {
-            daily.set(key, Object.hasOwn(RATINGS, previous) ? previous : null);
-        }
-    }
-    if (daily.size !== initialSize) patch[day] = [...daily].map(([key, rating]) => ({key, rating}));
-    return {
-        ...(!state.ratingHistoryStart && {ratingHistoryStart:initialDay}),
-        ...(Object.keys(patch).length && {ratingHistory:patch})
-    };
-}
-
-const STUDY_ACTIVITY_MODES = ['missionRecord', 'missionReview', 'study', 'quiz', 'jub', 'variant'];
-
-function studyActivityPatch(state, day, practiced = {}) {
-    const activity = state.studyActivity || {};
-    const oldest = isoDay(utcDay(day) - 6 * DAY_MS);
-    const patch = Object.fromEntries(Object.keys(activity).filter(date => date < oldest && activity[date])
-        .map(date => [date, null]));
-    const existing = activity[day]?.byMode || {};
-    const byMode = {};
-    for (const mode of STUDY_ACTIVITY_MODES) {
-        const cards = [...new Set([...(existing[mode] || []), ...(practiced[mode] || [])])];
-        if (cards.length !== (existing[mode]?.length || 0)) byMode[mode] = cards;
-    }
-    if (Object.keys(byMode).length) patch[day] = {byMode};
-    return {
-        ...(!state.studyActivityStart || day < state.studyActivityStart ? {studyActivityStart:day} : {}),
-        ...(Object.keys(patch).length && {studyActivity:patch})
-    };
-}
-
-function missionStudyActivityDay(missionDate, completedAt) {
-    const previousGraceDay = kstDay(completedAt - MISSION_GRACE_MS);
-    return missionDate === previousGraceDay ? missionDate : kstDay(completedAt);
-}
-
-function completedMissionStudyActivity(state, oldest, latest) {
-    const result = new Map();
-    function add(date, mode, keys) {
-        if (!date || date < oldest || date > latest || !keys.length) return;
-        if (!result.has(date)) result.set(date, {missionRecord:[], missionReview:[]});
-        result.get(date)[mode].push(...keys);
-    }
-    for (const [date, entry] of Object.entries(state.days || {})) {
-        if (!SCHEDULE.has(date) || !entry) continue;
-        const recorded = Date.parse(entry.recordedAt);
-        if (Number.isFinite(recorded)) {
-            add(missionStudyActivityDay(date, recorded), 'missionRecord', Object.keys(entry.recordingRatings || {}));
-        }
-        const review = entry.review;
-        const doneAt = Date.parse(review?.completedAt);
-        const completed = Number.isFinite(doneAt) ? missionStudyActivityDay(date, doneAt) : null;
-        for (const key of review?.keys || []) {
-            if (review.done?.[key]) add(review.studyActivityDays?.[key] || completed, 'missionReview', [key]);
-        }
-    }
-    return result;
-}
-
-function datedJubAdditions(entries, oldest, latest) {
-    const days = new Map();
-    for (const entry of entries) {
-        if (!entry?.ch || !entry.eng || entry.id == null) continue;
-        const createdAt = Date.parse(entry.createdAt);
-        if (!Number.isFinite(createdAt)) continue;
-        const date = testMode && entry.jubReviewDay ? entry.jubReviewDay : kstDay(createdAt);
-        if (date < oldest || date > latest) continue;
-        if (!days.has(date)) days.set(date, {jub:[], variant:[]});
-        const mode = isVariantJub(entry) ? 'variant' : 'jub';
-        days.get(date)[mode].push(cardEvaluationKey(makeJubCard(entry)));
-    }
-    return days;
-}
-
-function dailyStudiedCards(state, day, jubs = []) {
-    const oldest = isoDay(utcDay(day) - 6 * DAY_MS);
-    const recovered = completedMissionStudyActivity(state, oldest, day);
-    const additions = datedJubAdditions(jubs, oldest, day);
-    return Array.from({length:7}, (_, index) => {
-        const date = isoDay(utcDay(day) - (6 - index) * DAY_MS);
-        const completed = recovered.get(date);
-        const added = additions.get(date);
-        const tracked = Boolean(completed || added || state.studyActivityStart && date >= state.studyActivityStart);
-        const record = state.studyActivity?.[date];
-        const saved = record?.byMode || {};
-        // Earlier versions included missions and variants in the broader study/quiz/jub groups.
-        const reclassified = {study:'missionRecord', quiz:'missionReview', jub:'variant'};
-        const groups = STUDY_ACTIVITY_MODES.map(mode => {
-            const newMode = reclassified[mode];
-            const oldKeys = (completed?.[newMode] || added?.[newMode] || [])
-                .filter(key => !saved[newMode]?.includes(key));
-            return new Set([...(saved[mode] || []).filter(key => !oldKeys.includes(key)),
-                ...(completed?.[mode] || []), ...(added?.[mode] || [])]);
-        });
-        const groupedKeys = new Set(groups.flatMap(group => [...group]));
-        const [missionRecord, missionReview, study, quiz, jub, variant] = groups.map(keys => keys.size);
-        const legacyStudy = new Set((record?.cards || []).filter(key => !groupedKeys.has(key))).size;
-        const byMode = [missionRecord + missionReview, study + legacyStudy, quiz, jub, variant];
-        return {date, tracked, byMode, count:tracked ? byMode.reduce((sum, count) => sum + count, 0) : null};
-    });
-}
-
-const pendingStudyActivity = new Map();
-let studyActivityTimer;
-let savingStudyActivity = false;
-
-function noteStudyActivity(key, mode = 'study') {
-    if (!key || !progressReady || !currentUserUid) return;
-    const day = kstDay();
-    if (missionState.studyActivity?.[day]?.byMode?.[mode]?.includes(key)) return;
-    const id = JSON.stringify([currentUserUid, testMode, day]);
-    if (!pendingStudyActivity.has(id)) pendingStudyActivity.set(id, {});
-    const bucket = pendingStudyActivity.get(id);
-    (bucket[mode] ||= new Set()).add(key);
-    if (!studyActivityTimer && !savingStudyActivity) studyActivityTimer = setTimeout(flushStudyActivity, 700);
-}
-
-function noteQuizStudyActivity(card) {
-    if (card && (!dailyReview || dailyReview.practiceOnly)) {
-        const mode = card.type !== 'jubjub' ? 'quiz' : isVariantJub({eng:sentenceText(card.data), originalEng:card.sourceOriginal}) ? 'variant' : 'jub';
-        noteStudyActivity(cardEvaluationKey(card), mode);
-    }
-}
-
-async function flushStudyActivity() {
-    clearTimeout(studyActivityTimer);
-    studyActivityTimer = null;
-    if (savingStudyActivity) return;
-    const entry = [...pendingStudyActivity].find(([id]) => {
-        const [owner, testing] = JSON.parse(id);
-        return owner === currentUserUid && testing === testMode && progressReady;
-    });
-    if (!entry) return;
-    const [id, activity] = entry;
-    const [owner, testing, day] = JSON.parse(id);
-    pendingStudyActivity.delete(id);
-    savingStudyActivity = true;
-    let retry = false;
-    try {
-        await updateMissionState(state => {
-            const patch = studyActivityPatch(state, day, activity);
-            return Object.keys(patch).length ? {stackUpHome:patch} : null;
-        }, {refreshHome:false});
-        if (owner === currentUserUid && testing === testMode && mypageArea.style.display === 'block') {
-            renderDailyStudyChart(kstDay());
-        }
-    } catch (error) {
-        console.warn('학습 트래커 저장 실패:', error);
-        const queued = pendingStudyActivity.get(id);
-        if (queued) {
-            for (const [mode, keys] of Object.entries(activity)) {
-                const bucket = queued[mode] ||= new Set();
-                for (const key of keys) bucket.add(key);
-            }
-        } else pendingStudyActivity.set(id, activity);
-        retry = true;
-    } finally {
-        savingStudyActivity = false;
-        if (pendingStudyActivity.size) studyActivityTimer = setTimeout(flushStudyActivity, retry ? 5000 : 700);
-    }
-}
-
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden && pendingStudyActivity.size) void flushStudyActivity();
-});
-
-function ratingsAtDay(state, current, day) {
-    if (!state.ratingHistoryStart || day < state.ratingHistoryStart) return null;
-    const result = { ...current };
-    for (const date of Object.keys(state.ratingHistory || {}).sort().reverse()) {
-        if (date <= day) break;
-        for (const {key, rating:oldRating} of state.ratingHistory[date] || []) {
-            if (oldRating == null) delete result[key];
-            else result[key] = oldRating;
-        }
-    }
-    return result;
-}
-
 async function updateMissionState(makePatch, { refreshHome = true } = {}) {
     if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
     const uid = currentUserUid;
@@ -512,10 +322,7 @@ async function updateMissionState(makePatch, { refreshHome = true } = {}) {
         const promotion = promotePracticeReviews(oldState);
         const state = promotion ? mergeMissionMaps(oldState, promotion) : oldState;
         const change = makePatch(state, data);
-        let patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
-        const day = kstDay();
-        const history = ratingHistoryPatch(state, data.cardStats || {}, patch?.cardStats, day);
-        if (history && Object.keys(history).length) patch = mergeMissionMaps(patch, {stackUpHome:history});
+        const patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
         return { patch, value: { state, patch } };
     });
     if (uid !== currentUserUid) throw new Error('로그인 정보가 바뀌었어요.');
@@ -1051,12 +858,7 @@ function attachStudyTools(chapter, part) {
         syncProgressRecorder();
         try {
             if (!mission) {
-                const day = kstDay();
-                const practiced = makeChapterCards(chapter, [part]).map(cardKey);
-                await updateMissionState(state => ({
-                    stackUpHome: { rounds: { [key]: nextPartRound(state, key) },
-                        ...studyActivityPatch(state, day, {study:practiced}) }
-                }));
+                await updateMissionState(state => ({ stackUpHome: { rounds: { [key]: nextPartRound(state, key) } } }));
                 if (complete.isConnected && currentAppMode === 'study' && studySession === session) {
                     if (returnToHome) showEntryScreen();
                     else complete.textContent = '✓ 학습 완료';
@@ -1105,7 +907,6 @@ function attachStudyTools(chapter, part) {
                 return {
                     ...(Object.keys(currentRatings).length && { cardStats: currentRatings }),
                     stackUpHome: {
-                        ...studyActivityPatch(state, missionStudyActivityDay(mission.date, now), {missionRecord:Object.keys(ratings)}),
                         ...(Object.keys(memory).length && { memory }),
                         ...(Object.keys(cleared).length && { practiceReviews: cleared }),
                         days: { [mission.date]: {
@@ -1785,7 +1586,6 @@ async function scoreDailyReview(session, card, status) {
     if (session.practiceOnly) {
         session.done[key] = true;
         session.ratings[key] = status;
-        noteQuizStudyActivity(card);
         renderQuizCard();
         return;
     }
@@ -1801,12 +1601,8 @@ async function scoreDailyReview(session, card, status) {
         // The test clock can be moved back after a later review has already been saved.
         // Record completion for this date without feeding a negative interval to FSRS.
         const hasLaterReview = memorized?.last_review > now || previous.practiceReviews?.[key]?.memory.last_review > now;
-        const activityDay = missionStudyActivityDay(session.date, now);
-        const reviewPatch = { done: { [key]: true }, ratings: { [key]: status }, studyActivityDays: { [key]: activityDay } };
-        const homePatch = {
-            ...studyActivityPatch(previous, activityDay, {missionReview:[key]}),
-            days: { [session.date]: { review: reviewPatch } }
-        };
+        const reviewPatch = { done: { [key]: true }, ratings: { [key]: status } };
+        const homePatch = { days: { [session.date]: { review: reviewPatch } } };
         if (!hasLaterReview) {
             const memory = StackUpFsrs.rate(memorized, status, now, getReviewSettings(review.settings, true).retention / 100);
             homePatch.memory = { [key]: memory };
@@ -1885,7 +1681,6 @@ async function scoreJubDailyReview(session, card, status) {
         return {
             ...(evaluationKey !== key && { cardStats: { [evaluationKey]: status } }),
             stackUpHome: {
-                ...studyActivityPatch(previous, missionStudyActivityDay(session.date, now), {[isVariantJub({eng:sentenceText(card.data), originalEng:card.sourceOriginal}) ? 'variant' : 'jub']:[evaluationKey]}),
                 memory: { [evaluationKey]: memory },
                 ...(practice && { practiceReviews: { [evaluationKey]: null } })
             }
@@ -1894,7 +1689,6 @@ async function scoreJubDailyReview(session, card, status) {
     if (dailyReview !== session) return;
     session.done[key] = true;
     session.ratings[key] = status;
-    noteQuizStudyActivity(card);
     const next = quizPool.findIndex(item => !session.done[cardKey(item)]);
     currentQuizIndex = next < 0 ? quizPool.length - 1 : next;
     stopAll();
@@ -3684,16 +3478,9 @@ async function mutateJubHistory(draft, transform) {
             if (updated.error) return { patch: null, value: updated };
             const previous = data.jubRewards || {};
             const rewards = updated.added ? applyJubAddition(previous, addedDay, updated.added.eng) : previous;
-            const activity = updated.added ? studyActivityPatch(data.stackUpHome || {}, addedDay,
-                {[isVariantJub(updated.added) ? 'variant' : 'jub']:[cardEvaluationKey(makeJubCard(updated.added))]}) : null;
             return {
-                patch: {
-                    jubs: updated.jubs,
-                    ...(rewards !== previous && {jubRewards:rewards}),
-                    ...(activity && Object.keys(activity).length && {stackUpHome:activity})
-                },
-                value: { ...updated, activity, previousRewards: previous, rewards,
-                    earnedGrape: (previous.days?.[addedDay]?.length || 0) < 3 && rewards.days?.[addedDay]?.length === 3 }
+                patch: rewards === previous ? { jubs: updated.jubs } : { jubs: updated.jubs, jubRewards: rewards },
+                value: { ...updated, previousRewards: previous, rewards, earnedGrape: (previous.days?.[addedDay]?.length || 0) < 3 && rewards.days?.[addedDay]?.length === 3 }
             };
         });
         if (uid !== currentUserUid) return null;
@@ -3703,7 +3490,6 @@ async function mutateJubHistory(draft, transform) {
             return null;
         }
         savedJubs = result.jubs;
-        if (result.activity) missionState = mergeMissionMaps(missionState, result.activity);
         jubRewards = result.rewards;
         flagJubHarvestInvite(result.previousRewards, result.rewards);
         renderJubCollection();
@@ -3903,10 +3689,6 @@ function progressAfterReset(data, options) {
         next.cardStats = {};
         delete home.memory;
         delete home.practiceReviews;
-        delete home.ratingHistory;
-        delete home.ratingHistoryStart;
-        delete home.ratingActivity;
-        delete home.ratingActivityStart;
         home.recordingRatingsResetAt = new Date(simulatedNow()).toISOString();
     }
     if (options.has('jubs') || options.has('variants')) {
@@ -5769,251 +5551,6 @@ expressionSearchMore.addEventListener('click', () => {
         if (mypageArea.style.display === 'block') updateMyPageStatisticsUI();
     }
 
-    function fsrsDashboard(date, state, ratings) {
-        const evaluated = { '술술': 0, '버벅': 0, '막힘': 0 };
-        const memory = reviewMemoryForDate(state, date);
-        const cards = priorCards(isoDay(utcDay(date) + DAY_MS));
-        let total = 0, first = 0, repeated = 0, unclassified = 0;
-        for (const key of cards.keys()) {
-            const rating = ratings[key];
-            if (!Object.hasOwn(evaluated, rating)) continue;
-            total++;
-            evaluated[rating]++;
-            const reps = Math.max(memory[key]?.reps || 0, state.practiceReviews?.[key]?.memory?.reps || 0);
-            if (reps > 1) repeated++;
-            else if (reps === 1) first++;
-            else unclassified++;
-        }
-        return {evaluated, total, first, repeated, unclassified};
-    }
-
-    function fsrsReevaluationDue(date, state) {
-        const {cards, memory} = scheduledReviewInputs(date, priorCards(date), state);
-        const done = state.days?.[date]?.review?.done || {};
-        return [...cards.keys()].filter(key => !done[key] &&
-            Number.isFinite(memory[key]?.due) && kstDay(memory[key].due) <= date).length;
-    }
-
-    function renderDailyStudyChart(today) {
-        const data = dailyStudiedCards(missionState, today, savedJubs);
-        const totals = data.filter(day => day.tracked);
-        const total = totals.reduce((sum, day) => sum + day.count, 0);
-        const labels = ['미션', '학습', '툭탁', '줍줍', '변형'];
-        const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
-        document.getElementById('fsrs-daily-modes').textContent =
-            labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
-        const max = Math.max(1, ...totals.map(day => day.count));
-        const average = totals.length ? total / totals.length : 0;
-        document.getElementById('fsrs-daily-average').textContent =
-            `주간 ${total}문장 / 하루평균 ${average.toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1})}문장`;
-        document.getElementById('fsrs-daily-chart').replaceChildren(...data.map(({date, count, byMode}) => {
-            const bar = element('li');
-            const label = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
-            const graph = element('span', 'fsrs-daily-column');
-            const fill = element('span', 'fsrs-daily-fill');
-            graph.setAttribute('aria-hidden', 'true');
-            fill.style.height = `${(count || 0) / max * 100}%`;
-            graph.append(fill);
-            bar.append(element('strong', '', String(count ?? 0)), graph,
-                element('time', '', label));
-            bar.querySelector('time').dateTime = date;
-            bar.title = count == null ? '집계 시작 전' : labels.map((label, index) => `${label} ${byMode[index]}장`).join(' · ');
-            return bar;
-        }));
-        const points = data.flatMap(({count}, index) =>
-            count == null ? [] : [[50 + index * 100, 100 - count / max * 100]]);
-        document.getElementById('fsrs-daily-trend').setAttribute('points', points.length > 1 ? points.join(' ') : '');
-        document.getElementById('fsrs-daily-points').replaceChildren(...points.map(([x, y]) => {
-            const point = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-            point.setAttribute('cx', x);
-            point.setAttribute('cy', y);
-            point.setAttribute('rx', 5);
-            point.setAttribute('ry', 4);
-            return point;
-        }));
-    }
-
-    const fsrsTransitionTypes = [
-        {label:'막힘·버벅 → 술술', from:['막힘', '버벅'], to:'술술'},
-        {label:'버벅 → 술술', from:['버벅'], to:'술술'},
-        {label:'술술 → 버벅', from:['술술'], to:'버벅'},
-        {label:'술술·버벅 → 막힘', from:['술술', '버벅'], to:'막힘'}
-    ];
-
-    function fsrsTransitions(cards, previous, current) {
-        const result = fsrsTransitionTypes.map(type => ({...type, cards:[], base:0}));
-        for (const [key, card] of cards) {
-            const before = previous[key], after = current[key];
-            if (!Object.hasOwn(RATINGS, before) || !Object.hasOwn(RATINGS, after)) continue;
-            for (const transition of result) {
-                if (!transition.from.includes(before)) continue;
-                transition.base++;
-                if (after === transition.to) transition.cards.push(card);
-            }
-        }
-        return result;
-    }
-
-    function fsrsTransitionFeedback(comparison) {
-        if (!comparison) return '전환율을 보려면 학습 데이터가 더 쌓여야 해요.';
-        const {label, transitions} = comparison;
-        const [improved, , hesitant, blocked] = transitions.map(item => item.cards.length);
-        const summary = `${label}보다 술술로 바뀐 카드 ${improved}장, 더 어려워진 카드 ${hesitant + blocked}장이에요.`;
-        if (blocked) return `${summary} 막힘으로 바뀐 문장부터 원어민 음성을 한 청크씩 듣고, 가린 뒤 문장 전체를 말해 보세요.`;
-        if (hesitant) return `${summary} 버벅으로 바뀐 문장은 답을 가리고 먼저 말해 본 뒤, 멈춘 청크만 다시 연습해 보세요.`;
-        if (improved) return `${summary} 술술로 바뀐 문장을 다음 복습 때 답을 가리고 한 번 더 말해 보세요.`;
-        return `${label}과 비교해 네 가지 전환에 해당하는 카드가 없어요. 버벅·막힘 목록에서 한 문장을 골라, 청크를 듣고 바로 따라 말해 보세요.`;
-    }
-
-    function fsrsTodayChanges(cards, state, ratings, today) {
-        if (!state.ratingHistoryStart || state.ratingHistoryStart > today) return null;
-        let changed = 0;
-        for (const {key, rating} of state.ratingHistory?.[today] || []) {
-            const current = ratings[key];
-            if (cards.has(key) && Object.hasOwn(RATINGS, rating) &&
-                Object.hasOwn(RATINGS, current) && rating !== current) changed++;
-        }
-        return changed;
-    }
-
-    function fsrsReviewPending(date, state) {
-        if (!SCHEDULE.has(date) || date < FIRST_REVIEW_MISSION) return false;
-        const review = state.days?.[date]?.review;
-        if (review?.completedAt) return false;
-        const plan = cumulativeReviewPlan(date, priorCards(date), state);
-        return plan.keys.some(key => !review?.done?.[key]);
-    }
-
-    let fsrsHistoryInitialization;
-    function renderFsrsDashboard() {
-        const today = kstDay();
-        const current = displayedHomeMission();
-        const date = current && !current.makeup ? current.date : today;
-        const reviewPending = progressReady && fsrsReviewPending(date, missionState);
-        const stats = fsrsDashboard(date, missionState, cardStats);
-        const cards = priorCards(isoDay(utcDay(date) + DAY_MS));
-        const list = document.getElementById('fsrs-rating-bar');
-        const table = document.getElementById('fsrs-comparison');
-        const bars = [], rows = [];
-        let feedbackComparison;
-        const grades = Object.keys(stats.evaluated);
-        function openGrade(label, grade, ratings) {
-            const selected = [...cards].filter(([key]) => ratings[key] === grade).map(([, card]) => card);
-            if (selected.length) openFsrsCardList(`${label} · ${grade} ${selected.length}장`, selected);
-        }
-        document.getElementById('fsrs-legend').replaceChildren(...grades.map((grade, index) => {
-            const button = missionButton(grade, 'fsrs-regressed-button', () => openGrade('현재', grade, cardStats));
-            button.dataset.grade = index;
-            button.disabled = !stats.evaluated[grade];
-            return button;
-        }));
-        for (const offset of [0, 3, 7]) {
-            const label = offset ? `${offset}일 전` : '현재';
-            const day = isoDay(utcDay(today) - offset * DAY_MS);
-            const ratings = offset ? ratingsAtDay(missionState, cardStats, day) : cardStats;
-            const counts = ratings ? fsrsDashboard(date, missionState, ratings) : null;
-            const bar = element('li');
-            const track = element('span', 'fsrs-bar-track');
-            const row = element('tr');
-            const heading = element('th', '', label);
-            heading.scope = 'row';
-            row.append(heading);
-            bar.append(element('span', '', label), track);
-            if (counts?.total) {
-                track.setAttribute('aria-label', grades.map(grade => `${grade} ${counts.evaluated[grade]}장`).join(', '));
-                track.setAttribute('role', 'group');
-                grades.forEach((grade, index) => {
-                    const count = counts.evaluated[grade];
-                    if (!count) return;
-                    const percent = Math.round(count / counts.total * 100);
-                    const fill = missionButton('', 'fsrs-bar-fill', () => openGrade(label, grade, ratings));
-                    fill.append(element('span', '', `${percent}%`), element('span', '', `(${count}장)`));
-                    fill.dataset.grade = index;
-                    fill.style.width = `${count / counts.total * 100}%`;
-                    fill.setAttribute('aria-label', `${label} ${grade} ${percent}%, ${count}장 목록 열기`);
-                    fill.title = `${grade} ${percent}%(${count}장)`;
-                    track.append(fill);
-                });
-            } else {
-                track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '기록 수집 중'));
-            }
-            if (offset) {
-                const transitions = ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
-                if (!feedbackComparison && transitions.some(item => item.base)) feedbackComparison = {label, transitions};
-                transitions.forEach(({cards:selected = [], base, label:direction}) => {
-                    const cell = element('td', '', base ? `0/${base}장 (0%)` : '—');
-                    if (selected.length) {
-                        const value = `${selected.length}/${base}장 (${Math.round(selected.length / base * 100)}%)`;
-                        const button = missionButton(value, 'fsrs-regressed-button',
-                            () => openFsrsCardList(`${label} → 현재 · ${direction} ${selected.length}장`, selected));
-                        button.setAttribute('aria-label', `${label} → 현재, ${direction} ${value}, 문장 목록 열기`);
-                        cell.replaceChildren(button);
-                    }
-                    row.append(cell);
-                });
-            } else if (reviewPending) {
-                const message = element('td', 'fsrs-review-pending', '오늘의 누적 복습을 완료해 주세요.');
-                message.colSpan = fsrsTransitionTypes.length;
-                row.append(message);
-            } else {
-                row.append(...fsrsTransitionTypes.map(() => element('td', '', '—')));
-            }
-            rows.push(row);
-            bars.push(bar);
-        }
-        list.replaceChildren(...bars);
-        table.replaceChildren(...rows);
-        const feedback = document.getElementById('fsrs-transition-feedback');
-        const historyAvailable = [3, 7].some(offset =>
-            missionState.ratingHistoryStart && missionState.ratingHistoryStart <= isoDay(utcDay(today) - offset * DAY_MS));
-        feedback.hidden = reviewPending && historyAvailable;
-        feedback.textContent = feedback.hidden ? '' : fsrsTransitionFeedback(feedbackComparison);
-        const changedToday = fsrsTodayChanges(cards, missionState, cardStats, today);
-        document.getElementById('fsrs-today-changes').textContent = changedToday == null
-            ? '오늘 평가 변화 집계 준비 중' : `오늘 기존 평가가 바뀐 카드 ${changedToday}장`;
-        const due = fsrsReevaluationDue(date, missionState);
-        document.getElementById('fsrs-mission-summary').textContent =
-            `최초 평가완료 ${stats.first}장 · 재평가 완료 ${stats.repeated}장 · 재평가 대상 ${due}장`;
-        renderDailyStudyChart(today);
-        if (progressReady && currentUserUid && (!missionState.ratingHistoryStart || !missionState.studyActivityStart) &&
-            !fsrsHistoryInitialization) {
-            const owner = currentUserUid;
-            fsrsHistoryInitialization = updateMissionState(state => {
-                if (state.ratingHistoryStart && state.studyActivityStart) return null;
-                const day = kstDay();
-                return {stackUpHome:{
-                    ...ratingHistoryPatch(state, {}, null, day, true),
-                    ...studyActivityPatch(state, day)
-                }};
-            }, {refreshHome:false}).then(() => {
-                if (owner === currentUserUid && mypageArea.style.display === 'block') renderFsrsDashboard();
-            }).catch(error => console.warn('FSRS 비교 기록 시작 실패:', error))
-                .finally(() => { fsrsHistoryInitialization = null; });
-        }
-    }
-
-    function openFsrsCardList(title, cards) {
-        const dialog = document.getElementById('fsrs-regressed-dialog');
-        document.getElementById('fsrs-regressed-title').textContent = title;
-        const start = selected => {
-            const origin = {view:'mypage', previousMode:currentAppMode,
-                scrollTop:document.getElementById('main-scroll-area').scrollTop};
-            dialog.close();
-            switchMainMode('quiz');
-            quizOrigin = origin;
-            quizRoundCards = new Set();
-            showQuizCards(selected);
-        };
-        document.getElementById('fsrs-regressed-list').replaceChildren(...cards.map(card => {
-            const row = element('li');
-            const sentence = sentenceText(card.data);
-            row.append(element('span', '', sentence), missionButton('연습', 'study-action', () => start([card])));
-            return row;
-        }));
-        document.getElementById('fsrs-regressed-start').onclick = () => start(cards);
-        dialog.showModal();
-    }
-
     function updateMyPageStatisticsUI() {
         const chapters = Object.keys(studyCatalog).sort();
         function cardProgress(cards) {
@@ -6079,7 +5616,6 @@ expressionSearchMore.addEventListener('click', () => {
         document.getElementById('overall-stats').replaceChildren(
             statsRow('전체 문장 (줍줍 포함)', overall, () => startGlobalQuizByStatus(), startGlobalQuizByStatus)
         );
-        renderFsrsDashboard();
         document.getElementById('chapter-stats-list').replaceChildren(
             statsRow('🧺 줍줍문장 모음', cardProgress(jubs), startDirectJubJubQuiz, startJubJubQuizByStatus, true),
             ...chapters.map(wk => statsRow('Chapter ' + wk, cardProgress(makeChapterCards(wk)), () => startDirectChapterQuiz(wk),
@@ -6922,7 +6458,7 @@ function renderQuizCard() {
                     </button>
                 </div>
             </div>` : '<div class="quiz-card-meta-row"><div class="quiz-status-badge" id="quiz-status-badge"></div></div>'}
-            <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields(true)">
+            <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
                     ${!dailyReview ? `<button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>` : ''}
                     <div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>
@@ -6991,11 +6527,9 @@ function renderQuizCard() {
 
 
 
-    function toggleQuizCardFields(userOpened = false) {
+    function toggleQuizCardFields() {
         const card = document.getElementById('quiz-card-element'); if (!card) return;
         const currentStep = card.getAttribute('data-step');
-        const item = quizPool[currentQuizIndex];
-        if (userOpened && currentStep === 'korean' && item) noteQuizStudyActivity(item);
         const engFieldsBox = document.getElementById('quiz-english-fields-box'), guideLbl = document.getElementById('quiz-tap-guide-lbl');
         
         if (currentStep === 'korean') { card.setAttribute('data-step', 'english'); engFieldsBox.style.display = 'block'; guideLbl.style.display = 'none'; } 
@@ -7015,13 +6549,10 @@ function playQuizSentence(s, e) {
         stopAll(); // 다른 액션 끄기
         if (nativeBtnText) nativeBtnText.innerText = "⏹️ 재생 정지";
         
-        const item = quizPool[currentQuizIndex];
         const executePlay = () => {
             player.currentTime = Math.max(0, s - 0.15);
             stopTime = e > s ? e : 0;
-            player.play().then(() => {
-                if (item && quizPool[currentQuizIndex] === item) noteQuizStudyActivity(item);
-            }).catch(() => {
+            player.play().catch(() => {
                 if (nativeBtnText) nativeBtnText.textContent = '🔊 원어민 음성 듣기';
                 stopTime = 0;
             });
@@ -7077,7 +6608,6 @@ function closeQuizCard() {
     if (card && isLast && !dailyReview && quizPool.every(item =>
         item === card || quizRoundCards.has(partRoundKey(item) + '_' + cardKey(item)))) {
         quizRoundCards.add(partRoundKey(card) + '_' + cardKey(card));
-        noteQuizStudyActivity(card);
         stopAll();
         finishQuizRound();
         return;
@@ -7122,7 +6652,6 @@ function navigateQuiz(dir, isAuto = false) {
             requestRatingBeforeNext(qItem);
             return;
         }
-        if (dir > 0) noteQuizStudyActivity(qItem);
         let destination = currentQuizIndex + dir;
         if (destination >= quizPool.length) {
             destination = quizPool.findIndex(card => !done?.[cardKey(card)]);
@@ -7149,10 +6678,7 @@ function navigateQuiz(dir, isAuto = false) {
         return;
     }
 
-    if (dir > 0) {
-        quizRoundCards.add(mark);
-        noteQuizStudyActivity(qItem);
-    }
+    if (dir > 0) quizRoundCards.add(mark);
     stopAll();
     clearTimeout(autoStepTimer1);
     clearTimeout(autoStepTimer2);
@@ -7230,14 +6756,12 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function beginCardRecording(key) {
-        const item = quizPool[currentQuizIndex];
         return beginCapture({
             regularQuiz: !dailyReview,
             accept: (blob, dataUrl) => {
                 const previous = sessionRecordCache.get(key);
                 const next = dataUrl || URL.createObjectURL(blob);
                 sessionRecordCache.set(key, next);
-                if (item) noteQuizStudyActivity(item);
                 const current = quizPool[currentQuizIndex];
                 if (current && cardKey(current) === key && quizPlayArea.style.display === 'block') {
                     setQuizRecordingSource(next);
@@ -7553,15 +7077,6 @@ function navigateQuiz(dir, isAuto = false) {
         throw new Error('마이크 입력이 준비되지 않았어요. 녹음을 다시 눌러 주세요.');
     }
 
-    async function waitForDesktopQuizInput(capture, track) {
-        const began = performance.now();
-        while (activeCapture === capture && track?.readyState === 'live' && performance.now() - began < 1800) {
-            if (!track.muted && performance.now() - began >= 280) return;
-            await new Promise(resolve => setTimeout(resolve, 25));
-        }
-        if (activeCapture === capture) throw new Error('마이크 입력을 준비하지 못했어요.');
-    }
-
     async function beginCapture({ accept, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
         if (activeCapture) return;
         stopAll();
@@ -7626,8 +7141,6 @@ function navigateQuiz(dir, isAuto = false) {
                 if (!desktop) await waitForMobileInput(capture, track);
                 if (activeCapture !== capture) { releaseCapture(capture); return; }
             }
-            if (desktop && regularQuiz) await waitForDesktopQuizInput(capture, track);
-            if (activeCapture !== capture) { releaseCapture(capture); return; }
             const recorder = createAudioRecorder(inputStream, preferM4a);
             capture.recorder = recorder;
             recorder.onstart = () => {
@@ -7967,22 +7480,6 @@ function navigateQuiz(dir, isAuto = false) {
         window.shadowTimer = setTimeout(() => playStudySentence(next % studyPlaybackRows.length), 1000);
     }
 
-    function noteCompletedStudyAudio() {
-        if (!studySegment || isQuizMode || studySession?.mission || player.seeking) return;
-        const position = player.currentTime;
-        const continuous = studyListeningRange && !studyListeningRange.bySentence;
-        for (const row of continuous ? studyPlaybackRows : studyAudioRows()) {
-            const start = Number(row.dataset.start);
-            const end = Number(row.dataset.end);
-            if (continuous ? start < studySegment.start || end > position + .02
-                : start > studySegment.start || end <= studySegment.start || position < stopTime) continue;
-            const index = Number(row.querySelector('[data-study-memo-index]')?.dataset.studyMemoIndex);
-            const item = partItems(lastStudyChapter, lastStudyType)[index];
-            if (item) noteStudyActivity(cardKey({wk:lastStudyChapter, type:lastStudyType, idx:index, data:item}));
-            if (!continuous) break;
-        }
-    }
-
     function checkStudyAudioEnd() {
         studyAudioFrame = 0;
         if (stopTime > 0 && (player.currentTime >= stopTime || player.ended)) finishAudioSegment();
@@ -8077,9 +7574,6 @@ function navigateQuiz(dir, isAuto = false) {
 
     function finishAudioSegment() {
         if (player.seeking) return;
-        if (stopTime > 0 && (studyListeningRange && !studyListeningRange.bySentence || player.currentTime >= stopTime)) {
-            noteCompletedStudyAudio();
-        }
         if (studyListeningRange?.bySentence) {
             finishUsefulListeningSentence();
             return;
