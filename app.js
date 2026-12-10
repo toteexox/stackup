@@ -313,21 +313,67 @@ function clearMissionState() {
     dailyReview = null;
 }
 
+function ratingHistoryEntries(state, day, includePractice = false) {
+    const reset = state.recordingRatingsResetAt;
+    const history = !reset || state.ratingHistoryResetAt === reset ? state.ratingHistory?.[day] : null;
+    const entries = new Map((history || []).map(entry => [entry.key, entry]));
+    if (includePractice) {
+        for (const [key, practice] of Object.entries(state.practiceReviews || {})) {
+            const at = practice?.memory?.last_review;
+            if (!Number.isFinite(at) || kstDay(at) !== day || at <= (Date.parse(reset) || 0) || entries.has(key)) continue;
+            entries.set(key, {key, rating: practice.priorStatus ?? null});
+        }
+    }
+    return entries;
+}
+
+function ratingHistoryPatch(state, before, changes, day) {
+    const evaluations = Object.entries(changes || {}).filter(([, grade]) => Object.hasOwn(RATINGS, grade));
+    if (!evaluations.length) return null;
+    const reset = state.recordingRatingsResetAt;
+    const fresh = Boolean(reset && state.ratingHistoryResetAt !== reset);
+    const oldest = isoDay(utcDay(day) - 7 * DAY_MS);
+    const history = Object.fromEntries(Object.keys(state.ratingHistory || {})
+        .filter(date => state.ratingHistory[date] && (fresh || date < oldest)).map(date => [date, null]));
+    const entries = ratingHistoryEntries(state, day, true);
+    for (const [key, after] of evaluations) {
+        const previous = Object.hasOwn(RATINGS, before[key]) ? before[key] : null;
+        // The day's opening grade still supports historical rating-distribution charts.
+        const rating = entries.has(key) ? entries.get(key).rating : previous;
+        entries.set(key, {key, rating, previous, after});
+    }
+    history[day] = [...entries.values()];
+    return {
+        ratingHistory: history,
+        ...((fresh || !state.ratingHistoryStart || day < state.ratingHistoryStart) && {ratingHistoryStart: day}),
+        ...(fresh && {ratingHistoryResetAt: reset})
+    };
+}
+
 async function updateMissionState(makePatch, { refreshHome = true } = {}) {
     if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
     const uid = currentUserUid;
+    const day = kstDay();
     const result = await transactProgress(uid, document => {
         const data = withSharedJubProgress(document);
         const oldState = data.stackUpHome || {};
         const promotion = promotePracticeReviews(oldState);
         const state = promotion ? mergeMissionMaps(oldState, promotion) : oldState;
         const change = makePatch(state, data);
-        const patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
+        let patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
+        const history = ratingHistoryPatch(oldState, data.cardStats || {}, change?.cardStats, day);
+        if (history) patch = mergeMissionMaps(patch, {stackUpHome: history});
         return { patch, value: { state, patch } };
     });
     if (uid !== currentUserUid) throw new Error('로그인 정보가 바뀌었어요.');
     missionState = mergeMissionMaps(result.state, result.patch?.stackUpHome || {});
-    if (result.patch?.cardStats) Object.assign(cardStats, result.patch.cardStats);
+    if (result.patch?.cardStats) {
+        Object.assign(cardStats, result.patch.cardStats);
+        if (mypageArea.style.display === 'block') {
+            updateMyPageStatisticsUI();
+            renderFsrsDashboard();
+        }
+    }
     if (refreshHome) renderStackUpHome();
     return missionState;
 }
@@ -1583,30 +1629,55 @@ async function recordCompletedQuizRounds(cards, completed) {
 
 async function scoreDailyReview(session, card, status) {
     const key = cardKey(card);
-    if (session.practiceOnly) {
-        session.done[key] = true;
-        session.ratings[key] = status;
-        renderQuizCard();
-        return;
-    }
     const now = simulatedNow();
-    await updateMissionState(previous => {
-        if (!canRunMission(session.date, session.makeup)) {
+    const today = kstDay(now);
+    await updateMissionState((previous, data) => {
+        if (!canRunMission(session.date, session.makeup, now)) {
             throw new Error('이 날짜의 미션을 다시 열어 주세요.');
         }
         const review = previous.days?.[session.date]?.review;
-        if (!review || review.completedAt || !review.keys.includes(key) || review.done?.[key]) return null;
-        const memorized = reviewMemoryForDate(previous, kstDay(now))[key] ||
-            scheduledReviewInputs(session.date, new Map([[key, card]]), previous).memory[key];
-        // The test clock can be moved back after a later review has already been saved.
-        // Record completion for this date without feeding a negative interval to FSRS.
-        const hasLaterReview = memorized?.last_review > now || previous.practiceReviews?.[key]?.memory.last_review > now;
-        const reviewPatch = { done: { [key]: true }, ratings: { [key]: status } };
+        if (!review?.keys?.includes(key)) throw new Error('이 카드의 복습 목록이 바뀌었어요. 목록을 다시 열어 주세요.');
+        const correcting = Boolean(review.done?.[key]);
+        if (correcting && review.ratings?.[key] === status) return null;
+        if (!correcting && review.completedAt) throw new Error('이 날짜의 복습이 이미 완료됐어요.');
+        const evaluated = reviewMemoryForDate(previous, today)[key];
+        const practice = previous.practiceReviews?.[key];
+        const reviewPatch = { ratings: { [key]: status } };
         const homePatch = { days: { [session.date]: { review: reviewPatch } } };
+
+        if (correcting) {
+            const edits = previous.reviewRatingEdits || {};
+            const edit = Object.values(edits).map(entries => entries?.[key])
+                .find(entry => entry?.missionDate === session.date && entry.time === evaluated?.last_review);
+            const latest = data.cardStats?.[key] === review.ratings?.[key] &&
+                (edit ? (practice?.memory?.last_review ?? 0) <= edit.time
+                    : Number.isFinite(evaluated?.last_review) && !practice &&
+                        evaluated.last_review <= (Date.parse(review.completedAt) || now) &&
+                        kstDay(evaluated.last_review) >= session.date &&
+                        !(Date.parse(previous.recordingRatingsResetAt) >= evaluated.last_review));
+            if (latest && edit) {
+                homePatch.memory = { [key]: StackUpFsrs.rate(edit.base, status, edit.time, edit.retention) };
+            }
+            return {
+                ...(latest && {cardStats: { [key]: status }}),
+                stackUpHome: homePatch
+            };
+        }
+
+        reviewPatch.done = { [key]: true };
+        // Leave a newer evaluation intact when completing a review with an earlier test clock.
+        const hasLaterReview = evaluated?.last_review > now || practice?.memory?.last_review > now;
         if (!hasLaterReview) {
-            const memory = StackUpFsrs.rate(memorized, status, now, getReviewSettings(review.settings, true).retention / 100);
-            homePatch.memory = { [key]: memory };
-            if (previous.practiceReviews?.[key]?.memory.last_review <= now) homePatch.practiceReviews = { [key]: null };
+            const base = evaluated || scheduledReviewInputs(session.date, new Map([[key, card]]), previous).memory[key] || null;
+            const retention = getReviewSettings(review.settings, true).retention / 100;
+            homePatch.memory = { [key]: StackUpFsrs.rate(base, status, now, retention) };
+            const oldest = isoDay(utcDay(today) - DAY_MS);
+            const expired = Object.keys(previous.reviewRatingEdits || {}).filter(day => day < oldest && previous.reviewRatingEdits[day]);
+            homePatch.reviewRatingEdits = {
+                ...Object.fromEntries(expired.map(day => [day, null])),
+                [today]: { [key]: {missionDate: session.date, base, time: now, retention} }
+            };
+            if (practice && practice.memory.last_review <= now) homePatch.practiceReviews = { [key]: null };
         }
         const part = partRoundKey(card);
         const full = fullPartKeys(card);
@@ -1621,9 +1692,9 @@ async function scoreDailyReview(session, card, status) {
             stackUpHome: homePatch
         };
     });
-    if (dailyReview !== session || cardKey(quizPool[currentQuizIndex]) !== key) return;
+    if (dailyReview !== session) return;
+    if (session.practiceOnly) session.done[key] = true;
     session.ratings[key] = missionState.days?.[session.date]?.review?.ratings?.[key] || status;
-    renderQuizCard();
 }
 
 function jubReviewPlan(date) {
@@ -1679,7 +1750,7 @@ async function scoreJubDailyReview(session, card, status) {
             (Number.isFinite(memorized?.last_review) && kstDay(memorized.last_review) >= session.date)) return null;
         const memory = StackUpFsrs.rate(memorized, status, now, session.settings.retention / 100);
         return {
-            ...(evaluationKey !== key && { cardStats: { [evaluationKey]: status } }),
+            cardStats: { [evaluationKey]: status },
             stackUpHome: {
                 memory: { [evaluationKey]: memory },
                 ...(practice && { practiceReviews: { [evaluationKey]: null } })
@@ -5262,6 +5333,9 @@ expressionSearchMore.addEventListener('click', () => {
     let studyPlaybackIndex = -1;
     let studySegment = null;
     let studyAudioFrame = 0;
+    let pendingStudyStep = null;
+    let studyMediaPaused = false;
+    let studyMediaSession = null;
     let studyRepeatLimit = Number(localStorage.getItem('stackup_v2_repeat')) || 2;
     const studyPlaybackSpeeds = [0.2, 0.5, 0.7, 1];
     const savedStudyPlaybackSpeed = Number(localStorage.getItem('stackup_v2_study_speed') || localStorage.getItem('stackup_v2_speed'));
@@ -5549,7 +5623,6 @@ expressionSearchMore.addEventListener('click', () => {
                 stackUpHome: { practiceReviews: { [key]: { effectiveDay, priorStatus, memory: result } } }
             };
         }, { refreshHome: false });
-        if (mypageArea.style.display === 'block') updateMyPageStatisticsUI();
     }
 
     const STUDY_ACTIVITY_MODES = ['missionRecord', 'missionReview', 'study', 'quiz', 'jub', 'variant'];
@@ -5626,7 +5699,9 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function ratingsAtDay(state, current, day) {
-        if (!state.ratingHistoryStart || day < state.ratingHistoryStart) return null;
+        if (!state.ratingHistoryStart || day < state.ratingHistoryStart ||
+            (state.recordingRatingsResetAt && (state.ratingHistoryResetAt !== state.recordingRatingsResetAt ||
+                kstDay(Date.parse(state.recordingRatingsResetAt)) > day))) return null;
         const result = { ...current };
         for (const date of Object.keys(state.ratingHistory || {}).sort().reverse()) {
             if (date <= day) break;
@@ -5709,57 +5784,54 @@ expressionSearchMore.addEventListener('click', () => {
         {label:'술술·버벅 → 막힘', from:['술술', '버벅'], to:'막힘'}
     ];
 
-    function fsrsTransitions(cards, previous, current) {
-        const result = fsrsTransitionTypes.map(type => ({...type, cards:[], base:0}));
-        for (const [key, card] of cards) {
-            const before = previous[key], after = current[key];
-            if (!Object.hasOwn(RATINGS, before) || !Object.hasOwn(RATINGS, after)) continue;
-            for (const transition of result) {
-                if (!transition.from.includes(before)) continue;
+    function fsrsDayComparison(state, day, cards) {
+        const transitions = fsrsTransitionTypes.map(type => ({...type, cards:[], base:0, count:0}));
+        let recorded = false;
+        let comparable = 0;
+        let changed = 0;
+        for (const {key, previous, after} of ratingHistoryEntries(state, day).values()) {
+            if (!Object.hasOwn(RATINGS, after)) continue;
+            recorded = true;
+            if (!Object.hasOwn(RATINGS, previous)) continue;
+            comparable++;
+            if (previous !== after) changed++;
+            for (const transition of transitions) {
+                if (!transition.from.includes(previous)) continue;
                 transition.base++;
-                if (after === transition.to) transition.cards.push(card);
+                if (after !== transition.to) continue;
+                transition.count++;
+                const card = cards.get(key);
+                if (card) transition.cards.push(card);
             }
         }
-        return result;
+        return {transitions, recorded, comparable, changed};
     }
 
     function fsrsTransitionFeedback(comparison) {
-        if (!comparison) return '전환율을 표시할 비교 기록이 부족해요.';
-        const {label, transitions} = comparison;
-        const [improved, , hesitant, blocked] = transitions.map(item => item.cards.length);
-        const summary = `${label}보다 술술로 바뀐 카드 ${improved}장, 더 어려워진 카드 ${hesitant + blocked}장이에요.`;
+        if (!comparison) return '직전 평가와 비교할 기록이 쌓이면 변화와 연습 방법을 보여 드려요.';
+        const {label, transitions, changed} = comparison;
+        const [improved, , hesitant, blocked] = transitions.map(item => item.count);
+        const summary = `${label} 평가에서 직전 등급과 달라진 카드가 ${changed}장이에요.`;
         if (blocked) return `${summary} 막힘으로 바뀐 문장부터 원어민 음성을 한 청크씩 듣고, 가린 뒤 문장 전체를 말해 보세요.`;
         if (hesitant) return `${summary} 버벅으로 바뀐 문장은 답을 가리고 먼저 말해 본 뒤, 멈춘 청크만 다시 연습해 보세요.`;
         if (improved) return `${summary} 술술로 바뀐 문장을 다음 복습 때 답을 가리고 한 번 더 말해 보세요.`;
-        return `${label}과 비교해 네 가지 전환에 해당하는 카드가 없어요. 버벅·막힘 목록에서 한 문장을 골라, 청크를 듣고 바로 따라 말해 보세요.`;
-    }
-
-    function fsrsTodayChanges(cards, state, ratings, today) {
-        if (!state.ratingHistoryStart || state.ratingHistoryStart > today || !state.ratingHistory?.[today]) return null;
-        let changed = 0;
-        for (const {key, rating} of state.ratingHistory?.[today] || []) {
-            const current = ratings[key];
-            if (cards.has(key) && Object.hasOwn(RATINGS, rating) &&
-                Object.hasOwn(RATINGS, current) && rating !== current) changed++;
-        }
-        return changed;
-    }
-
-    function fsrsReviewPending(date, state) {
-        if (!SCHEDULE.has(date) || date < FIRST_REVIEW_MISSION) return false;
-        const review = state.days?.[date]?.review;
-        if (review?.completedAt) return false;
-        const plan = cumulativeReviewPlan(date, priorCards(date), state);
-        return plan.keys.some(key => !review?.done?.[key]);
+        return summary;
     }
 
     function renderFsrsDashboard() {
         const today = kstDay();
         const current = displayedHomeMission();
         const date = current && !current.makeup ? current.date : today;
-        const reviewPending = progressReady && fsrsReviewPending(date, missionState);
         const stats = fsrsDashboard(date, missionState, cardStats);
         const cards = priorCards(isoDay(utcDay(date) + DAY_MS));
+        const comparisonCards = new Map();
+        for (const chapter of Object.keys(studyCatalog)) {
+            for (const card of makeChapterCards(chapter)) comparisonCards.set(cardEvaluationKey(card), card);
+        }
+        for (const card of makeJubCards([...new Set(savedJubs.map(jub => jub.ch))])) {
+            const key = cardEvaluationKey(card);
+            if (!comparisonCards.has(key)) comparisonCards.set(key, card);
+        }
         const list = document.getElementById('fsrs-rating-bar');
         const table = document.getElementById('fsrs-comparison');
         const bars = [], rows = [];
@@ -5783,7 +5855,8 @@ expressionSearchMore.addEventListener('click', () => {
             const bar = element('li');
             const track = element('span', 'fsrs-bar-track');
             const row = element('tr');
-            const heading = element('th', '', label);
+            const dayLabel = offset ? label : '오늘';
+            const heading = element('th', '', dayLabel);
             heading.scope = 'row';
             row.append(heading);
             bar.append(element('span', '', label), track);
@@ -5805,40 +5878,32 @@ expressionSearchMore.addEventListener('click', () => {
             } else {
                 track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '비교 기록 없음'));
             }
-            if (offset) {
-                const transitions = ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
-                if (!feedbackComparison && transitions.some(item => item.base)) feedbackComparison = {label, transitions};
-                transitions.forEach(({cards:selected = [], base, label:direction}) => {
-                    const cell = element('td', '', base ? `0/${base}장 (0%)` : '—');
+            const comparison = fsrsDayComparison(missionState, day, comparisonCards);
+            if (comparison.comparable) {
+                heading.append(element('small', 'fsrs-change-count', `변경 ${comparison.changed}장`));
+                feedbackComparison ||= {label: dayLabel, ...comparison};
+                for (const {cards:selected, base, count, label:direction} of comparison.transitions) {
+                    const value = base ? `${count}/${base}장 (${Math.round(count / base * 100)}%)` : '—';
+                    const cell = element('td', '', value);
                     if (selected.length) {
-                        const value = `${selected.length}/${base}장 (${Math.round(selected.length / base * 100)}%)`;
                         const button = missionButton(value, 'fsrs-regressed-button',
-                            () => openFsrsCardList(`${label} → 현재 · ${direction} ${selected.length}장`, selected));
-                        button.setAttribute('aria-label', `${label} → 현재, ${direction} ${value}, 문장 목록 열기`);
+                            () => openFsrsCardList(`${dayLabel} · ${direction} ${selected.length}장`, selected));
+                        button.setAttribute('aria-label', `${dayLabel} 평가, ${direction} 연습 문장 ${selected.length}장 열기`);
                         cell.replaceChildren(button);
                     }
                     row.append(cell);
-                });
-            } else if (reviewPending) {
-                const message = element('td', 'fsrs-review-pending', '오늘의 누적 복습을 완료해 주세요.');
+                }
+            } else {
+                const message = element('td', '', comparison.recorded ? '직전 평가 없음' : '비교 기록 없음');
                 message.colSpan = fsrsTransitionTypes.length;
                 row.append(message);
-            } else {
-                row.append(...fsrsTransitionTypes.map(() => element('td', '', '—')));
             }
             rows.push(row);
             bars.push(bar);
         }
         list.replaceChildren(...bars);
         table.replaceChildren(...rows);
-        const feedback = document.getElementById('fsrs-transition-feedback');
-        const historyAvailable = [3, 7].some(offset =>
-            missionState.ratingHistoryStart && missionState.ratingHistoryStart <= isoDay(utcDay(today) - offset * DAY_MS));
-        feedback.hidden = reviewPending && historyAvailable;
-        feedback.textContent = feedback.hidden ? '' : fsrsTransitionFeedback(feedbackComparison);
-        const changedToday = fsrsTodayChanges(cards, missionState, cardStats, today);
-        document.getElementById('fsrs-today-changes').textContent = changedToday == null
-            ? '오늘 평가 변경 기록 없음' : `오늘 기존 평가가 바뀐 카드 ${changedToday}장`;
+        document.getElementById('fsrs-transition-feedback').textContent = fsrsTransitionFeedback(feedbackComparison);
         const due = fsrsReevaluationDue(date, missionState);
         document.getElementById('fsrs-mission-summary').textContent =
             `최초 평가완료 ${stats.first}장 · 재평가 완료 ${stats.repeated}장 · 재평가 대상 ${due}장`;
@@ -6710,11 +6775,10 @@ function renderQuizCard() {
     const jubReview = dailyReview?.kind === 'jubReview';
     const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionState.days?.[dailyReview.date]?.review?.done;
     const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
-    const alreadyReviewed = Boolean(reviewDone?.[progressKey] || pendingReview);
-    const missionRating = pendingReview?.status || (alreadyReviewed
-        ? dailyReview?.ratings?.[progressKey] || missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey]
-        : null);
-    const activeRating = dailyReview ? missionRating : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
+    const ratingDisabled = Boolean(pendingReview || (jubReview && reviewDone?.[progressKey]));
+    const missionRating = pendingReview?.status || dailyReview?.ratings?.[progressKey] ||
+        (dailyReview && !jubReview ? missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey] : null);
+    const activeRating = dailyReview ? missionRating || savedStatus : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
     const displayedRating = activeRating || savedStatus;
     const currentSpeed = parseFloat(localStorage.getItem('stackup_v2_speed')) || 1.0;
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
@@ -6801,11 +6865,11 @@ function renderQuizCard() {
 
         ${dailyReview ? audioControls + speedControls : speedControls + audioControls}
         <div class="quiz-status-panel" style="width:100%; text-align:center;">
-            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${alreadyReviewed ? '✓ 오늘 평가 완료' : dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
+            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
             <div class="status-choice-grp" id="status-choice-grp">
-                <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('술술', this)">술술</button>
-                <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('버벅', this)">버벅</button>
-                <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('막힘', this)">막힘</button>
+                <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${ratingDisabled ? 'disabled' : ''} onclick="submitStatusClick('술술', this)">술술</button>
+                <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${ratingDisabled ? 'disabled' : ''} onclick="submitStatusClick('버벅', this)">버벅</button>
+                <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${ratingDisabled ? 'disabled' : ''} onclick="submitStatusClick('막힘', this)">막힘</button>
             </div>
         </div>
     </div>`;
@@ -7765,7 +7829,105 @@ function navigateQuiz(dir, isAuto = false) {
                 bySentence: lastStudyType === 'useful_mystory' || lastStudyType === 'useful_realconvo'
             };
         }
+        startStudyMediaSession();
         playStudySentence(0);
+    }
+
+    function startStudyMediaSession() {
+        const audio = navigator.audioSession;
+        const media = navigator.mediaSession;
+        const session = { audio, media, actions: [] };
+        studyMediaSession = session;
+        if (audio) {
+            try {
+                session.previousType = audio.type;
+                audio.type = 'playback';
+            } catch { /* Optional browser capability. */ }
+        }
+        if (!media) return;
+        if (window.MediaMetadata) {
+            const title = mainStudyContainer.querySelector('.section-title')?.textContent.trim();
+            media.metadata = new MediaMetadata({ title: title || '전체듣기', artist: 'Stack Up' });
+        }
+        for (const [name, handler] of Object.entries({
+            play: resumeStudyMedia,
+            pause: pauseStudyMedia,
+            stop: () => stopAll(),
+            previoustrack: () => moveStudySentence(-1),
+            nexttrack: () => moveStudySentence(1)
+        })) {
+            try {
+                media.setActionHandler(name, () => {
+                    if (studyMediaSession === session && isAutoPlaying) handler();
+                });
+                session.actions.push(name);
+            } catch { /* Some browsers support a subset of media actions. */ }
+        }
+    }
+
+    function clearStudyMediaSession() {
+        const session = studyMediaSession;
+        studyMediaSession = null;
+        studyMediaPaused = false;
+        if (!session) return;
+        if (session.media) {
+            for (const action of session.actions) {
+                try { session.media.setActionHandler(action, null); } catch { /* Optional browser capability. */ }
+            }
+            session.media.metadata = null;
+            session.media.playbackState = 'none';
+        }
+        if (session.audio && session.previousType !== undefined) {
+            try {
+                if (session.audio.type === 'playback') session.audio.type = session.previousType;
+            } catch { /* Optional browser capability. */ }
+        }
+    }
+
+    function syncStudyMediaState() {
+        const media = studyMediaSession?.media;
+        if (media) {
+            media.playbackState = studyMediaPaused || (player.paused && !pendingStudyStep) ? 'paused' : 'playing';
+        }
+    }
+
+    function pauseStudyMedia() {
+        studyMediaPaused = true;
+        clearTimeout(pendingStudyStep?.timer);
+        player.pause();
+        syncStudyMediaState();
+    }
+
+    function resumeStudyMedia() {
+        studyMediaPaused = false;
+        if (pendingStudyStep) {
+            runPendingStudyStep(pendingStudyStep);
+        } else {
+            const session = studyMediaSession;
+            void player.play().catch(() => {
+                if (studyMediaSession === session) syncStudyMediaState();
+            });
+        }
+        syncStudyMediaState();
+    }
+
+    function cancelPendingStudyStep() {
+        clearTimeout(pendingStudyStep?.timer);
+        pendingStudyStep = null;
+    }
+
+    function runPendingStudyStep(step) {
+        if (!isAutoPlaying || studyMediaPaused || pendingStudyStep !== step) return;
+        cancelPendingStudyStep();
+        step.play();
+    }
+
+    function scheduleStudyStep(play, delay) {
+        cancelPendingStudyStep();
+        const step = { play, deadline: performance.now() + delay };
+        pendingStudyStep = step;
+        step.timer = setTimeout(() => runPendingStudyStep(step), delay);
+        syncStudyMediaState();
     }
 
     function syncStudySentenceNav() {
@@ -7781,7 +7943,7 @@ function navigateQuiz(dir, isAuto = false) {
         const row = studyPlaybackRows[index];
         row.classList.add('active-play', 'playing');
         syncStudySentenceNav();
-        scrollToActive(row, 0.08);
+        if (!document.hidden) scrollToActive(row, 0.08);
     }
 
     function playStudySentence(index, leadIn) {
@@ -7801,6 +7963,7 @@ function navigateQuiz(dir, isAuto = false) {
     function moveStudySentence(offset) {
         const index = studyPlaybackIndex + offset;
         if (!isAutoPlaying || studyPlaybackIndex < 0 || index < 0 || index >= studyPlaybackRows.length) return;
+        studyMediaPaused = false;
         if (studyListeningRange) {
             playStudySentence(index, 0.5);
             return;
@@ -7827,13 +7990,20 @@ function navigateQuiz(dir, isAuto = false) {
             stopAll();
             return;
         }
-        window.shadowTimer = setTimeout(() => playStudySentence(next % studyPlaybackRows.length), 1000);
+        scheduleStudyStep(() => playStudySentence(next % studyPlaybackRows.length), 1000);
     }
 
     function checkStudyAudioEnd() {
         studyAudioFrame = 0;
         if (stopTime > 0 && (player.currentTime >= stopTime || player.ended)) finishAudioSegment();
-        if (!studyAudioFrame && stopTime > 0) studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
+        queueStudyAudioFrame();
+    }
+
+    function queueStudyAudioFrame() {
+        // Media events drive playback in the background, where animation frames stop.
+        if (!studyAudioFrame && !document.hidden && !player.paused && stopTime > 0) {
+            studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
+        }
     }
 
     function studyEndTrim(start, end) {
@@ -7842,7 +8012,7 @@ function navigateQuiz(dir, isAuto = false) {
 
     function playPart(start, end, leadIn = 0.17 * studyPlaybackSpeed, {keepRecording = false} = {}) {
         if (activeCapture && studySession?.mission && !keepRecording) return;
-        clearTimeout(window.shadowTimer);
+        cancelPendingStudyStep();
         if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { stopAll({keepRecording}); return; }
 
         if (keepRecording && activeCapture) {
@@ -7864,12 +8034,15 @@ function navigateQuiz(dir, isAuto = false) {
         stopTime = end - endTrim;
         player.currentTime = Math.max(0, start - leadIn);
         cancelAnimationFrame(studyAudioFrame);
-        studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
+        studyAudioFrame = 0;
         const request = ++playbackRequest;
         // 실제 플레이 버튼 이벤트 안에서 play()를 먼저 호출해 iOS 사용자 제스처를 유지한다.
         // 첫 버퍼 해독이 느려도 원어민 음성은 바로 들리도록 한다.
         return player.play().then(() => {
-            if (request === playbackRequest) onPlaying?.();
+            if (request === playbackRequest) {
+                queueStudyAudioFrame();
+                onPlaying?.();
+            }
         }).catch(error => {
             if (request !== playbackRequest || error.name === 'AbortError') return;
             console.warn('Stack Up 원어민 플레이어 재생 실패:', error);
@@ -7884,7 +8057,9 @@ function navigateQuiz(dir, isAuto = false) {
             activeCapture.reference = null;
         }
         player.onloadedmetadata = null;
-        player.pause(); isAutoPlaying = false; stopTime = 0; clearTimeout(window.shadowTimer);
+        player.pause(); isAutoPlaying = false; stopTime = 0;
+        cancelPendingStudyStep();
+        clearStudyMediaSession();
         currentRepeat = 0;
         studyListeningRange = null;
         studyPlaybackRows = [];
@@ -7923,7 +8098,7 @@ function navigateQuiz(dir, isAuto = false) {
 
 
     function finishAudioSegment() {
-        if (player.seeking) return;
+        if (player.seeking || studyMediaPaused) return;
         if (studyListeningRange?.bySentence) {
             finishUsefulListeningSentence();
             return;
@@ -7951,6 +8126,22 @@ function navigateQuiz(dir, isAuto = false) {
     }
     player.addEventListener('timeupdate', finishAudioSegment);
     player.addEventListener('ended', finishAudioSegment);
+    player.addEventListener('play', syncStudyMediaState);
+    player.addEventListener('pause', syncStudyMediaState);
+    player.addEventListener('playing', queueStudyAudioFrame);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            cancelAnimationFrame(studyAudioFrame);
+            studyAudioFrame = 0;
+            return;
+        }
+        if (pendingStudyStep && performance.now() >= pendingStudyStep.deadline) {
+            runPendingStudyStep(pendingStudyStep);
+        } else if (!player.paused || player.ended) {
+            finishAudioSegment();
+        }
+        queueStudyAudioFrame();
+    });
 
     function handleRepeatProcess(el) {
         const start = Number(el.dataset.start);
@@ -7959,10 +8150,10 @@ function navigateQuiz(dir, isAuto = false) {
         const pauseTime = isShadowing ? (duration + 1.5) * 1000 : 800;
         currentRepeat++;
         if (currentRepeat < studyRepeatLimit) {
-            window.shadowTimer = setTimeout(() => playPart(start, end), pauseTime);
+            scheduleStudyStep(() => playPart(start, end), pauseTime);
         } else {
             currentRepeat = 0;
-            window.shadowTimer = setTimeout(() => {
+            scheduleStudyStep(() => {
                 const index = studyPlaybackIndex + 1;
                 if (studyPlaybackRows[index]) playStudySentence(index);
                 else stopAll();
