@@ -65,6 +65,13 @@
         .fsrs-daily-fill { display: block; width: 100%; background: #4a75aa; border-radius: .25rem .25rem 0 0; }
         #app-startup-error[hidden] { display: none; }
         .app-starting > :is(.main-content, .sidebar, #login-screen, #scrollTopBtn) { visibility: hidden; }
+        #quiz-play-area .quiz-pronunciation-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem; }
+        #quiz-play-area .quiz-native-listen { display: inline-grid; place-items: center; flex: 0 0 auto; min-inline-size: 2.4rem; min-block-size: 2.4rem; padding: .25rem .5rem; border: 0; border-radius: .55rem; background: #f0f2f4; font: inherit; cursor: pointer; }
+        #quiz-play-area .quiz-pronunciation-row .ipa-text { display: inline; margin: 0; cursor: text; }
+        #quiz-play-area .quiz-chunk-play { display: inline; padding: .04em .12em; border: 0; border-radius: .2em; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+        #quiz-play-area .quiz-chunk-play:hover { background: #f0f2f4; }
+        #quiz-play-area :is(.quiz-chunk-play, .quiz-native-listen)[aria-pressed="true"] { background: #dbe9fb; }
+        #quiz-play-area :is(.quiz-chunk-play, .quiz-native-listen):focus-visible { outline: 2px solid #235b9b; outline-offset: 2px; }
     </style>
     <link rel="stylesheet" href="style.css?v=20261208-gray-writing-floating">
     <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -76,7 +83,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
-    <script defer src="app.js?v=20261211-listening-repeat"></script>
+    <script defer src="app.js?v=20261211-quiz-audio-and-certification"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">

@@ -1131,7 +1131,10 @@ function makeCertificationImage(mission, day) {
     ctx.font = `bold ${fontSize}px sans-serif`;
     ctx.fillText(title, 68, 166, 760);
     ctx.font = '27px sans-serif';
-    ctx.fillText(mission.date + '  ·  Chapter ' + mission.chapter + '  ·  ' + mission.label, 68, 222);
+    const review = day?.review;
+    const reviewed = new Set((review?.keys || Object.keys(review?.done || {})).filter(key => review.done?.[key])).size;
+    ctx.fillText(mission.date + '  ·  Chapter ' + mission.chapter + '  ·  ' + mission.label +
+        '  ·  누적 ' + reviewed + '문장', 68, 222, 760);
     ctx.fillStyle = '#1557bc';
     ctx.font = 'bold 30px sans-serif';
     ctx.fillText('✓ 오늘 진도 녹음', 68, 305);
@@ -1760,13 +1763,11 @@ async function scoreJubDailyReview(session, card, status) {
     if (dailyReview !== session) return;
     session.done[key] = true;
     session.ratings[key] = status;
-    const next = quizPool.findIndex(item => !session.done[cardKey(item)]);
-    currentQuizIndex = next < 0 ? quizPool.length - 1 : next;
-    stopAll();
-    renderQuizCard();
+    // Keep the current card and its audio until the learner navigates.
 }
 
 function closeDailyReview() {
+    stopAll();
     if (document.getElementById('status-choice-grp')?.dataset.saving || dailyReview?.finishing) return;
     if (dailyReview?.kind === 'jubReview' && quizPool.length && quizPool.every(card => dailyReview.done[cardKey(card)])) {
         void completeJubReview();
@@ -3024,13 +3025,7 @@ function openJubEditor(chapter, part, index, sourceButton) {
 function openQuizJubEditor(sourceButton) {
     const card = quizPool[currentQuizIndex];
     if (!card || dailyReview || activeCapture) return;
-    if (isAutoQuizMode) {
-        endAutoQuiz();
-        stopAll();
-        renderQuizCard();
-        toggleQuizCardFields();
-        sourceButton = document.querySelector('.quiz-basket');
-    }
+    if (isAutoQuizMode) endAutoQuiz();
     if (card.type !== 'jubjub') {
         openJubEditor(card.wk, card.type, card.idx, sourceButton);
         return;
@@ -6211,6 +6206,7 @@ function toggleAutoQuizMode() {
         renderQuizCard();
         return;
     }
+    stopAll();
     document.getElementById('quiz-auto-dialog').showModal();
 }
 
@@ -6221,7 +6217,10 @@ function startQuizAutoStudy(event) {
     document.getElementById('quiz-auto-dialog').close();
     stopAll();
     isAutoQuizMode = true;
-    if (quizPool[currentQuizIndex]?.audio) player.play().then(() => player.pause()).catch(() => {});
+    if (quizPool[currentQuizIndex]?.audio) {
+        const request = playbackRequest;
+        player.play().then(() => { if (request === playbackRequest) player.pause(); }).catch(() => {});
+    }
     renderQuizCard();
 }
 
@@ -6236,7 +6235,8 @@ function runAutoQuizSequence() {
         if (!isAutoQuizMode || quizPool[currentQuizIndex] !== card) return;
         const cardEl = document.getElementById('quiz-card-element');
         if (cardEl?.dataset.step === 'korean') toggleQuizCardFields();
-        if (card.audio) playQuizSentence(item.start || 0, item.end || 0);
+        const range = card.audio && quizOriginalRange(item);
+        if (range) playQuizSentence(...range);
         autoStepTimer2 = setTimeout(() => {
             if (isAutoQuizMode && quizPool[currentQuizIndex] === card) navigateQuiz(1, true);
         }, 3000 + audioDuration * 1000 / Math.max(0.3, player.playbackRate));
@@ -6258,11 +6258,7 @@ function setQuizMemoMode(enabled) {
 function openQuizMemo() {
     const card = quizPool[currentQuizIndex];
     if (dailyReview || activeCapture || !card) return;
-    if (isAutoQuizMode) {
-        endAutoQuiz();
-        stopAll();
-        renderQuizCard();
-    }
+    if (isAutoQuizMode) endAutoQuiz();
     openCardMemo(card);
 }
 
@@ -6296,8 +6292,16 @@ async function saveCardMemo(event) {
         document.getElementById('quiz-memo-dialog').close();
         if (!studyButton && quizPool[currentQuizIndex] && cardKey(quizPool[currentQuizIndex]) === key &&
             quizPlayArea.style.display === 'block') {
-            renderQuizCard();
-            document.getElementById('quiz-memo-edit')?.focus();
+            const memoButton = document.getElementById('quiz-memo-edit');
+            if (memoButton) {
+                const label = memo ? '메모 수정' : '메모 쓰기';
+                memoButton.classList.toggle('has-memo', Boolean(memo));
+                memoButton.title = label;
+                memoButton.setAttribute('aria-label', label);
+                memoButton.focus();
+            }
+            const prompt = document.querySelector('#quiz-card-element .trans-text');
+            if (quizMemoMode && prompt) prompt.textContent = memo || quizPool[currentQuizIndex].data.trans;
         }
     } catch (error) {
         if (memoEditor === editor) {
@@ -6628,13 +6632,19 @@ function loadContent(wk, type, el) {
     }
 
     function makeJubCard(jub) {
+        const originalKey = originalJubEvaluationKey(jub);
+        const original = originalKey && jub.audio === studyCatalog[jub.ch]?.[jub.baseType]?.audio
+            ? partItems(jub.ch, jub.baseType).find(item => sentenceText(item) === jub.eng &&
+                Number(item.start || 0) === Number(jub.start || 0) && Number(item.end || 0) === Number(jub.end || 0))
+            : null;
         return {
             wk: jub.ch, type: 'jubjub', idx: jub.id, typeBadge: '🧺 CH ' + jub.ch,
-            originalEvaluationKey: originalJubEvaluationKey(jub),
+            originalEvaluationKey: originalKey,
             sourceOriginal: jub.originalEng || jub.eng, sourcePart: jub.baseType, jubReviewDay: jub.jubReviewDay,
             audio: jub.audio || '', data: {
                 trans: jub.kor, text: jub.eng, ipa: jub.ipa,
-                start: jub.start || 0, end: jub.end || 0
+                start: jub.start || 0, end: jub.end || 0,
+                ...(original?.chunks?.length && {chunks: original.chunks})
             }
         };
     }
@@ -6710,12 +6720,11 @@ function loadContent(wk, type, el) {
     // 💡 랜덤 버튼 토글 함수
     function toggleRandomQuiz() {
         if (dailyReview || activeCapture || !quizPool.length) return;
-        stopAll();
         isRandomQuiz = !isRandomQuiz;
-        currentQuizIndex = isRandomQuiz ? Math.floor(Math.random() * quizPool.length) : 0;
         if (isRandomQuiz) initQuizRandom();
-        renderQuizCard();
-        document.getElementById('quiz-random-toggle')?.focus();
+        document.getElementById('quiz-random-toggle')?.setAttribute('aria-pressed', String(isRandomQuiz));
+        const position = document.getElementById('quiz-position');
+        if (position) position.textContent = quizPositionText();
     }
 
 function resetQuizSetup() {
@@ -6753,6 +6762,47 @@ function updateQuizStatusBadge(badge, status) {
     badge.dataset.status = label;
 }
 
+function quizRatingView(card) {
+    const key = cardKey(card);
+    const jubReview = dailyReview?.kind === 'jubReview';
+    const review = dailyReview && !jubReview ? missionState.days?.[dailyReview.date]?.review : null;
+    const done = jubReview || dailyReview?.practiceOnly ? dailyReview.done : review?.done;
+    const pending = dailyReview?.pendingRatings?.get(key);
+    const status = dailyReview
+        ? pending?.status || dailyReview.ratings?.[key] || review?.ratings?.[key] || cardStatus(card)
+        : pendingQuizRatings.get(cardEvaluationKey(card))?.status ?? cardStatus(card);
+    return {status, disabled: Boolean(pending || (jubReview && done?.[key])), done};
+}
+
+function quizPositionText(done) {
+    const index = isRandomQuiz && !dailyReview && quizPool.length > 1 ? currentRandomStep : currentQuizIndex;
+    const position = (index + 1) + ' / ' + quizPool.length;
+    return dailyReview ? position + ' · 평가 ' + quizPool.filter(card => done?.[cardKey(card)]).length + '장' : position;
+}
+
+function quizAudioRange(start, end) {
+    if (start == null || start === '' || end == null || end === '') return null;
+    const from = Number(start), to = Number(end);
+    return Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to > from ? [from, to] : null;
+}
+
+function quizOriginalRange(item) {
+    const sentence = quizAudioRange(Number(item.start || 0), Number(item.end || 0));
+    if (sentence) return sentence;
+    const chunks = (item.chunks || []).map(chunk => quizAudioRange(chunk.s, chunk.e)).filter(Boolean);
+    return chunks.length ? [Math.min(...chunks.map(([start]) => start)), Math.max(...chunks.map(([, end]) => end))] : null;
+}
+
+function quizEnglishMarkup(card) {
+    const item = card.data;
+    if (!item.chunks?.length) return escapeCardText(sentenceText(item));
+    return item.chunks.map(chunk => {
+        const text = escapeCardText(chunk.text);
+        const range = card.audio?.trim() && quizAudioRange(chunk.s, chunk.e);
+        return range ? `<button type="button" class="quiz-chunk-play" title="이 청크 듣기" aria-pressed="false" onclick="event.stopPropagation(); playQuizSentence(${range[0]}, ${range[1]}, this, 0)">${text}</button>` : text;
+    }).join(' ');
+}
+
 function renderQuizCard() {
     if (quizPool.length === 0) {
         quizCardRenderZone.innerHTML = `<div style="text-align:center; padding: 40px; color:var(--gray-text);">해당 조건의 카드가 없습니다.<br><br>필터를 변경하거나 챕터를 다시 선택해주세요.</div>`;
@@ -6770,28 +6820,18 @@ function renderQuizCard() {
 
     // 💡 세팅 화면을 나갔다 와도 기존 녹음 파일이 유지되도록 캐시에서 복구!
     const savedRecording = sessionRecordCache.get(progressKey);
-    const savedStatus = cardStatus(qItem);
-    const englishFullText = escapeCardText(sentenceText(item));
-    const jubReview = dailyReview?.kind === 'jubReview';
-    const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionState.days?.[dailyReview.date]?.review?.done;
-    const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
-    const ratingDisabled = Boolean(pendingReview || (jubReview && reviewDone?.[progressKey]));
-    const missionRating = pendingReview?.status || dailyReview?.ratings?.[progressKey] ||
-        (dailyReview && !jubReview ? missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey] : null);
-    const activeRating = dailyReview ? missionRating || savedStatus : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
-    const displayedRating = activeRating || savedStatus;
+    const {status: activeRating, disabled: ratingDisabled, done: reviewDone} = quizRatingView(qItem);
     const currentSpeed = parseFloat(localStorage.getItem('stackup_v2_speed')) || 1.0;
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
 
     const memo = cardMemos[progressKey] || '';
     const prompt = !dailyReview && quizMemoMode && memo ? memo : item.trans;
     const jubCount = dailyReview ? 0 : jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
-    const hasAudio = !!qItem.audio?.trim();
+    const originalRange = qItem.audio?.trim() && quizOriginalRange(item);
     const closeLabel = quizOrigin?.view === 'learning-list' ? '학습 목록으로 돌아가기'
         : quizOrigin?.view === 'search' ? '검색 결과로 돌아가기'
         : quizOrigin?.view === 'study' ? '학습 화면으로 돌아가기'
         : quizOrigin?.view === 'mypage' ? '마이페이지로 돌아가기' : quizOrigin?.view === 'jub' ? '줍줍으로 돌아가기' : '연습 세팅으로 돌아가기';
-    const shownIndex = isRandomQuiz && !dailyReview ? currentRandomStep : currentQuizIndex;
     const playbackButton = `<button class="quiz-bar-action-btn" id="play-record-btn" onclick="playRecording()" ${savedRecording ? '' : 'disabled'}><span id="record-btn-text">🎧 내 발음 듣기</span></button>`;
     const speedControls = `
         <div class="quiz-speed-panel">
@@ -6807,25 +6847,23 @@ function renderQuizCard() {
         </div>`;
     const audioControls = `
         <div class="quiz-audio-action-row">
-            ${dailyReview && hasAudio ? `<button class="quiz-bar-action-btn native-sound" onclick="playQuizSentence(${item.start || 0}, ${item.end || 0})"><span id="native-btn-text">🔊 원어민 음성 듣기</span></button>` : ''}
-            ${!dailyReview ? playbackButton : ''}
+            ${playbackButton}
             <button class="quiz-bar-action-btn" id="start-record-btn" onclick="startRecording()" style="display: flex;">🎤 녹음 시작</button>
             <button class="quiz-bar-action-btn recording-active" id="stop-record-btn" onclick="stopRecording()" style="display:none;">⏹️ 녹음 중지</button>
-            ${dailyReview ? playbackButton : ''}
         </div>`;
     let html = `
-        <div class="quiz-container${dailyReview ? ' daily-review' : ' stack-quiz-card'}${isAutoQuizMode ? ' auto-quiz-active' : ''}">
+        <div class="quiz-container stack-quiz-card${isAutoQuizMode ? ' auto-quiz-active' : ''}">
             <div class="quiz-card-meta-row">
                 <div class="quiz-card-counter-group">
                     <div class="quiz-type-badge">${qItem.typeBadge} ${wk}</div>
-                    <div class="quiz-pagination-counter">${shownIndex + 1} / ${quizPool.length}${dailyReview ? ' · 평가 ' + Object.keys(reviewDone || {}).filter(key => quizPool.some(card => cardKey(card) === key)).length + '장' : ''}</div>
+                    <div class="quiz-pagination-counter" id="quiz-position">${quizPositionText(reviewDone)}</div>
                 </div>
                 ${dailyReview ? '<button class="quiz-close" type="button" onclick="closeDailyReview()" aria-label="홈으로 돌아가기">×</button>'
                     : `<button class="quiz-close" type="button" onclick="closeQuizCard()" aria-label="${closeLabel}">×</button>`}
             </div>
-            ${!dailyReview ? `<div class="quiz-card-meta-row quiz-tools-row">
+            <div class="quiz-card-meta-row quiz-tools-row">
                 <div class="quiz-status-badge" id="quiz-status-badge"></div>
-                <div class="quiz-card-tools">
+                ${!dailyReview ? `<div class="quiz-card-tools">
                     <div class="quiz-script-switch${quizMemoMode ? ' memo-mode' : ''}" role="group" aria-label="카드 보기">
                         <span class="quiz-switch-slider" aria-hidden="true"></span>
                         <button id="quiz-mode-script" type="button" aria-pressed="${!quizMemoMode}" onclick="setQuizMemoMode(false)">스크립트</button>
@@ -6837,8 +6875,8 @@ function renderQuizCard() {
                     <button class="quiz-icon-tool quiz-auto-tool" type="button" title="자동학습 모드" aria-label="${isAutoQuizMode ? '자동 중지' : '자동 모드'}" aria-pressed="${isAutoQuizMode}" onclick="toggleAutoQuizMode()">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M1 11v4m22-4v4m-15-3h.1m7.9 0h.1M9 16h6"/></svg>
                     </button>
-                </div>
-            </div>` : '<div class="quiz-card-meta-row"><div class="quiz-status-badge" id="quiz-status-badge"></div></div>'}
+                </div>` : ''}
+            </div>
             <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
                     ${!dailyReview ? `<button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>` : ''}
@@ -6849,12 +6887,15 @@ function renderQuizCard() {
                     ${!dailyReview ? `<div class="quiz-answer-tools">
                         <button type="button" class="quiz-basket${jubCount ? ' active' : ''}" aria-label="줍줍 장바구니" aria-haspopup="dialog" onclick="event.stopPropagation(); openQuizJubEditor(this)">🧺 <span>${jubCount}</span></button>
                     </div>` : ''}
-                    <div class="sentence-eng quiz-card-copy">${englishFullText}</div>
-                    ${item.ipa ? (hasAudio && !dailyReview
-                        ? `<button type="button" class="ipa-text quiz-ipa-play" title="원어민 음성 듣기" onclick="event.stopPropagation(); playQuizSentence(${item.start || 0}, ${item.end || 0})">${escapeCardText(item.ipa)}</button>`
-                        : `<div class="ipa-text">${escapeCardText(item.ipa)}</div>`) : ''}
+                    <div class="sentence-eng quiz-card-copy">${quizEnglishMarkup(qItem)}</div>
+                    ${originalRange || item.ipa ? `<div class="quiz-pronunciation-row">
+                        ${originalRange ? `<button type="button" id="quiz-native-listen" class="quiz-native-listen"
+                            title="원어민 음성 듣기" aria-label="원어민 음성 듣기" aria-pressed="false"
+                            onclick="event.stopPropagation(); playQuizSentence(${originalRange[0]}, ${originalRange[1]}, this)">🎧</button>` : ''}
+                        ${item.ipa ? `<span class="ipa-text" onclick="event.stopPropagation()">${escapeCardText(item.ipa)}</span>` : ''}
+                    </div>` : ''}
                 </div>
-                <div id="quiz-tap-guide-lbl">${dailyReview ? '💡 카드를 터치하면 영어 정답과 발음기호가 나옵니다.' : '💡 터치해서 영어 정답 확인'}</div>
+                <div id="quiz-tap-guide-lbl">💡 터치해서 영어 정답 확인</div>
 
                 <div class="quiz-in-card-nav">
                     <button class="quiz-nav-arrow" aria-label="이전 카드" ${dailyReview && currentQuizIndex === 0 ? 'disabled' : ''} onclick="event.stopPropagation(); navigateQuiz(-1)">◀</button>
@@ -6863,9 +6904,9 @@ function renderQuizCard() {
             </div>
         </div>
 
-        ${dailyReview ? audioControls + speedControls : speedControls + audioControls}
+        ${speedControls + audioControls}
         <div class="quiz-status-panel" style="width:100%; text-align:center;">
-            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
+            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">🎯 성취도 체크</h4>
             <div class="status-choice-grp" id="status-choice-grp">
                 <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${ratingDisabled ? 'disabled' : ''} onclick="submitStatusClick('술술', this)">술술</button>
                 <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${ratingDisabled ? 'disabled' : ''} onclick="submitStatusClick('버벅', this)">버벅</button>
@@ -6876,7 +6917,7 @@ function renderQuizCard() {
 
     quizCardRenderZone.innerHTML = html;
 
-    updateQuizStatusBadge(document.getElementById('quiz-status-badge'), displayedRating);
+    updateQuizStatusBadge(document.getElementById('quiz-status-badge'), activeRating);
 
     setQuizRecordingSource(savedRecording);
 
@@ -6917,39 +6958,39 @@ function renderQuizCard() {
         else { card.setAttribute('data-step', 'korean'); engFieldsBox.style.display = 'none'; guideLbl.style.display = 'block'; }
     }
 
-function playQuizSentence(s, e) {
-        const nativeBtnText = document.getElementById('native-btn-text');
-        
-        // 💡 현재 재생 중이면서 버튼을 눌러서 끄려는 경우
-        if (!player.paused && player.currentTime > 0 && stopTime > 0) {
-            stopAll();
-            return;
-        }
+let quizAudioControl = null;
 
-        if (activeCapture) return;
-        stopAll(); // 다른 액션 끄기
-        if (nativeBtnText) nativeBtnText.innerText = "⏹️ 재생 정지";
-        
-        const executePlay = () => {
-            player.currentTime = Math.max(0, s - 0.15);
-            stopTime = e > s ? e : 0;
-            player.play().catch(() => {
-                if (nativeBtnText) nativeBtnText.textContent = '🔊 원어민 음성 듣기';
-                stopTime = 0;
-            });
-        };
+function clearQuizAudioControl() {
+    quizAudioControl?.setAttribute('aria-pressed', 'false');
+    quizAudioControl = null;
+}
 
-        if (player.readyState >= 1) {
-            executePlay();
-        } else {
-            player.onloadedmetadata = () => {
-                executePlay();
-                player.onloadedmetadata = null;
-            };
-        }
-    }
+function playQuizSentence(start, end, control = document.getElementById('quiz-native-listen'), leadIn = 0.15) {
+    if (activeCapture || !quizAudioRange(start, end)) return;
+    const toggleOff = control && quizAudioControl === control && (!player.paused || player.onloadedmetadata);
+    stopAll();
+    if (toggleOff) return;
 
-    
+    quizAudioControl = control;
+    control?.setAttribute('aria-pressed', 'true');
+    const request = playbackRequest;
+    const executePlay = () => {
+        if (request !== playbackRequest) return;
+        player.onloadedmetadata = null;
+        player.currentTime = Math.max(0, start - leadIn);
+        stopTime = end;
+        void player.play().then(() => {
+            if (request === playbackRequest) queueStudyAudioFrame();
+        }).catch(() => {
+            if (request !== playbackRequest) return;
+            stopTime = 0;
+            clearQuizAudioControl();
+        });
+    };
+    if (player.readyState >= 1) executePlay();
+    else player.onloadedmetadata = executePlay;
+}
+
 async function finishQuizRound() {
     const completed = quizRoundCards;
     if (savingQuizRound === completed) return;
@@ -6981,6 +7022,7 @@ async function finishQuizRound() {
 }
 
 function closeQuizCard() {
+    stopAll();
     if (savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
     const card = quizPool[currentQuizIndex];
     const isLast = isRandomQuiz && quizPool.length > 1
@@ -6989,7 +7031,6 @@ function closeQuizCard() {
     if (card && isLast && !dailyReview && quizPool.every(item =>
         item === card || quizRoundCards.has(partRoundKey(item) + '_' + cardKey(item)))) {
         quizRoundCards.add(partRoundKey(card) + '_' + cardKey(card));
-        stopAll();
         finishQuizRound();
         return;
     }
@@ -7023,8 +7064,7 @@ quizRatingForm.addEventListener('submit', async event => {
     }
     const saved = await saving;
     if (!saved || dailyReview !== session || quizRoundCards !== round || quizPlayArea.style.display !== 'block') return;
-    if (session?.kind === 'jubReview') await completeJubReview();
-    else if (quizPool[currentQuizIndex] === card) navigateQuiz(1);
+    if (quizPool[currentQuizIndex] === card) navigateQuiz(1);
 });
 
 function requestRatingBeforeNext(card) {
@@ -7035,7 +7075,9 @@ function requestRatingBeforeNext(card) {
 
 function navigateQuiz(dir, isAuto = false) {
     const qItem = quizPool[currentQuizIndex];
-    if (!qItem || activeCapture || savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
+    if (!qItem || activeCapture) return;
+    stopAll();
+    if (savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
     if (dailyReview) {
         if (dailyReview.finishing || dailyReview.waitingForRatings) return;
         const done = dailyReview.done || missionState.days?.[dailyReview.date]?.review?.done;
@@ -7067,7 +7109,6 @@ function navigateQuiz(dir, isAuto = false) {
             }
         }
         if (destination < 0) return;
-        stopAll();
         currentQuizIndex = destination;
         renderQuizCard();
         return;
@@ -7080,7 +7121,6 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     if (dir > 0) quizRoundCards.add(mark);
-    stopAll();
     clearTimeout(autoStepTimer1);
     clearTimeout(autoStepTimer2);
 
@@ -7102,6 +7142,10 @@ function navigateQuiz(dir, isAuto = false) {
 
     function endAutoQuiz() {
         isAutoQuizMode = false;
+        quizCardRenderZone.querySelector('.quiz-container')?.classList.remove('auto-quiz-active');
+        const toggle = quizCardRenderZone.querySelector('.quiz-auto-tool');
+        toggle?.setAttribute('aria-pressed', 'false');
+        toggle?.setAttribute('aria-label', '자동 모드');
         clearTimeout(autoStepTimer1);
         clearTimeout(autoStepTimer2);
     }
@@ -7631,14 +7675,14 @@ function navigateQuiz(dir, isAuto = false) {
         }
     }
 
-    function syncQuizRatingSelection(key, status) {
-        const current = quizPool[currentQuizIndex];
-        if (dailyReview || quizPlayArea.style.display !== 'block' || !current || cardEvaluationKey(current) !== key) return;
+    function syncQuizRatingSelection(card, status, disabled = false) {
+        if (quizPlayArea.style.display !== 'block' || quizPool[currentQuizIndex] !== card) return;
         updateQuizStatusBadge(document.getElementById('quiz-status-badge'), status);
         document.getElementById('status-choice-grp')?.querySelectorAll('.status-badge-btn').forEach(candidate => {
             const selected = candidate.textContent.trim() === status;
             candidate.classList.toggle('disabled-gray', !selected);
             candidate.setAttribute('aria-pressed', String(selected));
+            candidate.disabled = disabled;
         });
     }
 
@@ -7666,15 +7710,20 @@ function navigateQuiz(dir, isAuto = false) {
                 }).finally(() => {
                     review.pendingRatings.delete(reviewKey);
                     delete group.dataset.saving;
-                    if (dailyReview === review && quizPool[currentQuizIndex] === card) renderQuizCard();
+                    if (dailyReview !== review || quizPool[currentQuizIndex] !== card) return;
+                    const rating = quizRatingView(card);
+                    syncQuizRatingSelection(card, rating.status, rating.disabled);
+                    const position = document.getElementById('quiz-position');
+                    if (position) position.textContent = quizPositionText(rating.done);
                 });
             review.ratingQueue = pending.finished;
             review.pendingRatings.set(reviewKey, pending);
+            syncQuizRatingSelection(card, status, true);
             return pending.finished;
         } else {
             pending.finished = new Promise(resolve => { pending.resolve = resolve; });
             pendingQuizRatings.set(key, pending);
-            syncQuizRatingSelection(key, status);
+            syncQuizRatingSelection(card, status);
         }
 
         try {
@@ -7684,7 +7733,7 @@ function navigateQuiz(dir, isAuto = false) {
         } catch (error) {
             pending.resolve?.(false);
             round.delete(partRoundKey(card) + '_' + cardKey(card));
-            if (pendingQuizRatings.get(key) === pending) syncQuizRatingSelection(key, cardStatus(card));
+            if (!dailyReview && pendingQuizRatings.get(key) === pending) syncQuizRatingSelection(card, cardStatus(card));
             alert('성취도를 저장하지 못했어요. ' + error.message);
         } finally {
             if (pendingQuizRatings.get(key) === pending) pendingQuizRatings.delete(key);
@@ -8114,9 +8163,7 @@ function navigateQuiz(dir, isAuto = false) {
         playbackRequest++;
         if (activeCapture && !keepRecording) stopRecording();
 
-        // 💡 3. 토글되었던 버튼 텍스트와 색상 원래대로 복구
-        const nativeBtnText = document.getElementById('native-btn-text');
-        if (nativeBtnText) nativeBtnText.innerText = "🔊 원어민 음성 듣기";
+        clearQuizAudioControl();
         
         const playBtnText = document.getElementById('record-btn-text');
         const playBtn = document.getElementById('play-record-btn');
@@ -8143,12 +8190,11 @@ function navigateQuiz(dir, isAuto = false) {
             return;
         }
 
-        if (stopTime > 0 && (player.currentTime >= stopTime || player.ended)) {
+        if (stopTime > 0 && (player.currentTime >= stopTime ||
+            (player.ended && (!quizAudioControl || player.currentTime >= player.duration)))) {
             player.pause(); stopTime = 0;
             
-            // 💡 오디오가 끝나면 버튼 글씨 복구
-            const nativeBtnText = document.getElementById('native-btn-text');
-            if (nativeBtnText) nativeBtnText.innerText = "🔊 원어민 음성 듣기";
+            clearQuizAudioControl();
 
             if (isQuizMode) return;
             const active = studyPlaybackRows[studyPlaybackIndex];
