@@ -7949,7 +7949,7 @@ function navigateQuiz(dir, isAuto = false) {
 
     function resumeStudyMedia() {
         studyMediaPaused = false;
-        if (studyListeningRange?.rewinding) return;
+        if (studyListeningRange?.rewinding || studyListeningRange?.pendingSegment) return;
         if (pendingStudyStep) {
             runPendingStudyStep(pendingStudyStep);
         } else {
@@ -7996,14 +7996,20 @@ function navigateQuiz(dir, isAuto = false) {
         if (!document.hidden) scrollToActive(row, 0.08);
     }
 
-    function playStudySentence(index, leadIn) {
+    function playStudySentence(index, leadIn, waitForSeek = false) {
         const row = studyPlaybackRows[index];
         const start = Number(row.dataset.start);
         highlightStudySentence(index);
         if (studyListeningRange?.bySentence) {
             const end = Number(row.dataset.end);
             const trim = Math.min(0.5, (end - start) / 4);
-            playPart(start, end - trim, 1);
+            const previousEnd = Number(studyPlaybackRows[index - 1]?.dataset.end || 0);
+            const position = Math.max(0, start - 1, Math.min(start, previousEnd));
+            if (waitForSeek || player.ended || studyListeningRange.pendingSegment) {
+                seekUsefulListeningSentence(position, end - trim);
+            } else {
+                playPart(start, end - trim, start - position);
+            }
             return;
         }
         if (studyListeningRange) studyListeningRange.holdHighlightUntil = leadIn > 0 ? start : 0;
@@ -8023,16 +8029,16 @@ function navigateQuiz(dir, isAuto = false) {
         playStudySentence(index);
     }
 
-    function continuousListeningEnd(range) {
+    function studyMediaEnd(end) {
         return Number.isFinite(player.duration) && player.duration > 0
-            ? Math.min(range.end, player.duration)
-            : range.end;
+            ? Math.min(end, player.duration)
+            : end;
     }
 
     function finishListeningPassIfNeeded() {
         const range = studyListeningRange;
         // An ended event from the previous pass can arrive after the rewind starts.
-        if (range.rewinding || player.seeking || player.currentTime < continuousListeningEnd(range)) return false;
+        if (range.rewinding || player.seeking || player.currentTime < studyMediaEnd(range.end)) return false;
         if (++currentRepeat >= studyRepeatLimit) {
             stopAll();
             return true;
@@ -8049,7 +8055,7 @@ function navigateQuiz(dir, isAuto = false) {
 
     function resumeListeningPassAfterSeek() {
         const range = studyListeningRange;
-        if (!range?.rewinding || player.seeking || player.currentTime >= continuousListeningEnd(range)) return;
+        if (!range?.rewinding || player.seeking || player.currentTime >= studyMediaEnd(range.end)) return;
         range.rewinding = false;
         stopTime = range.end;
         if (studyMediaPaused) return;
@@ -8057,16 +8063,35 @@ function navigateQuiz(dir, isAuto = false) {
         else queueStudyAudioFrame();
     }
 
-    function finishUsefulListeningSentence() {
-        if (stopTime <= 0 || (player.currentTime < stopTime && !player.ended)) return;
-        player.pause();
+    function seekUsefulListeningSentence(position, end) {
+        cancelPendingStudyStep();
         stopTime = 0;
+        const range = studyListeningRange;
+        range.pendingSegment = {position, end};
+        player.currentTime = position;
+        // Some media elements complete a seek to the same position synchronously.
+        if (!player.seeking && !player.ended) resumeUsefulListeningAfterSeek();
+    }
+
+    function resumeUsefulListeningAfterSeek() {
+        const range = studyListeningRange;
+        const segment = range?.pendingSegment;
+        if (!segment || player.seeking || Math.abs(player.currentTime - segment.position) > 0.125) return;
+        range.pendingSegment = null;
+        stopTime = segment.end;
+        if (!studyMediaPaused) void startStudyMediaPlayback(false);
+    }
+
+    function finishUsefulListeningSentence() {
+        if (stopTime <= 0 || player.currentTime < studyMediaEnd(stopTime)) return;
+        stopTime = 0;
+        player.pause();
         const next = studyPlaybackIndex + 1;
         if (next === studyPlaybackRows.length && ++currentRepeat >= studyRepeatLimit) {
             stopAll();
             return;
         }
-        scheduleStudyStep(() => playStudySentence(next % studyPlaybackRows.length), 1000);
+        scheduleStudyStep(() => playStudySentence(next % studyPlaybackRows.length, undefined, true), 1000);
     }
 
     function checkStudyAudioEnd() {
@@ -8204,7 +8229,10 @@ function navigateQuiz(dir, isAuto = false) {
     }
     player.addEventListener('timeupdate', finishAudioSegment);
     player.addEventListener('ended', finishAudioSegment);
-    player.addEventListener('seeked', resumeListeningPassAfterSeek);
+    player.addEventListener('seeked', () => {
+        if (studyListeningRange?.bySentence) resumeUsefulListeningAfterSeek();
+        else resumeListeningPassAfterSeek();
+    });
     player.addEventListener('play', syncStudyMediaState);
     player.addEventListener('pause', syncStudyMediaState);
     player.addEventListener('playing', queueStudyAudioFrame);
