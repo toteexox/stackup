@@ -7830,7 +7830,7 @@ function navigateQuiz(dir, isAuto = false) {
             };
         }
         startStudyMediaSession();
-        playStudySentence(0);
+        playStudySentence(0, studyListeningRange && !studyListeningRange.bySentence ? 0 : undefined);
     }
 
     function startStudyMediaSession() {
@@ -7900,6 +7900,7 @@ function navigateQuiz(dir, isAuto = false) {
 
     function resumeStudyMedia() {
         studyMediaPaused = false;
+        if (studyListeningRange?.rewinding) return;
         if (pendingStudyStep) {
             runPendingStudyStep(pendingStudyStep);
         } else {
@@ -7965,6 +7966,7 @@ function navigateQuiz(dir, isAuto = false) {
         if (!isAutoPlaying || studyPlaybackIndex < 0 || index < 0 || index >= studyPlaybackRows.length) return;
         studyMediaPaused = false;
         if (studyListeningRange) {
+            studyListeningRange.rewinding = false;
             playStudySentence(index, 0.5);
             return;
         }
@@ -7972,13 +7974,38 @@ function navigateQuiz(dir, isAuto = false) {
         playStudySentence(index);
     }
 
-    function finishListeningPassIfNeeded() {
-        if (player.seeking || (player.currentTime < studyListeningRange.end && !player.ended)) return false;
+    function continuousListeningEnd(range) {
+        return Number.isFinite(player.duration) && player.duration > 0
+            ? Math.min(range.end, player.duration)
+            : range.end;
+    }
 
-        currentRepeat++;
-        if (currentRepeat < studyRepeatLimit) playStudySentence(0);
-        else stopAll();
+    function finishListeningPassIfNeeded() {
+        const range = studyListeningRange;
+        // An ended event from the previous pass can arrive after the rewind starts.
+        if (range.rewinding || player.seeking || player.currentTime < continuousListeningEnd(range)) return false;
+        if (++currentRepeat >= studyRepeatLimit) {
+            stopAll();
+            return true;
+        }
+        range.rewinding = true;
+        stopTime = 0;
+        range.holdHighlightUntil = 0;
+        const start = Number(studyPlaybackRows[0].dataset.start);
+        highlightStudySentence(0);
+        player.currentTime = start;
+        // Calling play() before an end-of-file seek completes can restart the source at zero.
         return true;
+    }
+
+    function resumeListeningPassAfterSeek() {
+        const range = studyListeningRange;
+        if (!range?.rewinding || player.seeking || player.currentTime >= continuousListeningEnd(range)) return;
+        range.rewinding = false;
+        stopTime = range.end;
+        if (studyMediaPaused) return;
+        if (player.paused || player.ended) void startStudyMediaPlayback(false);
+        else queueStudyAudioFrame();
     }
 
     function finishUsefulListeningSentence() {
@@ -8035,6 +8062,10 @@ function navigateQuiz(dir, isAuto = false) {
         player.currentTime = Math.max(0, start - leadIn);
         cancelAnimationFrame(studyAudioFrame);
         studyAudioFrame = 0;
+        return startStudyMediaPlayback(keepRecording, onPlaying);
+    }
+
+    function startStudyMediaPlayback(keepRecording, onPlaying) {
         const request = ++playbackRequest;
         // 실제 플레이 버튼 이벤트 안에서 play()를 먼저 호출해 iOS 사용자 제스처를 유지한다.
         // 첫 버퍼 해독이 느려도 원어민 음성은 바로 들리도록 한다.
@@ -8104,7 +8135,8 @@ function navigateQuiz(dir, isAuto = false) {
             return;
         }
         if (studyListeningRange) {
-            if (!finishListeningPassIfNeeded() && player.currentTime >= studyListeningRange.holdHighlightUntil) {
+            if (!finishListeningPassIfNeeded() && !studyListeningRange.rewinding &&
+                player.currentTime >= studyListeningRange.holdHighlightUntil) {
                 const index = studyPlaybackRows.findLastIndex(row => Number(row.dataset.start) <= player.currentTime);
                 if (index >= 0) highlightStudySentence(index);
             }
@@ -8126,6 +8158,7 @@ function navigateQuiz(dir, isAuto = false) {
     }
     player.addEventListener('timeupdate', finishAudioSegment);
     player.addEventListener('ended', finishAudioSegment);
+    player.addEventListener('seeked', resumeListeningPassAfterSeek);
     player.addEventListener('play', syncStudyMediaState);
     player.addEventListener('pause', syncStudyMediaState);
     player.addEventListener('playing', queueStudyAudioFrame);
