@@ -46,9 +46,8 @@
         .fsrs-panel table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
         .fsrs-panel th, .fsrs-panel td { padding: .4rem .18rem; text-align: center; border-bottom: 1px solid #dae5f0; }
         .fsrs-regressed-button { color: #204e84; text-decoration: underline; cursor: pointer; }
-        #fsrs-regressed-list { display: grid; gap: .5rem; max-height: 48vh; overflow: auto; padding-left: 1.5rem; }
-        #fsrs-regressed-list li { padding-right: .3rem; }
-        #fsrs-regressed-list li button { margin-left: .5rem; }
+        .expression-fsrs-row-actions { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+        .expression-fsrs-row-actions .study-action { flex-shrink: 0; }
         #fsrs-mission-summary { font-weight: 700; }
         .fsrs-daily-summary { margin-top: .7rem; }
         .fsrs-daily-summary p { margin: .25rem 0; }
@@ -83,7 +82,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
-    <script defer src="app.js?v=20261211-useful-listening"></script>
+    <script defer src="app.js?v=20261212-fsrs-card-dialog"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -545,15 +544,6 @@
             </div>
         </div>
     </form>
-</dialog>
-
-<dialog id="fsrs-regressed-dialog" class="quiz-tool-dialog" aria-labelledby="fsrs-regressed-title">
-    <h2 id="fsrs-regressed-title"></h2>
-    <ol id="fsrs-regressed-list"></ol>
-    <div class="study-actions">
-        <button type="button" id="fsrs-regressed-start" class="study-action">전체 툭탁 연습</button>
-        <form method="dialog"><button type="submit" class="study-action">닫기</button></form>
-    </div>
 </dialog>
 
 <dialog id="quiz-memo-dialog" class="quiz-tool-dialog" aria-labelledby="quiz-memo-title">

@@ -3954,6 +3954,7 @@ const expressionSearchPageSize = 40;
 let expressionSearchCatalog;
 let expressionSearchMatches = [];
 let learningListKind = '';
+let fsrsExpressionList = null;
 function registerTextareaResizers(root) {
     for (const field of root.querySelectorAll('textarea[id]')) {
         const handle = document.createElement('button');
@@ -5002,6 +5003,7 @@ function openExpressionSearch() {
     if (!currentUserUid || expressionSearchDialog.open) return;
     if (learningListKind) expressionSearchInput.value = '';
     learningListKind = '';
+    fsrsExpressionList = null;
     setExpressionListHeading();
     refreshExpressionSearch();
     expressionSearchDialog.showModal();
@@ -5010,6 +5012,27 @@ function openExpressionSearch() {
 function openLearningList(kind) {
     if (!currentUserUid || !progressReady || expressionSearchDialog.open || !Object.hasOwn(learningListNames, kind)) return;
     learningListKind = kind;
+    fsrsExpressionList = null;
+    showExpressionLearningList();
+}
+
+function setFsrsListTrigger(button, key) {
+    button.dataset.fsrsList = key;
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', expressionSearchDialog.id);
+}
+
+function openFsrsCardList(title, cards, rating, trigger) {
+    if (!currentUserUid || !progressReady || expressionSearchDialog.open || !cards.length) return;
+    learningListKind = 'fsrs';
+    fsrsExpressionList = {
+        title, rating, returnKey: trigger?.dataset.fsrsList,
+        entries: cards.map(card => expressionSearchEntry(card, card.type === 'jubjub' ? '줍줍' : card.typeBadge))
+    };
+    showExpressionLearningList();
+}
+
+function showExpressionLearningList() {
     expressionSearchInput.value = '';
     setExpressionListHeading();
     refreshExpressionSearch();
@@ -5019,7 +5042,7 @@ function openLearningList(kind) {
 }
 
 function setExpressionListHeading() {
-    const title = learningListNames[learningListKind];
+    const title = fsrsExpressionList?.title || learningListNames[learningListKind];
     document.getElementById('expression-search-title').textContent = title || '단어·표현 검색';
     expressionSearchResults.setAttribute('aria-label', title ? title + ' 목록' : '검색 결과');
     expressionSearchInput.placeholder = learningListKind === 'memos' ? '문장 또는 메모로 찾기' : '한글 또는 영어로 검색';
@@ -5031,6 +5054,7 @@ function setExpressionListHeading() {
 function clearExpressionSearch() {
     if (expressionSearchDialog.open) expressionSearchDialog.close();
     learningListKind = '';
+    fsrsExpressionList = null;
     expressionSearchInput.value = '';
     expressionSearchMatches = [];
     expressionSearchResults.replaceChildren();
@@ -5048,10 +5072,10 @@ function refreshExpressionSearch() {
         return;
     }
 
-    const entries = learningListKind ? getLearningListEntries(learningListKind) : [
+    const entries = fsrsExpressionList?.entries ?? (learningListKind ? getLearningListEntries(learningListKind) : [
         ...getExpressionSearchCatalog(), ...savedJubs.filter(jub => jub?.ch).map(jub =>
             expressionSearchEntry(makeJubCard(jub), '줍줍'))
-    ];
+    ]);
     const alternate = typeof stackUpPredicatePattern === 'function' ? stackUpPredicatePattern(query) : null;
     const exact = [];
     const inflected = [];
@@ -5129,10 +5153,18 @@ function appendExpressionSearchResults() {
         if (card?.data.ipa) text.append(element('p', 'jub-collection-ipa', card.data.ipa));
         if (memo) text.append(element('p', 'expression-list-memo', memo));
         if (learningListKind && card && english && korean) {
-            const rating = cardStatus(card) || '미평가';
+            const rating = fsrsExpressionList?.rating || cardStatus(card) || '미평가';
             const badge = element('span', 'expression-list-rating', rating);
             badge.dataset.status = rating;
-            text.append(badge);
+            if (fsrsExpressionList) {
+                const actions = element('div', 'expression-fsrs-row-actions');
+                const practice = missionButton('연습', 'study-action', () => studyExpressionSearch([card]));
+                practice.setAttribute('aria-label', english + ' 툭탁 연습');
+                actions.append(badge, practice);
+                text.append(actions);
+            } else {
+                text.append(badge);
+            }
         }
         result.append(text);
         expressionSearchResults.append(result);
@@ -5140,8 +5172,8 @@ function appendExpressionSearchResults() {
     expressionSearchMore.hidden = end >= expressionSearchMatches.length;
 }
 
-function studyExpressionSearch() {
-    const cards = expressionSearchMatches.filter(entry => entry.card && entry.english && entry.korean).map(entry => entry.card);
+function studyExpressionSearch(cards = expressionSearchMatches
+    .filter(entry => entry.card && entry.english && entry.korean).map(entry => entry.card)) {
     if (!cards.length) return;
     if (!progressReady) {
         expressionSearchStatus.textContent = '학습 기록을 불러오는 중이에요.';
@@ -5153,6 +5185,9 @@ function studyExpressionSearch() {
     const scrollTop = scrollArea.scrollTop;
     const searchScroll = expressionSearchDialog.scrollTop;
     const listKind = learningListKind;
+    const fsrsList = fsrsExpressionList;
+    const query = expressionSearchInput.value;
+    const visibleResults = expressionSearchResults.childElementCount;
     expressionSearchDialog.close();
     switchMainMode('quiz');
     quizOrigin = {
@@ -5162,10 +5197,22 @@ function studyExpressionSearch() {
             else switchMainMode(previousMode);
             if (wasMyPage) toggleMyPageView();
             scrollArea.scrollTop = scrollTop;
-            document.getElementById(listKind ? 'my-learning-list-' + listKind : 'expression-search-button')?.focus({ preventScroll: true });
-            if (listKind) refreshExpressionSearch();
+            const trigger = fsrsList
+                ? [...document.querySelectorAll('[data-fsrs-list]')].find(button => button.dataset.fsrsList === fsrsList.returnKey)
+                : document.getElementById(listKind ? 'my-learning-list-' + listKind : 'expression-search-button');
+            trigger?.focus({ preventScroll: true });
+            learningListKind = listKind;
+            fsrsExpressionList = fsrsList;
+            expressionSearchInput.value = query;
+            setExpressionListHeading();
+            refreshExpressionSearch();
+            while (expressionSearchResults.childElementCount < Math.min(visibleResults, expressionSearchMatches.length)) {
+                appendExpressionSearchResults();
+            }
             expressionSearchDialog.showModal();
-            expressionSearchStudy.focus({ preventScroll: true });
+            const focusTarget = expressionSearchActions.hidden
+                ? expressionSearchDialog.querySelector('.jub-editor-close') : expressionSearchStudy;
+            focusTarget.focus({ preventScroll: true });
             expressionSearchDialog.scrollTop = searchScroll;
         }
     };
@@ -5178,7 +5225,7 @@ function printExpressionSearch() {
         eng: english, kor: korean, ipa: card?.data.ipa, memo: memo ?? (card && cardMemos[cardKey(card)]),
         source: expressionSearchLocation(card, area)
     }));
-    const name = learningListNames[learningListKind] || '검색 결과';
+    const name = fsrsExpressionList?.title || learningListNames[learningListKind] || '검색 결과';
     const query = expressionSearchInput.value.trim();
     const title = `Stack Up - ${name}${query ? ' · ' + query : ''} · ${cards.length}${learningListKind === 'memos' ? '개' : '문장'}`;
     void openSentencePrintDocument(cards, title);
@@ -5832,12 +5879,13 @@ expressionSearchMore.addEventListener('click', () => {
         const bars = [], rows = [];
         let feedbackComparison;
         const grades = Object.keys(stats.evaluated);
-        function openGrade(label, grade, ratings) {
+        function openGrade(label, grade, ratings, trigger) {
             const selected = [...cards].filter(([key]) => ratings[key] === grade).map(([, card]) => card);
-            if (selected.length) openFsrsCardList(`${label} · ${grade} ${selected.length}장`, selected);
+            openFsrsCardList(`${label} · ${grade} ${selected.length}장`, selected, grade, trigger);
         }
         document.getElementById('fsrs-legend').replaceChildren(...grades.map((grade, index) => {
-            const button = missionButton(grade, 'fsrs-regressed-button', () => openGrade('현재', grade, cardStats));
+            const button = missionButton(grade, 'fsrs-regressed-button', event => openGrade('현재', grade, cardStats, event.currentTarget));
+            setFsrsListTrigger(button, 'legend-' + index);
             button.dataset.grade = index;
             button.disabled = !stats.evaluated[grade];
             return button;
@@ -5862,7 +5910,8 @@ expressionSearchMore.addEventListener('click', () => {
                     const count = counts.evaluated[grade];
                     if (!count) return;
                     const percent = Math.round(count / counts.total * 100);
-                    const fill = missionButton('', 'fsrs-bar-fill', () => openGrade(label, grade, ratings));
+                    const fill = missionButton('', 'fsrs-bar-fill', event => openGrade(label, grade, ratings, event.currentTarget));
+                    setFsrsListTrigger(fill, 'bar-' + offset + '-' + index);
                     fill.append(element('span', '', `${percent}%`), element('span', '', `(${count}장)`));
                     fill.dataset.grade = index;
                     fill.style.width = `${count / counts.total * 100}%`;
@@ -5877,12 +5926,13 @@ expressionSearchMore.addEventListener('click', () => {
             if (comparison.comparable) {
                 heading.append(element('small', 'fsrs-change-count', `변경 ${comparison.changed}장`));
                 feedbackComparison ||= {label: dayLabel, ...comparison};
-                for (const {cards:selected, base, count, label:direction} of comparison.transitions) {
+                for (const [index, {cards:selected, base, count, label:direction, to}] of comparison.transitions.entries()) {
                     const value = base ? `${count}/${base}장 (${Math.round(count / base * 100)}%)` : '—';
                     const cell = element('td', '', value);
                     if (selected.length) {
                         const button = missionButton(value, 'fsrs-regressed-button',
-                            () => openFsrsCardList(`${dayLabel} · ${direction} ${selected.length}장`, selected));
+                            event => openFsrsCardList(`${dayLabel} · ${direction} ${selected.length}장`, selected, to, event.currentTarget));
+                        setFsrsListTrigger(button, 'transition-' + offset + '-' + index);
                         button.setAttribute('aria-label', `${dayLabel} 평가, ${direction} 연습 문장 ${selected.length}장 열기`);
                         cell.replaceChildren(button);
                     }
@@ -5903,28 +5953,6 @@ expressionSearchMore.addEventListener('click', () => {
         document.getElementById('fsrs-mission-summary').textContent =
             `최초 평가완료 ${stats.first}장 · 재평가 완료 ${stats.repeated}장 · 재평가 대상 ${due}장`;
         renderDailyStudyChart(today);
-    }
-
-    function openFsrsCardList(title, cards) {
-        const dialog = document.getElementById('fsrs-regressed-dialog');
-        document.getElementById('fsrs-regressed-title').textContent = title;
-        const start = selected => {
-            const origin = {view:'mypage', previousMode:currentAppMode,
-                scrollTop:document.getElementById('main-scroll-area').scrollTop};
-            dialog.close();
-            switchMainMode('quiz');
-            quizOrigin = origin;
-            quizRoundCards = new Set();
-            showQuizCards(selected);
-        };
-        document.getElementById('fsrs-regressed-list').replaceChildren(...cards.map(card => {
-            const row = element('li');
-            const sentence = sentenceText(card.data);
-            row.append(element('span', '', sentence), missionButton('연습', 'study-action', () => start([card])));
-            return row;
-        }));
-        document.getElementById('fsrs-regressed-start').onclick = () => start(cards);
-        dialog.showModal();
     }
 
     function updateMyPageStatisticsUI() {
