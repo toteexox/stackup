@@ -1,0 +1,5193 @@
+{
+  "step": 1,
+  "audio": "audio/beginner/step1-20261219.mp3",
+  "chapters": [
+    {
+      "id": "ch01",
+      "title": "영어는 이게 전부다",
+      "cards": [
+        {
+          "id": "s1-ch01-present-01",
+          "ko": "너는 돈을 많이 버는구나.",
+          "en": "You make a lot of money.",
+          "ipa": "/ju: meɪk ə lɑ:t ʌv ˈmʌni:/",
+          "start": 0.25,
+          "end": 2.585,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-02",
+          "ko": "부럽네.",
+          "en": "I'm jealous.",
+          "ipa": "/aɪm ˈdʒeləs/",
+          "start": 2.845,
+          "end": 4.635,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "ch01-audio-08c07e31ae3c17f9",
+          "ko": "너는 전 세계를 많이 여행하는구나.",
+          "en": "You travel a lot around the world.",
+          "ipa": "/ju: ˈtɹævəl ə lɑ:t ərˈaʊnd ðə wɜ:rld/",
+          "start": 4.895,
+          "end": 7.365,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-04",
+          "ko": "나 담배 피워.",
+          "en": "I smoke.",
+          "ipa": "/aɪ smoʊk/",
+          "start": 7.625,
+          "end": 8.826,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-05",
+          "ko": "나 취했어.",
+          "en": "I'm drunk.",
+          "ipa": "/aɪm dɹʌŋk/",
+          "start": 9.086,
+          "end": 10.254,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-06",
+          "ko": "나 취하면 담배 피워.",
+          "en": "I smoke when I'm drunk.",
+          "ipa": "/aɪ smoʊk wen aɪm dɹʌŋk/",
+          "start": 10.514,
+          "end": 12.207,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "ch01-audio-cc819cf9eb2e2bb3",
+          "ko": "너 속상하구나.",
+          "en": "You're upset.",
+          "ipa": "/jʊɹ əpˈset/",
+          "start": 12.467,
+          "end": 14.905,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "ch01-audio-797454da153d0828",
+          "ko": "너 짜증 나는구나.",
+          "en": "You're frustrated.",
+          "ipa": "/jʊɹ ˈfɹʌˌstɹeɪtəd/",
+          "start": 15.165,
+          "end": 17.444,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-08",
+          "ko": "네 생각엔 너가 돈을 적게 받아, 그렇지?",
+          "en": "You think you're underpaid, right?",
+          "ipa": "/ju: θɪŋk jʊɹ ˌʌndərˈpeɪd ɹaɪt/",
+          "start": 17.704,
+          "end": 20.758,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "ch01-audio-230741256776f85a",
+          "ko": "네가 돈을 적게 받는다고 생각해서 속상한 거지?",
+          "en": "You're frustrated because you think you're underpaid, right?",
+          "ipa": "/jʊɹ ˈfɹʌˌstɹeɪtəd bɪˈkɑ:z ju: θɪŋk jʊɹ ˌʌndərˈpeɪd ɹaɪt/",
+          "start": 21.018,
+          "end": 25.155,
+          "group": "STEP 1 · 느낌과 행동"
+        },
+        {
+          "id": "s1-ch01-present-10",
+          "ko": "나 7시에 일어나. 그리고 엄청 피곤해.",
+          "en": "I wake up at seven and I'm so tired.",
+          "ipa": "/aɪ weɪk ʌp æt ˈsevən ənd aɪm soʊ ˈtaɪərd/",
+          "start": 25.415,
+          "end": 27.925,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "s1-ch01-present-11",
+          "ko": "나는 아침에 커피를 마시고 나서 산책해.",
+          "en": "I have coffee in the morning and then go for a walk.",
+          "ipa": "/aɪ hæv ˈkɑ:fi: ɪn ðə ˈmɔ:rnɪŋ ənd ðen ɡoʊ fɔ:r ə wɑ:k/",
+          "start": 28.185,
+          "end": 32.925,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch01-audio-1a48ca91d93a3fab",
+          "ko": "나는 7시에 도서관에서 제임스를 만나.",
+          "en": "I meet James in the library at seven.",
+          "ipa": "/aɪ mi:t dʒeɪmz ɪn ðə ˈlaɪbɹerˌi: æt ˈsevən/",
+          "start": 33.185,
+          "end": 35.94,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch01-audio-f174255cce35afd3",
+          "ko": "우린 같이 공부하면서 서로 도와줘.",
+          "en": "We study together and help each other.",
+          "ipa": "/wi: ˈstʌdi: təˈɡeðər ənd help i:tʃ ˈʌðər/",
+          "start": 36.2,
+          "end": 38.452,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "s1-ch01-present-13",
+          "ko": "나는 밤늦게 운전할 때 무서워.",
+          "en": "I'm scared when I drive late at night.",
+          "ipa": "/aɪm skerd wen aɪ dɹaɪv leɪt æt naɪt/",
+          "start": 38.712,
+          "end": 40.98,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "s1-ch01-past-01",
+          "ko": "너는 돈을 많이 벌었어.",
+          "en": "You made a lot of money.",
+          "ipa": "/ju: meɪd ə lɑ:t ʌv ˈmʌni:/",
+          "start": 41.24,
+          "end": 42.987,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-02",
+          "ko": "부러웠어.",
+          "en": "I was jealous.",
+          "ipa": "/aɪ wɑ:z ˈdʒeləs/",
+          "start": 43.247,
+          "end": 44.827,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-acdd058846497756",
+          "ko": "너는 전 세계를 많이 여행했잖아.",
+          "en": "You traveled a lot around the world.",
+          "ipa": "/ju: ˈtɹævəld ə lɑ:t ərˈaʊnd ðə wɜ:rld/",
+          "start": 45.087,
+          "end": 47.477,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-04",
+          "ko": "나 담배 피웠어.",
+          "en": "I smoked.",
+          "ipa": "/aɪ smoʊkt/",
+          "start": 47.737,
+          "end": 49.028,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-05",
+          "ko": "나 취했었어.",
+          "en": "I was drunk.",
+          "ipa": "/aɪ wɑ:z dɹʌŋk/",
+          "start": 49.288,
+          "end": 50.652,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-06",
+          "ko": "나 취했을 때 담배 피웠어.",
+          "en": "I smoked when I was drunk.",
+          "ipa": "/aɪ smoʊkt wen aɪ wɑ:z dɹʌŋk/",
+          "start": 50.912,
+          "end": 52.983,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-a90412f6ceedab7c",
+          "ko": "너 속상했구나.",
+          "en": "You were upset.",
+          "ipa": "/ju: wɜ:r əpˈset/",
+          "start": 53.243,
+          "end": 54.518,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-8f91e1651b636b4b",
+          "ko": "너 짜증 났었구나.",
+          "en": "You were frustrated.",
+          "ipa": "/ju: wɜ:r ˈfɹʌˌstɹeɪtəd/",
+          "start": 54.778,
+          "end": 56.379,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-08",
+          "ko": "너는 돈을 적게 받는다고 생각했어, 그렇지?",
+          "en": "You thought you were underpaid, right?",
+          "ipa": "/ju: θɑ:t ju: wɜ:r ˌʌndərˈpeɪd ɹaɪt/",
+          "start": 56.639,
+          "end": 58.379,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-2768582e6ae2adca",
+          "ko": "네가 돈을 적게 받는다고 생각해서 속상했지?",
+          "en": "You were upset because you thought you were underpaid, right?",
+          "ipa": "/ju: wɜ:r əpˈset bɪˈkɑ:z ju: θɑ:t ju: wɜ:r ˌʌndərˈpeɪd ɹaɪt/",
+          "start": 58.639,
+          "end": 61.495,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-10",
+          "ko": "나 7시에 일어났어. 그리고 지금 너무 피곤해.",
+          "en": "I woke up at seven and I'm so tired now.",
+          "ipa": "/aɪ woʊk ʌp æt ˈsevən ənd aɪm soʊ ˈtaɪərd naʊ/",
+          "start": 61.755,
+          "end": 65.072,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-11",
+          "ko": "나는 아침에 커피를 마시고 나서 산책했어.",
+          "en": "I had coffee in the morning and then went for a walk.",
+          "ipa": "/aɪ hæd ˈkɑ:fi: ɪn ðə ˈmɔ:rnɪŋ ənd ðen went fɔ:r ə wɑ:k/",
+          "start": 65.332,
+          "end": 68.965,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-80b26fe2fd15f976",
+          "ko": "나는 7시에 도서관에서 제임스를 만났어.",
+          "en": "I met James in the library at seven.",
+          "ipa": "/aɪ met dʒeɪmz ɪn ðə ˈlaɪbɹerˌi: æt ˈsevən/",
+          "start": 69.225,
+          "end": 72.275,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "ch01-audio-526d3f2abc4673c0",
+          "ko": "우린 같이 공부하면서 서로 도와줬어.",
+          "en": "We studied together and helped each other.",
+          "ipa": "/wi: ˈstʌdi:d təˈɡeðər ənd helpt i:tʃ ˈʌðər/",
+          "start": 72.535,
+          "end": 75.555,
+          "group": "STEP 3 · 과거로 말하기"
+        },
+        {
+          "id": "s1-ch01-past-13",
+          "ko": "나는 밤늦게 운전했을 때 너무 무서웠어.",
+          "en": "I was so scared when I drove late at night.",
+          "ipa": "/aɪ wɑ:z soʊ skerd wen aɪ dɹoʊv leɪt æt naɪt/",
+          "start": 75.815,
+          "end": 79.15,
+          "group": "STEP 3 · 과거로 말하기"
+        }
+      ]
+    },
+    {
+      "id": "ch02",
+      "title": "부정문 정리",
+      "cards": [
+        {
+          "id": "ch02-audio-50c9f059996697ad",
+          "ko": "나는 아침형 인간이 아니야.",
+          "en": "I'm not a morning person.",
+          "ipa": "/aɪm nɑ:t ə ˈmɔ:rnɪŋ ˈpɜ:rsən/",
+          "start": 80.163,
+          "end": 82.325,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-0002389a849913b3",
+          "ko": "나는 아침 안 먹어.",
+          "en": "I don't eat breakfast.",
+          "ipa": "/aɪ doʊnt i:t ˈbɹekfəst/",
+          "start": 82.585,
+          "end": 84.52,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-0636f5e0f0e4a1ce",
+          "ko": "나는 평소에 아침을 안 먹어.",
+          "en": "I don't usually eat breakfast.",
+          "ipa": "/aɪ doʊnt ˈju:ʒəwəli: i:t ˈbɹekfəst/",
+          "start": 84.78,
+          "end": 87.272,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-c197100a05b047b7",
+          "ko": "넌 이기적이야.",
+          "en": "You're selfish.",
+          "ipa": "/jʊɹ ˈselfɪʃ/",
+          "start": 87.532,
+          "end": 88.782,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-6b32ec3f30e48724",
+          "ko": "너는 나를 신경 쓰지 않아.",
+          "en": "You don't care about me.",
+          "ipa": "/ju: doʊnt ker əˈbaʊt mi:/",
+          "start": 89.042,
+          "end": 90.902,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-a650013afdf58505",
+          "ko": "너는 나를 신경 쓰지 않으니까 이기적이야.",
+          "en": "You're selfish because you don't care about me.",
+          "ipa": "/jʊɹ ˈselfɪʃ bɪˈkɑ:z ju: doʊnt ker əˈbaʊt mi:/",
+          "start": 91.162,
+          "end": 94.204,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-075d61997c6c5c9d",
+          "ko": "진짜 미안해.",
+          "en": "I'm so sorry.",
+          "ipa": "/aɪm soʊ ˈsɑ:ri:/",
+          "start": 94.464,
+          "end": 96.622,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-38add8e02ef0c79b",
+          "ko": "너는 나한테 화나지 않았어.",
+          "en": "You're not angry with me.",
+          "ipa": "/jʊɹ nɑ:t ˈæŋɡɹi: wɪð mi:/",
+          "start": 96.882,
+          "end": 99.552,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-3da43e2d7ee478bb",
+          "ko": "네가 나한테 화나지 않았길 바라.",
+          "en": "I hope you're not angry with me.",
+          "ipa": "/aɪ hoʊp jʊɹ nɑ:t ˈæŋɡɹi: wɪð mi:/",
+          "start": 99.812,
+          "end": 102.192,
+          "group": "STEP 1 · 현재 부정문"
+        },
+        {
+          "id": "ch02-audio-0b891e61a567acbe",
+          "ko": "나는 제임스랑 얘기 안 해.",
+          "en": "I don't talk to James.",
+          "ipa": "/aɪ doʊnt tɑ:k tu: dʒeɪmz/",
+          "start": 102.452,
+          "end": 104.242,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-f86d7cc2b99aa06d",
+          "ko": "우린 더 이상 가까운 사이가 아니거든.",
+          "en": "We're not close anymore.",
+          "ipa": "/wi:r nɑ:t kloʊs ˌeni:ˈmɔ:r/",
+          "start": 104.502,
+          "end": 106.102,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-5d20cd3c69323411",
+          "ko": "나는 밤늦게 TV를 안 봐.",
+          "en": "I don't watch TV late at night.",
+          "ipa": "/aɪ doʊnt wɑ:tʃ ˈti:ˈvi: leɪt æt naɪt/",
+          "start": 106.362,
+          "end": 110.633,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-adbb39fb14cd3b2f",
+          "ko": "나는 대신 책을 읽어.",
+          "en": "I read a book instead.",
+          "ipa": "/aɪ ɹed ə bʊk ˌɪnˈsted/",
+          "start": 110.893,
+          "end": 112.588,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-8c588e74ebc7fca6",
+          "ko": "우리 부모님은 주말에 안 나가셔.",
+          "en": "My parents don't go out on weekends.",
+          "ipa": "/maɪ ˈperənts doʊnt ɡoʊ aʊt ɑ:n ˈwi:ˌkendz/",
+          "start": 112.848,
+          "end": 115.498,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-bbc305a649e04b4e",
+          "ko": "부모님은 매주 일요일에 교회에 가.",
+          "en": "They go to church every Sunday.",
+          "ipa": "/ðeɪ ɡoʊ tu: tʃɜ:rtʃ ˈevəri: ˈsʌnˌdeɪ/",
+          "start": 115.758,
+          "end": 118.518,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-fcc8c1cf5220c037",
+          "ko": "나는 여행할 때 옷을 안 싸.",
+          "en": "I don't pack clothes when I travel.",
+          "ipa": "/aɪ doʊnt pæk kloʊðz wen aɪ ˈtɹævəl/",
+          "start": 118.778,
+          "end": 121.088,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-a1c303e7bc729f1f",
+          "ko": "나는 거기에서 그냥 다 사 버려.",
+          "en": "I just buy everything there.",
+          "ipa": "/aɪ dʒʌst baɪ ˈevɹi:ˌθɪŋ ðer/",
+          "start": 121.348,
+          "end": 123.188,
+          "group": "STEP 2 · 결론부터 말하기"
+        },
+        {
+          "id": "ch02-audio-584add5c90967fb3",
+          "ko": "나는 어렸을 때 아침형 인간이 아니었어.",
+          "en": "I wasn't a morning person when I was young.",
+          "ipa": "/aɪ ˈwɑ:zənt ə ˈmɔ:rnɪŋ ˈpɜ:rsən wen aɪ wɑ:z jʌŋ/",
+          "start": 123.448,
+          "end": 126.197,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-44d8b813d2e411c1",
+          "ko": "아침을 안 먹었어.",
+          "en": "I didn't eat breakfast.",
+          "ipa": "/aɪ ˈdɪdənt i:t ˈbɹekfəst/",
+          "start": 126.457,
+          "end": 128.409,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-b70c259aa26ec807",
+          "ko": "나는 아침형 인간이 아니어서 아침을 안 먹었어.",
+          "en": "I wasn't a morning person, so I didn't eat breakfast.",
+          "ipa": "/aɪ ˈwɑ:zənt ə ˈmɔ:rnɪŋ ˈpɜ:rsən soʊ aɪ ˈdɪdənt i:t ˈbɹekfəst/",
+          "start": 128.669,
+          "end": 133.733,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-f5205ab66e00784c",
+          "ko": "넌 이기적이었어.",
+          "en": "You were selfish.",
+          "ipa": "/ju: wɜ:r ˈselfɪʃ/",
+          "start": 133.993,
+          "end": 135.263,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-d700b274766b56e3",
+          "ko": "너는 나를 신경 쓰지 않았잖아.",
+          "en": "You didn't care about me.",
+          "ipa": "/ju: ˈdɪdənt ker əˈbaʊt mi:/",
+          "start": 135.523,
+          "end": 137.252,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-60ca3539c8988261",
+          "ko": "너는 나를 신경 쓰지 않았으니까 이기적이었어.",
+          "en": "You were selfish because you didn't care about me.",
+          "ipa": "/ju: wɜ:r ˈselfɪʃ bɪˈkɑ:z ju: ˈdɪdənt ker əˈbaʊt mi:/",
+          "start": 137.512,
+          "end": 140.283,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-7a304c5ac1fdef70",
+          "ko": "진짜 미안했어.",
+          "en": "I was so sorry.",
+          "ipa": "/aɪ wɑ:z soʊ ˈsɑ:ri:/",
+          "start": 140.543,
+          "end": 142.14,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-b4f2921beed4a4a3",
+          "ko": "너는 나한테 화나지 않았었어.",
+          "en": "You weren't angry with me.",
+          "ipa": "/ju: ˈwɜ:rənt ˈæŋɡɹi: wɪð mi:/",
+          "start": 142.4,
+          "end": 144.24,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-f6f5e46d0e9eee98",
+          "ko": "네가 나한테 화나지 않았길 바랐어.",
+          "en": "I hoped you weren't angry with me.",
+          "ipa": "/aɪ hoʊpt ju: ˈwɜ:rənt ˈæŋɡɹi: wɪð mi:/",
+          "start": 144.5,
+          "end": 146.811,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-7549e47de794d262",
+          "ko": "나는 제임스랑 얘기 안 했어.",
+          "en": "I didn't talk to James.",
+          "ipa": "/aɪ ˈdɪdənt tɑ:k tu: dʒeɪmz/",
+          "start": 147.071,
+          "end": 149.015,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-18ab161fc9edf4d4",
+          "ko": "우린 그때 가까운 사이가 아니었거든.",
+          "en": "We weren't close at that time.",
+          "ipa": "/wi: ˈwɜ:rənt kloʊs æt ðæt taɪm/",
+          "start": 149.275,
+          "end": 151.256,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-6631a792f15213f9",
+          "ko": "어젯밤에 TV 안 봤어.",
+          "en": "I didn't watch TV last night.",
+          "ipa": "/aɪ ˈdɪdənt wɑ:tʃ ˈti:ˈvi: læst naɪt/",
+          "start": 151.516,
+          "end": 153.779,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-3298bc728532d366",
+          "ko": "나는 대신 책을 읽었어.",
+          "en": "I read a book instead.",
+          "ipa": "/aɪ ɹed ə bʊk ˌɪnˈsted/",
+          "start": 154.039,
+          "end": 155.734,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-de5b056eeaef0364",
+          "ko": "우리 부모님은 주말에 안 나갔어.",
+          "en": "My parents didn't go out on weekends.",
+          "ipa": "/maɪ ˈperənts ˈdɪdənt ɡoʊ aʊt ɑ:n ˈwi:ˌkendz/",
+          "start": 155.994,
+          "end": 158.651,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-3eeb9b611472c5fa",
+          "ko": "부모님은 교회에 갔어.",
+          "en": "They went to church.",
+          "ipa": "/ðeɪ went tu: tʃɜ:rtʃ/",
+          "start": 158.911,
+          "end": 160.568,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-ea37da8e134473ba",
+          "ko": "나는 여행할 때 옷을 안 쌌어.",
+          "en": "I didn't pack clothes when I traveled.",
+          "ipa": "/aɪ ˈdɪdənt pæk kloʊðz wen aɪ ˈtɹævəld/",
+          "start": 160.828,
+          "end": 163.354,
+          "group": "STEP 3 · 과거 부정문"
+        },
+        {
+          "id": "ch02-audio-21cf3f8e5812025d",
+          "ko": "난 거기에서 그냥 다 사 버렸어.",
+          "en": "I just bought everything there.",
+          "ipa": "/aɪ dʒʌst bɑ:t ˈevɹi:ˌθɪŋ ðer/",
+          "start": 163.614,
+          "end": 166.77,
+          "group": "STEP 3 · 과거 부정문"
+        }
+      ]
+    },
+    {
+      "id": "ch03",
+      "title": "뉘앙스 정리",
+      "cards": [
+        {
+          "id": "ch03-audio-24ecaac2212a6f3a",
+          "ko": "그거 테이블 위에 올려놔도 돼.",
+          "en": "You can put that on the table.",
+          "ipa": "/ju: kən pʊt ðæt ɑ:n ðə ˈteɪbəl/",
+          "start": 167.783,
+          "end": 170.556,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-65aca7c95a4a7ecf",
+          "ko": "나 넘어져서 민망했어.",
+          "en": "I fell down and I was embarrassed.",
+          "ipa": "/aɪ fel daʊn ənd aɪ wɑ:z ɪmˈberəst/",
+          "start": 170.816,
+          "end": 174.402,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-b056740e33acc36e",
+          "ko": "내 노트북이 고장 났어.",
+          "en": "My laptop broke down.",
+          "ipa": "/maɪ ˈlæpˌtɑ:p bɹoʊk daʊn/",
+          "start": 174.662,
+          "end": 176.512,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-04507696ef61cf9f",
+          "ko": "나 이거 고쳐야 돼.",
+          "en": "I have to fix it.",
+          "ipa": "/aɪ hæv tu: fɪks ɪt/",
+          "start": 176.772,
+          "end": 178.352,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-4d528d3795949345",
+          "ko": "내가 너네 집에 6시에 들를게.",
+          "en": "I'll stop by your house at six.",
+          "ipa": "/aɪl stɑ:p baɪ jɔ:r haʊs æt sɪks/",
+          "start": 178.612,
+          "end": 183.281,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-b3c9a014839e1611",
+          "ko": "우리 제임스에 대해 얘기해야 돼.",
+          "en": "We need to talk about James.",
+          "ipa": "/wi: ni:d tu: tɑ:k əˈbaʊt dʒeɪmz/",
+          "start": 183.541,
+          "end": 185.301,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-5ff13025bb623f19",
+          "ko": "내일 아침 일찍 일어나면 우리 집에 들러도 돼.",
+          "en": "You can stop by my house if you wake up early tomorrow morning.",
+          "ipa": "/ju: kən stɑ:p baɪ maɪ haʊs ɪf ju: weɪk ʌp ˈɜ:rli: təˈmɑ:rˌoʊ ˈmɔ:rnɪŋ/",
+          "start": 185.561,
+          "end": 189.988,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-8ec15e42b73207f6",
+          "ko": "기다려야 한다는 걸 알아. 근데 너무 떨려.",
+          "en": "I know I have to wait, but I'm so nervous.",
+          "ipa": "/aɪ noʊ aɪ hæv tu: weɪt bʌt aɪm soʊ ˈnɜ:rvəs/",
+          "start": 190.248,
+          "end": 194.477,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-3a781ad59d9e688b",
+          "ko": "미안해, 나 늦을지도 모르겠다.",
+          "en": "I'm sorry I might be late.",
+          "ipa": "/aɪm ˈsɑ:ri: aɪ maɪt bi: leɪt/",
+          "start": 194.737,
+          "end": 196.6,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-7f4ef7e240fcd3a3",
+          "ko": "내 생각엔 거기 15분 후에 도착할 것 같아.",
+          "en": "I think I'll be there in fifteen minutes.",
+          "ipa": "/aɪ θɪŋk aɪl bi: ðer ɪn fɪfˈti:n ˈmɪnəts/",
+          "start": 196.86,
+          "end": 199.517,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-675a87e61e001398",
+          "ko": "우린 가까운 데 살고 같은 학교에 다녀.",
+          "en": "We live close to each other and go to the same school.",
+          "ipa": "/wi: laɪv kloʊs tu: i:tʃ ˈʌðər ənd ɡoʊ tu: ðə seɪm sku:l/",
+          "start": 199.777,
+          "end": 203.135,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-9d01458c90c05c0d",
+          "ko": "내 생각엔 우린 좋은 친구가 될 것 같아.",
+          "en": "I think we will be good friends.",
+          "ipa": "/aɪ θɪŋk wi: wɪl bi: ɡʊd fɹendz/",
+          "start": 203.395,
+          "end": 205.413,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-0d122643cca978b2",
+          "ko": "너는 일찍 일어나서 운동해야 돼.",
+          "en": "You should wake up early and exercise.",
+          "ipa": "/ju: ʃəd weɪk ʌp ˈɜ:rli: ənd ˈeksərˌsaɪz/",
+          "start": 205.673,
+          "end": 208.159,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-298623f399426afe",
+          "ko": "나도 일찍 일어나고 싶은데 그럴 수 없어. 새벽 2시까지 일하거든.",
+          "en": "I want to wake up early, but I can't because I work till two a.m.",
+          "ipa": "/aɪ wɑ:nt tu: weɪk ʌp ˈɜ:rli: bʌt aɪ kænt bɪˈkɑ:z aɪ wɜ:rk tɪl tu: ə em/",
+          "start": 208.419,
+          "end": 213.06,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-88626f5fba5f5b8f",
+          "ko": "배불러.",
+          "en": "I'm full.",
+          "ipa": "/aɪm fʊl/",
+          "start": 213.32,
+          "end": 214.441,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-b25fa685528b7047",
+          "ko": "아무것도 먹고 싶지 않아.",
+          "en": "I don't want to eat anything.",
+          "ipa": "/aɪ doʊnt wɑ:nt tu: i:t ˈeni:ˌθɪŋ/",
+          "start": 214.701,
+          "end": 216.923,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-9231358f79f222ba",
+          "ko": "배고파.",
+          "en": "I'm hungry.",
+          "ipa": "/aɪm ˈhʌŋɡɹi:/",
+          "start": 217.183,
+          "end": 218.663,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-5e6bfed6cd6e1629",
+          "ko": "뭐 좀 먹고 싶어.",
+          "en": "I want to eat something.",
+          "ipa": "/aɪ wɑ:nt tu: i:t ˈsʌmθɪŋ/",
+          "start": 218.923,
+          "end": 221.809,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-b63c7cb4af4d3669",
+          "ko": "걱정하지 마.",
+          "en": "Don't worry.",
+          "ipa": "/doʊnt ˈwɜ:ri:/",
+          "start": 222.069,
+          "end": 223.506,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-9139acb0cdef0218",
+          "ko": "결과는 곧 나올 거야.",
+          "en": "The result will come out soon.",
+          "ipa": "/ðə ɹɪˈzʌlt wɪl kʌm aʊt su:n/",
+          "start": 223.766,
+          "end": 226.966,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-8148faeb120166f1",
+          "ko": "긴장하지 마.",
+          "en": "Don't be nervous.",
+          "ipa": "/doʊnt bi: ˈnɜ:rvəs/",
+          "start": 227.226,
+          "end": 228.716,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-7c26c97f3d7c5b75",
+          "ko": "넌 괜찮을 거야.",
+          "en": "You'll be fine.",
+          "ipa": "/ju:l bi: faɪn/",
+          "start": 228.976,
+          "end": 230.436,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-88b365038df45d4d",
+          "ko": "일찍 안 일어났어.",
+          "en": "I didn't wake up early.",
+          "ipa": "/aɪ ˈdɪdənt weɪk ʌp ˈɜ:rli:/",
+          "start": 230.696,
+          "end": 232.566,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-8476d0849249b89f",
+          "ko": "늦잠 잤어.",
+          "en": "I overslept.",
+          "ipa": "/aɪ ˌoʊvərˈslept/",
+          "start": 232.826,
+          "end": 234.666,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-2adf81bd3e617edd",
+          "ko": "스트레스가 너무 심해.",
+          "en": "I'm so stressed out.",
+          "ipa": "/aɪm soʊ stɹest aʊt/",
+          "start": 234.926,
+          "end": 236.832,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-c2ed11fec4fdfe48",
+          "ko": "나 오늘 밤 제임스랑 드라이브 갈 것 같아.",
+          "en": "I think I'm going to go for a drive with James tonight.",
+          "ipa": "/aɪ θɪŋk aɪm ˈɡoʊɪŋ tu: ɡoʊ fɔ:r ə dɹaɪv wɪð dʒeɪmz təˈnaɪt/",
+          "start": 237.092,
+          "end": 239.974,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-0cdc25ab8b182b6f",
+          "ko": "죄송해요.",
+          "en": "I'm sorry.",
+          "ipa": "/aɪm ˈsɑ:ri:/",
+          "start": 240.234,
+          "end": 241.264,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-11843a510401ab43",
+          "ko": "저 영어 못해요.",
+          "en": "I don't speak English.",
+          "ipa": "/aɪ doʊnt spi:k ˈɪŋɡlɪʃ/",
+          "start": 241.524,
+          "end": 242.784,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-7fc2dbef37f7191e",
+          "ko": "제 생각엔 이 사람이 도와줄 수 있을 것 같아요.",
+          "en": "I think he can help you.",
+          "ipa": "/aɪ θɪŋk hi: kən help ju:/",
+          "start": 243.044,
+          "end": 244.424,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-5c9d71589577b436",
+          "ko": "그녀는 내일 남편이랑 못 올지도 몰라.",
+          "en": "She might not come with her husband tomorrow.",
+          "ipa": "/ʃi: maɪt nɑ:t kʌm wɪð hɜ:r ˈhʌzbənd təˈmɑ:rˌoʊ/",
+          "start": 244.684,
+          "end": 247.094,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-e2adb9a1d3618a6e",
+          "ko": "그가 아프다고 들었어.",
+          "en": "I heard he was sick.",
+          "ipa": "/aɪ hɜ:rd hi: wɑ:z sɪk/",
+          "start": 247.354,
+          "end": 248.634,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-f50608f79d2b0811",
+          "ko": "나 걱정돼.",
+          "en": "I'm worried.",
+          "ipa": "/aɪm ˈwɜ:ri:d/",
+          "start": 248.894,
+          "end": 250.083,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-5e1cfa898ed813ca",
+          "ko": "우리 시간 있어.",
+          "en": "We have time.",
+          "ipa": "/wi: hæv taɪm/",
+          "start": 250.343,
+          "end": 251.819,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-328c714ff4aa97fd",
+          "ko": "서두르지 않아도 돼.",
+          "en": "We don't have to hurry.",
+          "ipa": "/wi: doʊnt hæv tu: ˈhɜ:ri:/",
+          "start": 252.079,
+          "end": 253.587,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-f96db3e41b7f7db1",
+          "ko": "낸시는 오지 않았어.",
+          "en": "Nancy didn't come.",
+          "ipa": "/ˈnænsi: ˈdɪdənt kʌm/",
+          "start": 253.847,
+          "end": 255.488,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-65aef0898a2f504b",
+          "ko": "그녀한테 전화했는데 전화를 안 받았어.",
+          "en": "I called her and she didn't pick up the phone.",
+          "ipa": "/aɪ kɑ:ld hɜ:r ənd ʃi: ˈdɪdənt pɪk ʌp ðə foʊn/",
+          "start": 255.748,
+          "end": 258.024,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-9c1f834a385fb9c6",
+          "ko": "난 에릭한테 실망한 게 아니었어.",
+          "en": "I wasn't disappointed in Eric.",
+          "ipa": "/aɪ ˈwɑ:zənt ˌdɪsəˈpɔɪntɪd ɪn ˈerɪk/",
+          "start": 258.284,
+          "end": 260.274,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-62d5b206a2a92292",
+          "ko": "그냥 좀 놀랐어.",
+          "en": "I was just a little surprised.",
+          "ipa": "/aɪ wɑ:z dʒʌst ə ˈlɪtəl sərˈpɹaɪzd/",
+          "start": 260.534,
+          "end": 262.234,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-06f13017d8f6675d",
+          "ko": "나 조만간 걔랑 얘기할 것 같아.",
+          "en": "I think I'll talk to him soon.",
+          "ipa": "/aɪ θɪŋk aɪl tɑ:k tu: hɪm su:n/",
+          "start": 262.494,
+          "end": 264.254,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-7735e42421f61bc2",
+          "ko": "낸시, 나 집에 가봐야 할 것 같아.",
+          "en": "Nancy, I think I should go home.",
+          "ipa": "/ˈnænsi: aɪ θɪŋk aɪ ʃəd ɡoʊ hoʊm/",
+          "start": 264.514,
+          "end": 267.096,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-82da4c9a7495e2c6",
+          "ko": "내일 아침에 미팅이 있어서 늦을 순 없으니까.",
+          "en": "I have a meeting tomorrow morning, so, you know, I can't be late.",
+          "ipa": "/aɪ hæv ə ˈmi:tɪŋ təˈmɑ:rˌoʊ ˈmɔ:rnɪŋ soʊ ju: noʊ aɪ kænt bi: leɪt/",
+          "start": 267.356,
+          "end": 271.17,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-825b2988c66e2cfb",
+          "ko": "어제는 아파서 일 안 했어.",
+          "en": "I didn't work yesterday because I was sick.",
+          "ipa": "/aɪ ˈdɪdənt wɜ:rk ˈjestərˌdeɪ bɪˈkɑ:z aɪ wɑ:z sɪk/",
+          "start": 271.43,
+          "end": 273.984,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-00255e516ac3b179",
+          "ko": "병원에 갔고, 의사가 감기 걸렸다고 했어.",
+          "en": "I went to see a doctor, and he said I had a cold.",
+          "ipa": "/aɪ went tu: si: ə ˈdɑ:ktər ənd hi: sed aɪ hæd ə koʊld/",
+          "start": 274.244,
+          "end": 278.057,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-67263cc8b5f8f3bb",
+          "ko": "바쁘시면 제가 이거 프린트해 드릴 수 있어요.",
+          "en": "I can print this out for you if you're busy.",
+          "ipa": "/aɪ kən pɹɪnt ðɪs aʊt fɔ:r ju: ɪf jʊɹ ˈbɪzi:/",
+          "start": 278.317,
+          "end": 281.563,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-7c9d1a631f4ffae2",
+          "ko": "여기 너무 추워.",
+          "en": "It's too cold here.",
+          "ipa": "/ɪts tu: koʊld hi:r/",
+          "start": 281.823,
+          "end": 283.353,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-86624ab7a5ab97fc",
+          "ko": "밖으로 나가고 싶어.",
+          "en": "I want to go outside.",
+          "ipa": "/aɪ wɑ:nt tu: ɡoʊ ˈaʊtˈsaɪd/",
+          "start": 283.613,
+          "end": 285.162,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-ef2bbb1ef768bef1",
+          "ko": "공부를 전혀 안 해서 시험 준비가 안 되어 있었어.",
+          "en": "I wasn't ready for the test because I didn't study at all.",
+          "ipa": "/aɪ ˈwɑ:zənt ˈɹedi: fɔ:r ðə test bɪˈkɑ:z aɪ ˈdɪdənt ˈstʌdi: æt ɑ:l/",
+          "start": 285.422,
+          "end": 289.108,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-2a07a8f9ff7b70ec",
+          "ko": "급여를 적게 받는 것도 알았고 커리어를 바꿀 필요도 있어서 직장을 그만뒀어.",
+          "en": "I quit my job because I knew I was underpaid and I also needed to change my career.",
+          "ipa": "/aɪ kwɪt maɪ dʒɑ:b bɪˈkɑ:z aɪ nu: aɪ wɑ:z ˌʌndərˈpeɪd ənd aɪ ˈɑ:lsoʊ ˈni:dəd tu: tʃeɪndʒ maɪ kərˈɪr/",
+          "start": 289.368,
+          "end": 296.582,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-a8fd7373ee081748",
+          "ko": "그녀가 처벌을 받아서는 안 돼.",
+          "en": "She shouldn't be punished.",
+          "ipa": "/ʃi: ˈʃʊdənt bi: ˈpʌnɪʃt/",
+          "start": 296.842,
+          "end": 298.86,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-f8a3b942f4b72138",
+          "ko": "그녀는 보호받아야 해.",
+          "en": "She should be protected.",
+          "ipa": "/ʃi: ʃəd bi: pɹəˈtektɪd/",
+          "start": 299.12,
+          "end": 300.767,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-a29ce84794e3f168",
+          "ko": "나는 너 바쁜 줄 알았어.",
+          "en": "I thought you were busy.",
+          "ipa": "/aɪ θɑ:t ju: wɜ:r ˈbɪzi:/",
+          "start": 301.027,
+          "end": 302.731,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-ef3cac51c42ff04d",
+          "ko": "나 전혀 안 바빴어.",
+          "en": "I wasn't busy at all.",
+          "ipa": "/aɪ ˈwɑ:zənt ˈbɪzi: æt ɑ:l/",
+          "start": 302.991,
+          "end": 304.75,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-c40b9eb0296847ae",
+          "ko": "너 약간 피곤해 보여.",
+          "en": "You look a little tired.",
+          "ipa": "/ju: lʊk ə ˈlɪtəl ˈtaɪərd/",
+          "start": 305.01,
+          "end": 306.579,
+          "group": "실전 연습 · 뉘앙스"
+        },
+        {
+          "id": "ch03-audio-ac30c552a57d038c",
+          "ko": "너 좀 쉬어야겠다.",
+          "en": "You should get some rest.",
+          "ipa": "/ju: ʃəd ɡet sʌm ɹest/",
+          "start": 306.839,
+          "end": 308.433,
+          "group": "실전 연습 · 뉘앙스"
+        }
+      ]
+    },
+    {
+      "id": "ch04",
+      "title": "질문 정리",
+      "cards": [
+        {
+          "id": "ch04-audio-29dd7c4f574cba9d",
+          "ko": "너 여기야? (도착했어?)",
+          "en": "Are you here?",
+          "ipa": "/ɑ:r ju: hi:r/",
+          "start": 309.45,
+          "end": 310.714,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-f7b8384c4a0f700b",
+          "ko": "나 여기야. (도착했어.)",
+          "en": "I'm here.",
+          "ipa": "/aɪm hi:r/",
+          "start": 310.974,
+          "end": 312.494,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-6906d7a78e172520",
+          "ko": "나 아직 거기 아니야. (도착 못 했어.)",
+          "en": "I'm not there yet.",
+          "ipa": "/aɪm nɑ:t ðer jet/",
+          "start": 312.754,
+          "end": 314.175,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-70a636d8ea23d400",
+          "ko": "알았어. 너 배고파?",
+          "en": "Okay. Are you hungry?",
+          "ipa": "/ˌoʊˈkeɪ ɑ:r ju: ˈhʌŋɡɹi:/",
+          "start": 314.435,
+          "end": 316.965,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-20eecc0e5b19c995",
+          "ko": "뭐 먹을래?",
+          "en": "Do you wanna eat something?",
+          "ipa": "/də ju: ˈwɑ:nə i:t ˈsʌmθɪŋ/",
+          "start": 317.225,
+          "end": 319.305,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-00797b174d690a0a",
+          "ko": "응, 배고파.",
+          "en": "Yes, I'm hungry.",
+          "ipa": "/jes aɪm ˈhʌŋɡɹi:/",
+          "start": 319.565,
+          "end": 321.785,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-ffca180f941ad10b",
+          "ko": "스시 좀 먹고 싶다.",
+          "en": "I wanna eat some sushi.",
+          "ipa": "/aɪ ˈwɑ:nə i:t sʌm ˈsu:ʃi:/",
+          "start": 322.045,
+          "end": 323.985,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-740850d0b808bc4b",
+          "ko": "담배 피워?",
+          "en": "Do you smoke?",
+          "ipa": "/də ju: smoʊk/",
+          "start": 324.245,
+          "end": 326.751,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-d990f222a1ad96cf",
+          "ko": "나 담배 피워.",
+          "en": "I smoke.",
+          "ipa": "/aɪ smoʊk/",
+          "start": 327.011,
+          "end": 328.351,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-bb81945af74a408e",
+          "ko": "나 담배 안 피워.",
+          "en": "I don't smoke.",
+          "ipa": "/aɪ doʊnt smoʊk/",
+          "start": 328.611,
+          "end": 330.271,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-424b7d17ca58cc2e",
+          "ko": "영어 하세요?",
+          "en": "Do you speak English?",
+          "ipa": "/də ju: spi:k ˈɪŋɡlɪʃ/",
+          "start": 330.531,
+          "end": 332.051,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-da30d4e5e092f969",
+          "ko": "저 영어 해요.",
+          "en": "I speak English.",
+          "ipa": "/aɪ spi:k ˈɪŋɡlɪʃ/",
+          "start": 332.311,
+          "end": 334.059,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-c99d744776834966",
+          "ko": "저 영어 못해요.",
+          "en": "I don't speak English.",
+          "ipa": "/aɪ doʊnt spi:k ˈɪŋɡlɪʃ/",
+          "start": 334.319,
+          "end": 336.166,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-125b32217ef7e4b7",
+          "ko": "운전해?",
+          "en": "Do you drive?",
+          "ipa": "/də ju: dɹaɪv/",
+          "start": 336.426,
+          "end": 337.646,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-ea2376795832427e",
+          "ko": "나 운전해.",
+          "en": "I drive.",
+          "ipa": "/aɪ dɹaɪv/",
+          "start": 337.906,
+          "end": 339.206,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-86674a4f15928a08",
+          "ko": "나 운전 안 해.",
+          "en": "I don't drive.",
+          "ipa": "/aɪ doʊnt dɹaɪv/",
+          "start": 339.466,
+          "end": 341.186,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-76995e56dbcfe4c1",
+          "ko": "나는 걸어서 학교에 가.",
+          "en": "I walk to school.",
+          "ipa": "/aɪ wɑ:k tu: sku:l/",
+          "start": 341.446,
+          "end": 343.386,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-2e6392f9accd94a2",
+          "ko": "나한테 화났었어?",
+          "en": "Were you mad at me?",
+          "ipa": "/wɜ:r ju: mæd æt mi:/",
+          "start": 343.646,
+          "end": 344.936,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-530267d62e6ed06d",
+          "ko": "너한테 화난 건 아니었어.",
+          "en": "I wasn't mad at you.",
+          "ipa": "/aɪ ˈwɑ:zənt mæd æt ju:/",
+          "start": 345.196,
+          "end": 346.925,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-141254979b751913",
+          "ko": "약간 속상했을 뿐이야.",
+          "en": "I was just a little upset.",
+          "ipa": "/aɪ wɑ:z dʒʌst ə ˈlɪtəl əpˈset/",
+          "start": 347.185,
+          "end": 349.353,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-9a855f33912fb480",
+          "ko": "점심 먹었어?",
+          "en": "Did you have lunch?",
+          "ipa": "/dɪd ju: hæv lʌntʃ/",
+          "start": 349.613,
+          "end": 351.001,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-4658349120bc400f",
+          "ko": "아니, 안 먹었어.",
+          "en": "No, I didn't.",
+          "ipa": "/noʊ aɪ ˈdɪdənt/",
+          "start": 351.261,
+          "end": 352.661,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-4af479fa3176e7b6",
+          "ko": "뭐 먹었어?",
+          "en": "What did you have?",
+          "ipa": "/wʌt dɪd ju: hæv/",
+          "start": 352.921,
+          "end": 354.245,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-7f09d96076fb3f19",
+          "ko": "난 샌드위치 먹었어.",
+          "en": "I had a sandwich.",
+          "ipa": "/aɪ hæd ə ˈsændwɪtʃ/",
+          "start": 354.505,
+          "end": 356.047,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-82b47b614499eb0c",
+          "ko": "한국에 올 거야?",
+          "en": "Are you gonna come to Korea?",
+          "ipa": "/ɑ:r ju: ˈɡɑ:nə kʌm tu: ˌkɔ:rˈi:ə/",
+          "start": 356.307,
+          "end": 358.142,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-e98fda2e662b4013",
+          "ko": "한국에 언제 올 거야?",
+          "en": "When are you gonna come to Korea?",
+          "ipa": "/wen ɑ:r ju: ˈɡɑ:nə kʌm tu: ˌkɔ:rˈi:ə/",
+          "start": 358.402,
+          "end": 360.567,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-d0c13cec5438f961",
+          "ko": "내가 좋은 데 데리고 다닐게.",
+          "en": "I'll take you to some nice places.",
+          "ipa": "/aɪl teɪk ju: tu: sʌm naɪs ˈpleɪsəz/",
+          "start": 360.827,
+          "end": 363.008,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-ec03493cfbcbca90",
+          "ko": "올해 갈 거야.",
+          "en": "I'm gonna go this year.",
+          "ipa": "/aɪm ˈɡɑ:nə ɡoʊ ðɪs jɪr/",
+          "start": 363.268,
+          "end": 364.952,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-4e32ec03a3e6ddc2",
+          "ko": "내년까지는 안 갈 거야.",
+          "en": "I'm not gonna go until next year.",
+          "ipa": "/aɪm nɑ:t ˈɡɑ:nə ɡoʊ ənˈtɪl nekst jɪr/",
+          "start": 365.212,
+          "end": 367.464,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-928770e69bfdadd5",
+          "ko": "나 좀 바빠.",
+          "en": "I'm a little busy.",
+          "ipa": "/aɪm ə ˈlɪtəl ˈbɪzi:/",
+          "start": 367.724,
+          "end": 370.002,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-f18fa5f5fd2229f4",
+          "ko": "나 거기 가야 돼?",
+          "en": "Should I be there?",
+          "ipa": "/ʃəd aɪ bi: ðer/",
+          "start": 370.262,
+          "end": 372.055,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-c7807bb644b33a6e",
+          "ko": "나 몇 시에 거기 가야 돼?",
+          "en": "What time should I be there?",
+          "ipa": "/wʌt taɪm ʃəd aɪ bi: ðer/",
+          "start": 372.315,
+          "end": 374.174,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-881d86bed0964a95",
+          "ko": "너 여기 5시까지 와야 돼.",
+          "en": "You should be here by five.",
+          "ipa": "/ju: ʃəd bi: hi:r baɪ faɪv/",
+          "start": 374.434,
+          "end": 376.279,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-a5ca3e4a87edca86",
+          "ko": "너 여기 안 와도 돼.",
+          "en": "You don't have to be here.",
+          "ipa": "/ju: doʊnt hæv tu: bi: hi:r/",
+          "start": 376.539,
+          "end": 378.23,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-25c3dfd1c6c117fa",
+          "ko": "내가 그거 해결할게.",
+          "en": "I'll take care of it.",
+          "ipa": "/aɪl teɪk ker ʌv ɪt/",
+          "start": 378.49,
+          "end": 379.843,
+          "group": "실전 질문 · 일상과 약속"
+        },
+        {
+          "id": "ch04-audio-2c15dc5c8ab6b279",
+          "ko": "밖으로 잠깐 나올 수 있어?",
+          "en": "Can you step outside for a second?",
+          "ipa": "/kən ju: step ˈaʊtˈsaɪd fɔ:r ə ˈsekənd/",
+          "start": 380.103,
+          "end": 382.39,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-c741a31e98328971",
+          "ko": "네가 원하면 잠깐 밖에 나갈 수 있어.",
+          "en": "I can step outside for a second if you want.",
+          "ipa": "/aɪ kən step ˈaʊtˈsaɪd fɔ:r ə ˈsekənd ɪf ju: wɑ:nt/",
+          "start": 382.65,
+          "end": 385.778,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-b04138add095f2f7",
+          "ko": "지금은 밖으로 못 나가.",
+          "en": "I can't step outside now.",
+          "ipa": "/aɪ kænt step ˈaʊtˈsaɪd naʊ/",
+          "start": 386.038,
+          "end": 388.088,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-5ebbe21b7de34819",
+          "ko": "나 5분만 줄 수 있어?",
+          "en": "Can you please give me five minutes?",
+          "ipa": "/kən ju: pli:z ɡɪv mi: faɪv ˈmɪnəts/",
+          "start": 388.348,
+          "end": 390.168,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-0250419dba458ecb",
+          "ko": "7시까지 준비할 수 있어?",
+          "en": "Can you be ready by seven?",
+          "ipa": "/kən ju: bi: ˈɹedi: baɪ ˈsevən/",
+          "start": 390.428,
+          "end": 392.131,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-678f0c806e52ad3f",
+          "ko": "조금만 더 참아 줄 수 있어?",
+          "en": "Can you be a little more patient, please?",
+          "ipa": "/kən ju: bi: ə ˈlɪtəl mɔ:r ˈpeɪʃənt pli:z/",
+          "start": 392.391,
+          "end": 395.2,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-6493f7aea49bcbe6",
+          "ko": "그녀한테 친절하게 해 줄 수 있어?",
+          "en": "Can you be nice to her, please?",
+          "ipa": "/kən ju: bi: naɪs tu: hɜ:r pli:z/",
+          "start": 395.46,
+          "end": 397.593,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-c540784c7dd46a58",
+          "ko": "여기 최대한 빨리 와 줄 수 있어?",
+          "en": "Can you be here as soon as possible?",
+          "ipa": "/kən ju: bi: hi:r æz su:n æz ˈpɑ:səbəl/",
+          "start": 397.853,
+          "end": 400.832,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-e6a2dc27515b00ef",
+          "ko": "들어가도 돼요?",
+          "en": "Can I come in?",
+          "ipa": "/kən aɪ kʌm ɪn/",
+          "start": 401.092,
+          "end": 402.501,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-1b33cf377a991941",
+          "ko": "죄송하지만 허락 없이 들어오실 수 없어요.",
+          "en": "I'm sorry, but you can't come in without permission.",
+          "ipa": "/aɪm ˈsɑ:ri: bʌt ju: kænt kʌm ɪn wɪˈθaʊt pərˈmɪʃən/",
+          "start": 402.761,
+          "end": 405.84,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-5297d8a7b9db6e8e",
+          "ko": "내일 수업 결석해도 될까요?",
+          "en": "Can I be excused from class tomorrow?",
+          "ipa": "/kən aɪ bi: ɪksˈkju:zd fɹʌm klæs təˈmɑ:rˌoʊ/",
+          "start": 406.1,
+          "end": 408.804,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-c75394627361dcbb",
+          "ko": "저 지금 너무, 너무 아파요.",
+          "en": "I'm really, really sick.",
+          "ipa": "/aɪm ˈɹɪli: ˈɹɪli: sɪk/",
+          "start": 409.064,
+          "end": 411.874,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-fce9c5a4ea191478",
+          "ko": "괜찮아?",
+          "en": "Are you all right?",
+          "ipa": "/ɑ:r ju: ɑ:l ɹaɪt/",
+          "start": 412.134,
+          "end": 413.336,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-b4c975e5acdc7f5d",
+          "ko": "고열이랑 두통이 있어요.",
+          "en": "I have a high fever and a headache.",
+          "ipa": "/aɪ hæv ə haɪ ˈfi:vər ənd ə ˈheˌdeɪk/",
+          "start": 413.596,
+          "end": 417.385,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-15c83aa457794591",
+          "ko": "제 생각엔 저 오늘 병원에 가봐야 할 것 같아요.",
+          "en": "I think I should go see a doctor today.",
+          "ipa": "/aɪ θɪŋk aɪ ʃəd ɡoʊ si: ə ˈdɑ:ktər təˈdeɪ/",
+          "start": 417.645,
+          "end": 420.195,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-b9fbb4098f06f81f",
+          "ko": "당장 병원 가.",
+          "en": "Go see a doctor immediately.",
+          "ipa": "/ɡoʊ si: ə ˈdɑ:ktər ˌɪˈmi:ˌdi:ətli:/",
+          "start": 420.455,
+          "end": 422.596,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-0da9b137614578c8",
+          "ko": "곧 낫길 바랄게.",
+          "en": "I hope you feel better soon.",
+          "ipa": "/aɪ hoʊp ju: fi:l ˈbetər su:n/",
+          "start": 422.856,
+          "end": 424.778,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-59049ede2f2577b4",
+          "ko": "정말 감사합니다.",
+          "en": "Thank you so much.",
+          "ipa": "/θæŋk ju: soʊ mʌtʃ/",
+          "start": 425.038,
+          "end": 426.704,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-5e35f577f5b32ab7",
+          "ko": "스트레스가 심해 보여.",
+          "en": "You look too stressed.",
+          "ipa": "/ju: lʊk tu: stɹest/",
+          "start": 426.964,
+          "end": 428.501,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-763fac3db8269fa7",
+          "ko": "밖에 나가서 바람 좀 쐴래?",
+          "en": "Do you wanna go out and get some fresh air?",
+          "ipa": "/də ju: ˈwɑ:nə ɡoʊ aʊt ənd ɡet sʌm fɹeʃ er/",
+          "start": 428.761,
+          "end": 430.693,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-54220627d78a830b",
+          "ko": "그래, 나 휴식이 필요한 것 같아.",
+          "en": "Yeah, I think I need a break.",
+          "ipa": "/jæ aɪ θɪŋk aɪ ni:d ə bɹeɪk/",
+          "start": 430.953,
+          "end": 432.782,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-4b4a6c7d3ee64535",
+          "ko": "저희 밖에서 기다려야 한다고요?",
+          "en": "Do we have to wait outside?",
+          "ipa": "/də wi: hæv tu: weɪt ˈaʊtˈsaɪd/",
+          "start": 433.042,
+          "end": 434.751,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-1c0619031011515d",
+          "ko": "왜 저희가 밖에서 기다려야 하죠?",
+          "en": "Why do we have to wait outside?",
+          "ipa": "/waɪ də wi: hæv tu: weɪt ˈaʊtˈsaɪd/",
+          "start": 435.011,
+          "end": 436.657,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-a6413530ad8536e2",
+          "ko": "불편을 끼쳐 드려 죄송하지만 안전상의 이유예요.",
+          "en": "We apologize for the inconvenience, but it's for safety reasons.",
+          "ipa": "/wi: əˈpɑ:ləˌdʒaɪz fɔ:r ðə ˌɪnkənˈvi:njəns bʌt ɪts fɔ:r ˈseɪfti: ˈɹi:zənz/",
+          "start": 436.917,
+          "end": 441.185,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-6cc67192e9fdd7a1",
+          "ko": "이거 작성해서 갖다 드려야 돼요?",
+          "en": "Should I fill this out and bring it back to you?",
+          "ipa": "/ʃəd aɪ fɪl ðɪs aʊt ənd bɹɪŋ ɪt bæk tu: ju:/",
+          "start": 441.445,
+          "end": 443.605,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-831cf1761037d3e7",
+          "ko": "그거 작성 안 하셔도 돼요.",
+          "en": "You don't need to fill that out.",
+          "ipa": "/ju: doʊnt ni:d tu: fɪl ðæt aʊt/",
+          "start": 443.865,
+          "end": 445.57,
+          "group": "실전 질문 · 요청과 허락"
+        },
+        {
+          "id": "ch04-audio-a4df0c43c8809bab",
+          "ko": "여기 살아요?",
+          "en": "Do you live here?",
+          "ipa": "/də ju: laɪv hi:r/",
+          "start": 445.83,
+          "end": 449.141,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d3e72ef9bf3ea5f2",
+          "ko": "아니요, 여기 안 살아요.",
+          "en": "No, I don't live here.",
+          "ipa": "/noʊ aɪ doʊnt laɪv hi:r/",
+          "start": 449.401,
+          "end": 452.712,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-83b7374f7d1f0ffb",
+          "ko": "친구네 놀러 왔어요.",
+          "en": "I visited a friend.",
+          "ipa": "/aɪ ˈvɪzɪtɪd ə fɹend/",
+          "start": 452.972,
+          "end": 454.636,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d7e1b78fede0caeb",
+          "ko": "아, 그럼 어디 사세요?",
+          "en": "Oh, where do you live then?",
+          "ipa": "/oʊ wer də ju: laɪv ðen/",
+          "start": 454.896,
+          "end": 456.616,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-4856cabdb65ee3ec",
+          "ko": "저 맨해튼 살아요.",
+          "en": "I live in Manhattan.",
+          "ipa": "/aɪ laɪv ɪn mænˈhætən/",
+          "start": 456.876,
+          "end": 458.442,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-2606a75d29cf0880",
+          "ko": "오늘 우리 어디서 만날 거야?",
+          "en": "Where are we going to meet up today?",
+          "ipa": "/wer ɑ:r wi: ˈɡoʊɪŋ tu: mi:t ʌp təˈdeɪ/",
+          "start": 458.702,
+          "end": 460.62,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-2f65dcc4e42b0b11",
+          "ko": "우리 역 근처에 있는 카페에서 만나자.",
+          "en": "We're going to meet up at a café near the station.",
+          "ipa": "/wi:r ˈɡoʊɪŋ tu: mi:t ʌp æt ə kəˈfeɪ nɪr ðə ˈsteɪʃən/",
+          "start": 460.88,
+          "end": 463.706,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-95479de7d7b22df3",
+          "ko": "몇 시?",
+          "en": "What time?",
+          "ipa": "/wʌt taɪm/",
+          "start": 463.966,
+          "end": 464.766,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-8cf0349789e6d57d",
+          "ko": "7시쯤?",
+          "en": "About seven?",
+          "ipa": "/əˈbaʊt ˈsevən/",
+          "start": 465.026,
+          "end": 466.286,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-e7016affa640b19b",
+          "ko": "좋아. 그때 보자.",
+          "en": "Okay. I'll see you then.",
+          "ipa": "/ˌoʊˈkeɪ aɪl si: ju: ðen/",
+          "start": 466.546,
+          "end": 468.286,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d487515511334130",
+          "ko": "왜 매번 늦는 거야?",
+          "en": "Why are you late all the time?",
+          "ipa": "/waɪ ɑ:r ju: leɪt ɑ:l ðə taɪm/",
+          "start": 468.546,
+          "end": 470.308,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-06815c2eeacfcd22",
+          "ko": "알아, 알아. 미안해.",
+          "en": "I know, I know. I'm sorry.",
+          "ipa": "/aɪ noʊ aɪ noʊ aɪm ˈsɑ:ri:/",
+          "start": 470.568,
+          "end": 472.919,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-12cd50f1f413c662",
+          "ko": "나는 그냥 일찍 못 일어나겠어.",
+          "en": "I just can't wake up early.",
+          "ipa": "/aɪ dʒʌst kænt weɪk ʌp ˈɜ:rli:/",
+          "start": 473.179,
+          "end": 474.869,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-a2410bffac04604f",
+          "ko": "넌 여기 몇 시에 왔어?",
+          "en": "What time did you get here?",
+          "ipa": "/wʌt taɪm dɪd ju: ɡet hi:r/",
+          "start": 475.129,
+          "end": 476.489,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-f5f8244b8e8193a9",
+          "ko": "5분 전에.",
+          "en": "Five minutes ago.",
+          "ipa": "/faɪv ˈmɪnəts əˈɡoʊ/",
+          "start": 476.749,
+          "end": 478.534,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-f1fad258032e7817",
+          "ko": "그거 어디서 샀어?",
+          "en": "Where did you get that?",
+          "ipa": "/wer dɪd ju: ɡet ðæt/",
+          "start": 478.794,
+          "end": 481.001,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-ad99470892ceec59",
+          "ko": "너무 예쁘다.",
+          "en": "I love it.",
+          "ipa": "/aɪ lʌv ɪt/",
+          "start": 481.261,
+          "end": 482.724,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-36842eba971e3d2d",
+          "ko": "파리에서 샀어.",
+          "en": "I got this in Paris.",
+          "ipa": "/aɪ ɡɑ:t ðɪs ɪn ˈperɪs/",
+          "start": 482.984,
+          "end": 486.146,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-65ea1e5251789c9d",
+          "ko": "얼마야?",
+          "en": "How much?",
+          "ipa": "/haʊ mʌtʃ/",
+          "start": 486.406,
+          "end": 487.506,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-1cb66c471ee4613b",
+          "ko": "한 500달러.",
+          "en": "Like five hundred dollars.",
+          "ipa": "/laɪk faɪv ˈhʌndɹəd ˈdɑ:lərz/",
+          "start": 487.766,
+          "end": 489.316,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-40c06d0e08a931d6",
+          "ko": "어떻게 공부한 거야?",
+          "en": "How did you study?",
+          "ipa": "/haʊ dɪd ju: ˈstʌdi:/",
+          "start": 489.576,
+          "end": 490.918,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-271024597eb095e3",
+          "ko": "그러니까 영어를 어떻게 그렇게 잘하는 거야?",
+          "en": "I mean, how do you speak English so well?",
+          "ipa": "/aɪ mi:n haʊ də ju: spi:k ˈɪŋɡlɪʃ soʊ wel/",
+          "start": 491.178,
+          "end": 494.778,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-2612253fa489685a",
+          "ko": "잉글리스트에서 공부하고 영화 많이 보고 영어 팟캐스트 들었어.",
+          "en": "I studied at ENGLIST, watched a lot of movies and listened to English podcasts.",
+          "ipa": "/aɪ ˈstʌdi:d æt ˈɪŋɡlɪʃ lɪst wɑ:tʃt ə lɑ:t ʌv ˈmu:vi:z ənd ˈlɪsənd tu: ˈɪŋɡlɪʃ podcasts/",
+          "start": 495.038,
+          "end": 500.118,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-a1f1255c7505be3e",
+          "ko": "빨래 해?",
+          "en": "Do you do the laundry?",
+          "ipa": "/də ju: du: ðə ˈlɑ:ndɹi:/",
+          "start": 500.378,
+          "end": 502.248,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-74aad2f0bd802aa4",
+          "ko": "너 설거지도 해?",
+          "en": "Do you do the dishes, too?",
+          "ipa": "/də ju: du: ðə ˈdɪʃəz tu:/",
+          "start": 502.508,
+          "end": 504.148,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-5d5412fe7e43358c",
+          "ko": "너 오늘 빨래랑 설거지 했어?",
+          "en": "Did you do the laundry and dishes today?",
+          "ipa": "/dɪd ju: du: ðə ˈlɑ:ndɹi: ənd ˈdɪʃəz təˈdeɪ/",
+          "start": 504.408,
+          "end": 506.448,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-7b951454703a5e91",
+          "ko": "보통 빨래랑 설거지를 하는데 오늘은 안 했어.",
+          "en": "I usually do the laundry and dishes, but I didn't do the laundry and dishes today.",
+          "ipa": "/aɪ ˈju:ʒəwəli: du: ðə ˈlɑ:ndɹi: ənd ˈdɪʃəz bʌt aɪ ˈdɪdənt du: ðə ˈlɑ:ndɹi: ənd ˈdɪʃəz təˈdeɪ/",
+          "start": 506.708,
+          "end": 511.148,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-a79e09e29d91daa3",
+          "ko": "나 꽤 바빴어.",
+          "en": "I was pretty busy.",
+          "ipa": "/aɪ wɑ:z ˈpɹɪti: ˈbɪzi:/",
+          "start": 511.408,
+          "end": 512.828,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-beba80417b455652",
+          "ko": "그거 좀 치워 줄 수 있어?",
+          "en": "Can you put that away please?",
+          "ipa": "/kən ju: pʊt ðæt əˈweɪ pli:z/",
+          "start": 513.088,
+          "end": 515.091,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-c64a1a04eb475ab1",
+          "ko": "좀 방해된다.",
+          "en": "It's kind of distracting.",
+          "ipa": "/ɪts kaɪnd ʌv dɪˈstɹæktɪŋ/",
+          "start": 515.351,
+          "end": 517.207,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-80c9b83cbbe8b307",
+          "ko": "여기 너무 추워.",
+          "en": "It's too cold here.",
+          "ipa": "/ɪts tu: koʊld hi:r/",
+          "start": 517.467,
+          "end": 519.097,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-20ab8b838f38dbe0",
+          "ko": "밖으로 나갈래?",
+          "en": "Do you wanna go outside?",
+          "ipa": "/də ju: ˈwɑ:nə ɡoʊ ˈaʊtˈsaɪd/",
+          "start": 519.357,
+          "end": 520.757,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-56bcbe77dfeda6fc",
+          "ko": "그러자.",
+          "en": "Sure.",
+          "ipa": "/ʃʊɹ/",
+          "start": 521.017,
+          "end": 521.757,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-04aed58889612321",
+          "ko": "진짜 여기 걸어올 거야?",
+          "en": "Are you sure you're gonna walk here?",
+          "ipa": "/ɑ:r ju: ʃʊɹ jʊɹ ˈɡɑ:nə wɑ:k hi:r/",
+          "start": 522.017,
+          "end": 523.819,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-e984c377ad370d77",
+          "ko": "한 10마일은 돼.",
+          "en": "It's like ten miles.",
+          "ipa": "/ɪts laɪk ten maɪlz/",
+          "start": 524.079,
+          "end": 525.619,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-6fd4d77c0fc6934f",
+          "ko": "진심이야?",
+          "en": "Are you serious?",
+          "ipa": "/ɑ:r ju: ˈsɪri:əs/",
+          "start": 525.879,
+          "end": 527.119,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-27d0b2fe55c55924",
+          "ko": "여기 얼마나 계실 거예요?",
+          "en": "How long will you stay here?",
+          "ipa": "/haʊ lɑ:ŋ wɪl ju: steɪ hi:r/",
+          "start": 527.379,
+          "end": 529.109,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-b12485d4c4d284a4",
+          "ko": "이틀 밤 묵을 거예요.",
+          "en": "I'll stay here for two nights.",
+          "ipa": "/aɪl steɪ hi:r fɔ:r tu: naɪts/",
+          "start": 529.369,
+          "end": 531.648,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-6f53f9d1b7d91dbf",
+          "ko": "어디서 일해?",
+          "en": "Where do you work?",
+          "ipa": "/wer də ju: wɜ:rk/",
+          "start": 531.908,
+          "end": 533.338,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-27c5c09585b2f7ad",
+          "ko": "나 삼성에서 일해.",
+          "en": "I work for Samsung.",
+          "ipa": "/aɪ wɜ:rk fɔ:r ˈsæmˌsʌŋ/",
+          "start": 533.598,
+          "end": 535.198,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-0f9d6ac0ffa6144c",
+          "ko": "너는?",
+          "en": "How about you?",
+          "ipa": "/haʊ əˈbaʊt ju:/",
+          "start": 535.458,
+          "end": 536.598,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-8c8b864d95795d7e",
+          "ko": "나는 잉글리스트에서 일해.",
+          "en": "I work for ENGLIST.",
+          "ipa": "/aɪ wɜ:rk fɔ:r ˈɪŋɡlɪʃ lɪst/",
+          "start": 536.858,
+          "end": 538.578,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-0a6c4559c01970d8",
+          "ko": "몇 시에 들를래?",
+          "en": "What time do you wanna stop by?",
+          "ipa": "/wʌt taɪm du: ju: ˈwɑ:nə stɑ:p baɪ/",
+          "start": 538.838,
+          "end": 540.827,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-8d1a466e1586a413",
+          "ko": "9시쯤 들르고 싶었는데 일이 좀 생겼어.",
+          "en": "I wanted to stop by around nine, but something came up.",
+          "ipa": "/aɪ ˈwɑ:ntɪd tu: stɑ:p baɪ ərˈaʊnd naɪn bʌt ˈsʌmθɪŋ keɪm ʌp/",
+          "start": 541.087,
+          "end": 544.209,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d1c77311812de82a",
+          "ko": "가서 확인해 봐야 돼.",
+          "en": "I need to go check it out.",
+          "ipa": "/aɪ ni:d tu: ɡoʊ tʃek ɪt aʊt/",
+          "start": 544.469,
+          "end": 546.059,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-a8aab1ab46278af5",
+          "ko": "미안해.",
+          "en": "I'm sorry.",
+          "ipa": "/aɪm ˈsɑ:ri:/",
+          "start": 546.319,
+          "end": 547.259,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-a111896089d9e2a1",
+          "ko": "나중에 전화해도 될까?",
+          "en": "Can I call you later?",
+          "ipa": "/kən aɪ kɑ:l ju: ˈleɪtər/",
+          "start": 547.519,
+          "end": 548.942,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d6206d0dd51c5347",
+          "ko": "괜찮아.",
+          "en": "That's fine.",
+          "ipa": "/ðæts faɪn/",
+          "start": 549.202,
+          "end": 550.242,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-1a0daa2f3c79bac6",
+          "ko": "큰 문제가 아니길 바라.",
+          "en": "I hope it's not a big problem.",
+          "ipa": "/aɪ hoʊp ɪts nɑ:t ə bɪɡ ˈpɹɑ:bləm/",
+          "start": 550.502,
+          "end": 552.182,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-f81f5430d8a54f7b",
+          "ko": "천천히 해, 알았지?",
+          "en": "Take your time, okay?",
+          "ipa": "/teɪk jɔ:r taɪm ˌoʊˈkeɪ/",
+          "start": 552.442,
+          "end": 553.842,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-0c88d1c3c9df3723",
+          "ko": "방해하고 싶지 않았어.",
+          "en": "I didn't wanna bother you.",
+          "ipa": "/aɪ ˈdɪdənt ˈwɑ:nə ˈbɑ:ðər ju:/",
+          "start": 554.102,
+          "end": 555.939,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-7563c57e000d4782",
+          "ko": "그냥 급해서 그랬어.",
+          "en": "It was just urgent.",
+          "ipa": "/ɪt wɑ:z dʒʌst ˈɜ:rdʒənt/",
+          "start": 556.199,
+          "end": 558.023,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-adf57c7208f4facf",
+          "ko": "이해해.",
+          "en": "I understand.",
+          "ipa": "/aɪ ˌʌndərˈstænd/",
+          "start": 558.283,
+          "end": 559.573,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-42c0496dd4262a67",
+          "ko": "별일 아니야. 괜찮아.",
+          "en": "It's not a big deal.",
+          "ipa": "/ɪts nɑ:t ə bɪɡ di:l/",
+          "start": 559.833,
+          "end": 561.293,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-08f2107fd95e4508",
+          "ko": "진정해.",
+          "en": "Take it easy.",
+          "ipa": "/teɪk ɪt ˈi:zi:/",
+          "start": 561.553,
+          "end": 562.904,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d5c7120faa662d23",
+          "ko": "알았어. 아무튼, 우리 언제 같이 놀 거야?",
+          "en": "Okay. Anyway, when are we gonna hang out?",
+          "ipa": "/ˌoʊˈkeɪ ˈeni:ˌweɪ wen ɑ:r wi: ˈɡɑ:nə hæŋ aʊt/",
+          "start": 563.164,
+          "end": 566.209,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-43ec3d2ec360bb78",
+          "ko": "이번 주말?",
+          "en": "This weekend?",
+          "ipa": "/ðɪs ˈwi:ˌkend/",
+          "start": 566.469,
+          "end": 567.749,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-d841c2888efbe9e2",
+          "ko": "걔네 어디 있었어?",
+          "en": "Where were they?",
+          "ipa": "/wer wɜ:r ðeɪ/",
+          "start": 568.009,
+          "end": 569.206,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-3736eb95f30ab0ee",
+          "ko": "나 걔네들 하루 종일 못 봤어.",
+          "en": "I didn't see them all day long.",
+          "ipa": "/aɪ ˈdɪdənt si: ðem ɑ:l deɪ lɑ:ŋ/",
+          "start": 569.466,
+          "end": 572.272,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-de56c528f43cc130",
+          "ko": "모르겠어.",
+          "en": "I don't know.",
+          "ipa": "/aɪ doʊnt noʊ/",
+          "start": 572.532,
+          "end": 573.73,
+          "group": "실전 질문 · 육하원칙"
+        },
+        {
+          "id": "ch04-audio-6a630e9baf3e5b85",
+          "ko": "우린 집에 있었어.",
+          "en": "We were home.",
+          "ipa": "/wi: wɜ:r hoʊm/",
+          "start": 573.99,
+          "end": 575.294,
+          "group": "실전 질문 · 육하원칙"
+        }
+      ]
+    },
+    {
+      "id": "ch05",
+      "title": "빠르게 톡! SMALL TALK I",
+      "cards": [
+        {
+          "id": "ch05-audio-30abdce03aa028b8",
+          "ko": "여기 사람이에요?",
+          "en": "Are you local?",
+          "ipa": "/ɑ:r ju: ˈloʊkəl/",
+          "start": 576.321,
+          "end": 577.686,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-33f41142c8ea4266",
+          "ko": "이 근처에 사세요?",
+          "en": "Are you from around here?",
+          "ipa": "/ɑ:r ju: fɹʌm ərˈaʊnd hi:r/",
+          "start": 577.946,
+          "end": 579.591,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-851cf2d53b139e12",
+          "ko": "네, 여기 사람이에요.",
+          "en": "Yes, I'm local.",
+          "ipa": "/jes aɪm ˈloʊkəl/",
+          "start": 579.851,
+          "end": 581.403,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-2812c42d5295e0ce",
+          "ko": "저 여기서 자랐어요.",
+          "en": "I grew up around here.",
+          "ipa": "/aɪ ɡɹu: ʌp ərˈaʊnd hi:r/",
+          "start": 581.663,
+          "end": 583.302,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-565ebbaee135ee56",
+          "ko": "혹시 베이사이드에 어떻게 가는지 아세요?",
+          "en": "Do you happen to know how to get to Bayside?",
+          "ipa": "/də ju: ˈhæpən tu: noʊ haʊ tu: ɡet tu: ˈbeɪˌsaɪd/",
+          "start": 583.562,
+          "end": 586.412,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-9bb8da97efd84472",
+          "ko": "죄송해요.",
+          "en": "I'm sorry.",
+          "ipa": "/aɪm ˈsɑ:ri:/",
+          "start": 586.672,
+          "end": 587.929,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-e9975561d4212803",
+          "ko": "제가 이곳을 잘 몰라서요.",
+          "en": "I'm not familiar with this place.",
+          "ipa": "/aɪm nɑ:t fəˈmɪljər wɪð ðɪs pleɪs/",
+          "start": 588.189,
+          "end": 590.269,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-fbf98ed5764b1f6a",
+          "ko": "안녕하세요. 몇 시에 문 열어요?",
+          "en": "Hi, what time do you open?",
+          "ipa": "/haɪ wʌt taɪm du: ju: ˈoʊpən/",
+          "start": 590.529,
+          "end": 593.359,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-0c19bc7ebc445754",
+          "ko": "저희 9시에 열어요.",
+          "en": "We open at nine.",
+          "ipa": "/wi: ˈoʊpən æt naɪn/",
+          "start": 593.619,
+          "end": 595.399,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-b692e7b6af3ad0ea",
+          "ko": "몇 시에 문 닫아요?",
+          "en": "What time do you close?",
+          "ipa": "/wʌt taɪm du: ju: kloʊs/",
+          "start": 595.659,
+          "end": 596.999,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-eb3f404b14af84c1",
+          "ko": "저희 10시에 문 닫아요.",
+          "en": "We close at ten.",
+          "ipa": "/wi: kloʊs æt ten/",
+          "start": 597.259,
+          "end": 598.719,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-145e511883eeaf68",
+          "ko": "영업 중인가요?",
+          "en": "Are you open?",
+          "ipa": "/ɑ:r ju: ˈoʊpən/",
+          "start": 598.979,
+          "end": 600.291,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-b1044ac770f9f26e",
+          "ko": "저희 마감했어요.",
+          "en": "We're closed.",
+          "ipa": "/wi:r kloʊzd/",
+          "start": 600.551,
+          "end": 601.971,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-e88c2b463827863d",
+          "ko": "영수증 받을 수 있을까요?",
+          "en": "Can I get a receipt, please?",
+          "ipa": "/kən aɪ ɡet ə ɹɪˈsi:t pli:z/",
+          "start": 602.231,
+          "end": 603.921,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-8e92305c18030155",
+          "ko": "물론이죠.",
+          "en": "Sure.",
+          "ipa": "/ʃʊɹ/",
+          "start": 604.181,
+          "end": 604.941,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-3caf9469069e3e65",
+          "ko": "담배 피워?",
+          "en": "Do you smoke?",
+          "ipa": "/də ju: smoʊk/",
+          "start": 605.201,
+          "end": 606.281,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-168fb7000cfcb5ef",
+          "ko": "아니, 안 피워.",
+          "en": "No, I don't.",
+          "ipa": "/noʊ aɪ doʊnt/",
+          "start": 606.541,
+          "end": 608.281,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-fdd2412f2ae31383",
+          "ko": "피워 볼래?",
+          "en": "Do you wanna try?",
+          "ipa": "/də ju: ˈwɑ:nə tɹaɪ/",
+          "start": 608.541,
+          "end": 610.141,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-105bb7a94fc23ba3",
+          "ko": "괜찮아.",
+          "en": "I'm good.",
+          "ipa": "/aɪm ɡʊd/",
+          "start": 610.401,
+          "end": 611.661,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-3ece7d8161d9ee38",
+          "ko": "너 하루에 담배 몇 개비 피워?",
+          "en": "How many cigarettes do you smoke a day?",
+          "ipa": "/haʊ ˈmeni: ˌsɪɡərˈets du: ju: smoʊk ə deɪ/",
+          "start": 611.921,
+          "end": 614.061,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-de7a027aea1fd885",
+          "ko": "아홉 개비나 열 개비 정도.",
+          "en": "Nine or ten.",
+          "ipa": "/naɪn ɔ:r ten/",
+          "start": 614.321,
+          "end": 615.741,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-8897b8fb09472733",
+          "ko": "끊든지 적어도 줄여야 돼.",
+          "en": "You should quit, or cut down at least.",
+          "ipa": "/ju: ʃəd kwɪt ɔ:r kʌt daʊn æt li:st/",
+          "start": 616.001,
+          "end": 618.941,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-02e0b8257f47972f",
+          "ko": "그렇게 해 볼게.",
+          "en": "I'll try.",
+          "ipa": "/aɪl tɹaɪ/",
+          "start": 619.201,
+          "end": 620.201,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-cb68a8432caf9b77",
+          "ko": "실수했어.",
+          "en": "I made a mistake.",
+          "ipa": "/aɪ meɪd ə mɪˈsteɪk/",
+          "start": 620.461,
+          "end": 621.951,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-ca41586d8e8cd22e",
+          "ko": "진짜 바보 같은 실수를 했어.",
+          "en": "I made a stupid mistake.",
+          "ipa": "/aɪ meɪd ə ˈstu:pəd mɪˈsteɪk/",
+          "start": 622.211,
+          "end": 624.111,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-4e78960ec5dc7409",
+          "ko": "괜찮아.",
+          "en": "That's okay.",
+          "ipa": "/ðæts ˌoʊˈkeɪ/",
+          "start": 624.371,
+          "end": 625.471,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-9fa5286a789f2a6e",
+          "ko": "그럴 수도 있지 뭐.",
+          "en": "Things happen.",
+          "ipa": "/θɪŋz ˈhæpən/",
+          "start": 625.731,
+          "end": 627.071,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-9ed81e9d522c04d0",
+          "ko": "휴가 때 어디 갔어?",
+          "en": "Where did you go on vacation?",
+          "ipa": "/wer dɪd ju: ɡoʊ ɑ:n veɪˈkeɪʃən/",
+          "start": 627.331,
+          "end": 629.217,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-0dafb680cdc5cc74",
+          "ko": "친구 제니랑 일본에 갔다 왔어.",
+          "en": "I went to Japan with my friend, Jennie.",
+          "ipa": "/aɪ went tu: dʒəˈpæn wɪð maɪ fɹend ˈdʒeni:/",
+          "start": 629.477,
+          "end": 632.89,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-813c42f271542851",
+          "ko": "헤이, 오늘 뭐 했어?",
+          "en": "Hey, what did you do today?",
+          "ipa": "/heɪ wʌt dɪd ju: du: təˈdeɪ/",
+          "start": 633.15,
+          "end": 635.41,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-60099f359398b87f",
+          "ko": "제임스를 만나서 영화 보러 갔다 왔어.",
+          "en": "I met up with James and we went to the movies.",
+          "ipa": "/aɪ met ʌp wɪð dʒeɪmz ənd wi: went tu: ðə ˈmu:vi:z/",
+          "start": 635.67,
+          "end": 639.16,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-bd3c3e8137b16b16",
+          "ko": "오, 좋네! 뭐 봤어?",
+          "en": "Oh, nice! What did you watch?",
+          "ipa": "/oʊ naɪs wʌt dɪd ju: wɑ:tʃ/",
+          "start": 639.42,
+          "end": 642.07,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-a2af804e31ecf8cf",
+          "ko": "완전 재밌었어.",
+          "en": "It was super fun.",
+          "ipa": "/ɪt wɑ:z ˈsu:pər fʌn/",
+          "start": 642.33,
+          "end": 644.57,
+          "group": "일상에서 묻고 답하기"
+        },
+        {
+          "id": "ch05-audio-540dfc4e71bc2dcd",
+          "ko": "헤이, 어떻게 지내? 지금 뭐 해?",
+          "en": "Hey, what's up? What are you doing?",
+          "ipa": "/heɪ wʌts ʌp wʌt ɑ:r ju: ˈdu:ɪŋ/",
+          "start": 644.83,
+          "end": 647.23,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-04630cfbf4c7969b",
+          "ko": "10분 있다가 다시 전화해도 돼?",
+          "en": "Can I call you back in ten minutes?",
+          "ipa": "/kən aɪ kɑ:l ju: bæk ɪn ten ˈmɪnəts/",
+          "start": 647.49,
+          "end": 649.51,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-eacad725404ed4ed",
+          "ko": "나 지금 운전 중이야.",
+          "en": "I'm driving now.",
+          "ipa": "/aɪm ˈdɹaɪvɪŋ naʊ/",
+          "start": 649.77,
+          "end": 651.37,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-12e572b909e443bd",
+          "ko": "천천히 해.",
+          "en": "Take your time.",
+          "ipa": "/teɪk jɔ:r taɪm/",
+          "start": 651.63,
+          "end": 652.95,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-04cc2ca5264e9777",
+          "ko": "전화만 줘, 알았지?",
+          "en": "Just give me a call, okay?",
+          "ipa": "/dʒʌst ɡɪv mi: ə kɑ:l ˌoʊˈkeɪ/",
+          "start": 653.21,
+          "end": 654.87,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-72081ab58f1deac7",
+          "ko": "그럴게.",
+          "en": "Will do.",
+          "ipa": "/wɪl du:/",
+          "start": 655.13,
+          "end": 656.11,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-73ef99af1989766c",
+          "ko": "안녕.",
+          "en": "Bye-bye.",
+          "ipa": "/baɪ baɪ/",
+          "start": 656.37,
+          "end": 657.49,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-6ca5c34d4fe0d475",
+          "ko": "지금 뭐 마시는 거야?",
+          "en": "What are you drinking?",
+          "ipa": "/wʌt ɑ:r ju: ˈdɹɪŋkɪŋ/",
+          "start": 657.75,
+          "end": 659.185,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-9bc377ee5cc54e91",
+          "ko": "모히토야.",
+          "en": "It's a mojito.",
+          "ipa": "/ɪts ə moʊˈhi:toʊ/",
+          "start": 659.445,
+          "end": 660.825,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-dbcbc183988c9509",
+          "ko": "나는 보통 이걸 일주일에 한 번 마셔.",
+          "en": "I drink this once a week.",
+          "ipa": "/aɪ dɹɪŋk ðɪs wʌns ə wi:k/",
+          "start": 661.085,
+          "end": 662.765,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-1e1e37b7b26ac115",
+          "ko": "너 칵테일 좋아하는구나?",
+          "en": "You like cocktails, huh?",
+          "ipa": "/ju: laɪk ˈkɑ:kˌteɪlz hʌ/",
+          "start": 663.025,
+          "end": 664.625,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-129a8cbdd9518fed",
+          "ko": "너무 센 거 말고 이런 가벼운 게 좋아.",
+          "en": "I like light ones like this, not too strong.",
+          "ipa": "/aɪ laɪk laɪt wʌnz laɪk ðɪs nɑ:t tu: stɹɑ:ŋ/",
+          "start": 664.885,
+          "end": 667.265,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-71d039c9c4d9d8c4",
+          "ko": "헤이, 지금 뭐 해?",
+          "en": "Hey, what are you doing?",
+          "ipa": "/heɪ wʌt ɑ:r ju: ˈdu:ɪŋ/",
+          "start": 667.525,
+          "end": 669.212,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-812f113b6e34ae4a",
+          "ko": "오늘 밤 계획 있어?",
+          "en": "Any plans tonight?",
+          "ipa": "/ˈeni: plænz təˈnaɪt/",
+          "start": 669.472,
+          "end": 670.752,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-f21f2c6fa4c4e4c9",
+          "ko": "모르겠어. 넌?",
+          "en": "I don't know. You?",
+          "ipa": "/aɪ doʊnt noʊ ju:/",
+          "start": 671.012,
+          "end": 672.732,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-e9ecffd97a8077a9",
+          "ko": "저녁 먹으러 나갈지도 몰라.",
+          "en": "I might go out for some dinner.",
+          "ipa": "/aɪ maɪt ɡoʊ aʊt fɔ:r sʌm ˈdɪnər/",
+          "start": 672.992,
+          "end": 674.682,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-e1d5a692373d4965",
+          "ko": "프랭클린 스트리트에 있는 새 한식당에 가보고 싶었거든.",
+          "en": "I just wanted to check out that new Korean place on Franklin Street.",
+          "ipa": "/aɪ dʒʌst ˈwɑ:ntɪd tu: tʃek aʊt ðæt nu: ˌkɔ:rˈi:ən pleɪs ɑ:n ˈfɹæŋklɪn stɹi:t/",
+          "start": 674.942,
+          "end": 677.962,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-ef6d1b7190793180",
+          "ko": "같이 갈래?",
+          "en": "Wanna come?",
+          "ipa": "/ˈwɑ:nə kʌm/",
+          "start": 678.222,
+          "end": 679.242,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-ff113491db33b973",
+          "ko": "물론이지!",
+          "en": "Of course!",
+          "ipa": "/ʌv kɔ:rs/",
+          "start": 679.502,
+          "end": 680.642,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-680db9bf2b3996de",
+          "ko": "몇 시에 갈까?",
+          "en": "What time do you wanna go?",
+          "ipa": "/wʌt taɪm du: ju: ˈwɑ:nə ɡoʊ/",
+          "start": 680.902,
+          "end": 682.702,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-66547ba2d5959bee",
+          "ko": "7시 어때?",
+          "en": "How about seven?",
+          "ipa": "/haʊ əˈbaʊt ˈsevən/",
+          "start": 682.962,
+          "end": 684.322,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-4f517ed944aaa2b2",
+          "ko": "완전 좋아.",
+          "en": "Perfect.",
+          "ipa": "/pərˈfekt/",
+          "start": 684.582,
+          "end": 685.482,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-16c0448b4afe3eb7",
+          "ko": "7시에 거기에서 보자.",
+          "en": "I'll meet you there at seven.",
+          "ipa": "/aɪl mi:t ju: ðer æt ˈsevən/",
+          "start": 685.742,
+          "end": 687.342,
+          "group": "전화와 약속"
+        },
+        {
+          "id": "ch05-audio-a3486ad91cb74de7",
+          "ko": "그때 보자!",
+          "en": "See you then!",
+          "ipa": "/si: ju: ðen/",
+          "start": 687.602,
+          "end": 688.662,
+          "group": "전화와 약속"
+        }
+      ]
+    },
+    {
+      "id": "ch06",
+      "title": "빠르게 톡! SMALL TALK II",
+      "cards": [
+        {
+          "id": "ch06-audio-3a96f39c564115f3",
+          "ko": "직업이 뭐예요?",
+          "en": "What do you do for a living?",
+          "ipa": "/wʌt də ju: du: fɔ:r ə ˈlɪvɪŋ/",
+          "start": 689.697,
+          "end": 691.395,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-5f43bac3e84374de",
+          "ko": "제 사업을 해요.",
+          "en": "I run my own business.",
+          "ipa": "/aɪ ɹʌn maɪ oʊn ˈbɪznəs/",
+          "start": 691.655,
+          "end": 693.891,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-424ccacb57e1e425",
+          "ko": "아, 정말요?",
+          "en": "Oh, really?",
+          "ipa": "/oʊ ˈɹɪli:/",
+          "start": 694.151,
+          "end": 695.447,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-9f0010dce2d76a5d",
+          "ko": "어떤 종류의 사업을 하세요?",
+          "en": "What kind of business do you run?",
+          "ipa": "/wʌt kaɪnd ʌv ˈbɪznəs du: ju: ɹʌn/",
+          "start": 695.707,
+          "end": 699.694,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-c1b0a1cf950c1258",
+          "ko": "온라인에서 영어를 가르쳐요.",
+          "en": "I teach English online.",
+          "ipa": "/aɪ ti:tʃ ˈɪŋɡlɪʃ ˈɑ:nˌlaɪn/",
+          "start": 699.954,
+          "end": 701.734,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-a889afe5f4971280",
+          "ko": "아, 영어 선생님이시군요.",
+          "en": "Oh, you're an English teacher.",
+          "ipa": "/oʊ jʊɹ æn ˈɪŋɡlɪʃ ˈti:tʃər/",
+          "start": 701.994,
+          "end": 703.644,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-929d4ec0f6ae059b",
+          "ko": "멋져요.",
+          "en": "That's cool.",
+          "ipa": "/ðæts ku:l/",
+          "start": 703.904,
+          "end": 704.924,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-8c4ed2688fb79119",
+          "ko": "뭐 하나 여쭤봐도 될까요?",
+          "en": "Can I ask you something?",
+          "ipa": "/kən aɪ æsk ju: ˈsʌmθɪŋ/",
+          "start": 705.184,
+          "end": 706.524,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-059380b9cb104709",
+          "ko": "물론이죠.",
+          "en": "Sure.",
+          "ipa": "/ʃʊɹ/",
+          "start": 706.784,
+          "end": 707.524,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-b2b4fb39db207d57",
+          "ko": "한 달에 얼마나 버세요?",
+          "en": "How much do you make a month?",
+          "ipa": "/haʊ mʌtʃ du: ju: meɪk ə mʌnθ/",
+          "start": 707.784,
+          "end": 709.344,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-66faa098fdff4c8d",
+          "ko": "일을 정말 좋아하세요?",
+          "en": "Do you really like your job?",
+          "ipa": "/də ju: ˈɹɪli: laɪk jɔ:r dʒɑ:b/",
+          "start": 709.604,
+          "end": 711.104,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-d1653ff8e887b31b",
+          "ko": "그러니까 여전히 그 일에 열정이 있으세요?",
+          "en": "I mean, are you still passionate about it?",
+          "ipa": "/aɪ mi:n ɑ:r ju: stɪl ˈpæʃənət əˈbaʊt ɪt/",
+          "start": 711.364,
+          "end": 713.424,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-00d4b0a24b55a0ab",
+          "ko": "그런 것 같아요.",
+          "en": "I think so.",
+          "ipa": "/aɪ θɪŋk soʊ/",
+          "start": 713.684,
+          "end": 714.764,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-9cbe10425fcab210",
+          "ko": "아마 죽을 때까지 이 일을 할 것 같아요.",
+          "en": "I think I'll probably be doing this till I die.",
+          "ipa": "/aɪ θɪŋk aɪl ˈpɹɑ:bəˌbli: bi: ˈdu:ɪŋ ðɪs tɪl aɪ daɪ/",
+          "start": 715.024,
+          "end": 717.484,
+          "group": "사업 이야기"
+        },
+        {
+          "id": "ch06-audio-0ac4ce136a40b79b",
+          "ko": "헤이, 멜리사. 어떻게 지내?",
+          "en": "Hey, Melissa. How are you?",
+          "ipa": "/heɪ məˈlɪsə haʊ ɑ:r ju:/",
+          "start": 717.744,
+          "end": 720.174,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-d60d5c2c7013d668",
+          "ko": "헤이, 낸시. 나 잘 지내.",
+          "en": "Hey, Nancy. I'm doing good.",
+          "ipa": "/heɪ ˈnænsi: aɪm ˈdu:ɪŋ ɡʊd/",
+          "start": 720.434,
+          "end": 722.315,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-b8db418ef4e444e7",
+          "ko": "너 오늘 정말 멋져 보여.",
+          "en": "You look gorgeous today.",
+          "ipa": "/ju: lʊk ˈɡɔ:rdʒəs təˈdeɪ/",
+          "start": 722.575,
+          "end": 724.096,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-9966f4c25d479564",
+          "ko": "고마워.",
+          "en": "Thank you.",
+          "ipa": "/θæŋk ju:/",
+          "start": 724.356,
+          "end": 725.437,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-eb57c8894afde196",
+          "ko": "너도 정말 아름다워 보여.",
+          "en": "You look so beautiful.",
+          "ipa": "/ju: lʊk soʊ ˈbju:təfəl/",
+          "start": 725.697,
+          "end": 728.156,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-4f52496a54daa468",
+          "ko": "새 직장은 어떻게 되어 가?",
+          "en": "How is your new job going?",
+          "ipa": "/haʊ ɪz jɔ:r nu: dʒɑ:b ˈɡoʊɪŋ/",
+          "start": 728.416,
+          "end": 730.396,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-c8bf4148e37410ed",
+          "ko": "완전 좋아.",
+          "en": "I love it.",
+          "ipa": "/aɪ lʌv ɪt/",
+          "start": 730.656,
+          "end": 731.806,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-7ee9a21662fafa26",
+          "ko": "정말 만족해.",
+          "en": "I can't complain.",
+          "ipa": "/aɪ kænt kəmˈpleɪn/",
+          "start": 732.066,
+          "end": 733.346,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-d5042ac73a61855e",
+          "ko": "사람들이 정말 친절하고 도움을 많이 줘.",
+          "en": "People are really friendly and helpful.",
+          "ipa": "/ˈpi:pəl ɑ:r ˈɹɪli: ˈfɹendli: ənd ˈhelpfəl/",
+          "start": 733.606,
+          "end": 735.826,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-4afc8d6a120f28e4",
+          "ko": "딱히 복장 규정도 없고 상사는 융통성이 있어.",
+          "en": "There is no real dress code, and my boss is flexible.",
+          "ipa": "/ðer ɪz noʊ ɹi:l dɹes koʊd ənd maɪ bɑ:s ɪz ˈfleksəbəl/",
+          "start": 736.086,
+          "end": 739.226,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-ee5b7986ae8fcad8",
+          "ko": "전반적으로 정말 재미있는 분위기야.",
+          "en": "It's a fun atmosphere overall.",
+          "ipa": "/ɪts ə fʌn ˈætməsˌfɪr ˈoʊvərˌɑ:l/",
+          "start": 739.486,
+          "end": 741.386,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-089a54f3732fd035",
+          "ko": "네가 즐기고 있다니 좋다!",
+          "en": "I'm glad you're enjoying it!",
+          "ipa": "/aɪm ɡlæd jʊɹ ˌenˈdʒɔɪɪŋ ɪt/",
+          "start": 741.646,
+          "end": 743.376,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-d8673be89e699685",
+          "ko": "있잖아.",
+          "en": "You know what?",
+          "ipa": "/ju: noʊ wʌt/",
+          "start": 743.636,
+          "end": 744.516,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-1700440986814028",
+          "ko": "나는 매일 정장을 입어야 해서 사실 부러워.",
+          "en": "I'm actually jealous because I have to wear a suit every day.",
+          "ipa": "/aɪm ˈækˌtʃu:əli: ˈdʒeləs bɪˈkɑ:z aɪ hæv tu: wer ə su:t ˈevəri: deɪ/",
+          "start": 744.776,
+          "end": 747.696,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-a0e2455ecb7cabcd",
+          "ko": "정장을 입는 게 필수인데 정말 불편해.",
+          "en": "It's required, and it's so uncomfortable.",
+          "ipa": "/ɪts ɹi:ˈkwaɪərd ənd ɪts soʊ ənˈkʌmfərtəbəl/",
+          "start": 747.956,
+          "end": 750.356,
+          "group": "회사 이야기"
+        },
+        {
+          "id": "ch06-audio-1923cf87b82337bc",
+          "ko": "헤이, 폴리나. 바빠?",
+          "en": "Hey, Paulina. Are you busy?",
+          "ipa": "/heɪ ˌpɑ:ˈli:nə ɑ:r ju: ˈbɪzi:/",
+          "start": 750.616,
+          "end": 753.092,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-604742ed0dd410e0",
+          "ko": "아니. 무슨 일이야?",
+          "en": "Nope. What's up?",
+          "ipa": "/noʊp wʌts ʌp/",
+          "start": 753.352,
+          "end": 754.932,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-ef121d9fde35ff97",
+          "ko": "아까 전화했는데 연락이 안 돼서.",
+          "en": "I called you earlier and couldn't get ahold of you.",
+          "ipa": "/aɪ kɑ:ld ju: ˈɜ:rli:ər ənd ˈkʊdənt ɡet əˈhoʊld ʌv ju:/",
+          "start": 755.192,
+          "end": 758.142,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-4043b7cfd1757856",
+          "ko": "너한테 부재중 전화 온 거 봤어.",
+          "en": "I saw I had a missed call from you.",
+          "ipa": "/aɪ sɑ: aɪ hæd ə mɪst kɑ:l fɹʌm ju:/",
+          "start": 758.402,
+          "end": 760.972,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-657d18156d2632b4",
+          "ko": "다시 전화한다는 걸 완전 깜빡했어.",
+          "en": "I totally forgot to call you back.",
+          "ipa": "/aɪ ˈtoʊtəli: fərˈɡɑ:t tu: kɑ:l ju: bæk/",
+          "start": 761.232,
+          "end": 763.212,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-e01e7dbc3b0f17b0",
+          "ko": "진짜 미안해.",
+          "en": "I'm so sorry.",
+          "ipa": "/aɪm soʊ ˈsɑ:ri:/",
+          "start": 763.472,
+          "end": 764.822,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-7bb35e37f413abaa",
+          "ko": "괜찮아.",
+          "en": "It's okay.",
+          "ipa": "/ɪts ˌoʊˈkeɪ/",
+          "start": 765.082,
+          "end": 766.062,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-f3ca2f92f61d1a6f",
+          "ko": "우리 지금 잠깐 얘기할 수 있어?",
+          "en": "Can we talk for a minute now?",
+          "ipa": "/kən wi: tɑ:k fɔ:r ə ˈmɪnət naʊ/",
+          "start": 766.322,
+          "end": 767.882,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-f087be9ff728c1d0",
+          "ko": "당연하지! 무슨 일인데?",
+          "en": "Of course! What is it about?",
+          "ipa": "/ʌv kɔ:rs wʌt ɪz ɪt əˈbaʊt/",
+          "start": 768.142,
+          "end": 770.022,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-c4fe8396b9804320",
+          "ko": "12월 15일에 남편이랑 제주도 여행을 계획하고 있거든.",
+          "en": "On December fifteenth, my husband and I are planning a trip to Jeju Island.",
+          "ipa": "/ɑ:n dɪˈsembər fɪfˈti:nθ maɪ ˈhʌzbənd ənd aɪ ɑ:r ˈplænɪŋ ə tɹɪp tu: ˈdʒeˌdʒu: ˈaɪlənd/",
+          "start": 770.282,
+          "end": 774.562,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-bea26ffadbc07a5c",
+          "ko": "너희도 같이 갈 수 있지 않을까 했어.",
+          "en": "I was thinking maybe you guys could join us.",
+          "ipa": "/aɪ wɑ:z ˈθɪŋkɪŋ ˈmeɪbi: ju: ɡaɪz kəd dʒɔɪn ʌs/",
+          "start": 774.822,
+          "end": 777.402,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-49ac296a5bd8e3fa",
+          "ko": "완전 좋지!",
+          "en": "That's awesome!",
+          "ipa": "/ðæts ˈɑ:səm/",
+          "start": 777.662,
+          "end": 779.082,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-8b64e715e6324d3e",
+          "ko": "당연히 너희랑 같이 가고 싶지.",
+          "en": "We definitely wanna join you guys.",
+          "ipa": "/wi: ˈdefənətli: ˈwɑ:nə dʒɔɪn ju: ɡaɪz/",
+          "start": 779.342,
+          "end": 781.582,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-59036e3536b61835",
+          "ko": "남편한테 일정을 확인해 봐야겠어.",
+          "en": "I'll have to check with my husband about his schedule.",
+          "ipa": "/aɪl hæv tu: tʃek wɪð maɪ ˈhʌzbənd əˈbaʊt hɪz ˈskedʒʊl/",
+          "start": 781.842,
+          "end": 784.722,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-5e95aad8f354f966",
+          "ko": "연말에는 보통 바쁘거든.",
+          "en": "He's usually busy at the end of the year.",
+          "ipa": "/hi:z ˈju:ʒəwəli: ˈbɪzi: æt ðə end ʌv ðə jɪr/",
+          "start": 784.982,
+          "end": 787.462,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-4d334f83419b3d0c",
+          "ko": "그렇구나. 물어보고 알려줘.",
+          "en": "I see. Please ask him and let me know.",
+          "ipa": "/aɪ si: pli:z æsk hɪm ənd let mi: noʊ/",
+          "start": 787.722,
+          "end": 790.582,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-fd861e4d74dfe65f",
+          "ko": "내일까지 알려줄게. 괜찮지?",
+          "en": "I'll let you know by tomorrow, is that okay?",
+          "ipa": "/aɪl let ju: noʊ baɪ təˈmɑ:rˌoʊ ɪz ðæt ˌoʊˈkeɪ/",
+          "start": 790.842,
+          "end": 794.578,
+          "group": "같이 여행 가자고 할 때"
+        },
+        {
+          "id": "ch06-audio-15650d6b22e4dd94",
+          "ko": "나한테 전화나 문자 해도 돼.",
+          "en": "You can call or text me.",
+          "ipa": "/ju: kən kɑ:l ɔ:r tekst mi:/",
+          "start": 794.838,
+          "end": 797.176,
+          "group": "같이 여행 가자고 할 때"
+        }
+      ]
+    },
+    {
+      "id": "ch09",
+      "title": "HAVE BEEN 정리",
+      "cards": [
+        {
+          "id": "ch09-audio-5ba430af2d6c4cec",
+          "ko": "우리 결혼한 지 이제 6년 됐어.",
+          "en": "We've been married for six years now.",
+          "ipa": "/wi:v bɪn ˈmeri:d fɔ:r sɪks jɪrz naʊ/",
+          "start": 798.189,
+          "end": 801.465,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-60b0ff61868884de",
+          "ko": "나 2주째 집에만 있어.",
+          "en": "I've been home for two weeks.",
+          "ipa": "/aɪv bɪn hoʊm fɔ:r tu: wi:ks/",
+          "start": 801.725,
+          "end": 804.249,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-72b09a4fe26bba88",
+          "ko": "나는 평생 클래식 음악에 관심이 있었어.",
+          "en": "I've been interested in classical music all my life.",
+          "ipa": "/aɪv bɪn ˈɪntɹəstɪd ɪn ˈklæsɪkəl ˈmju:zɪk ɑ:l maɪ laɪf/",
+          "start": 804.509,
+          "end": 808.277,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-3ef0703c4df4e79b",
+          "ko": "여기서 지금 5년째 일하고 있어요.",
+          "en": "I've been working here for five years now.",
+          "ipa": "/aɪv bɪn ˈwɜ:rkɪŋ hi:r fɔ:r faɪv jɪrz naʊ/",
+          "start": 808.537,
+          "end": 811.595,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-f11d076002cdf3df",
+          "ko": "우리 사귄 지 한 달 정도 됐어.",
+          "en": "We've been dating for about a month.",
+          "ipa": "/wi:v bɪn ˈdeɪtɪŋ fɔ:r əˈbaʊt ə mʌnθ/",
+          "start": 811.855,
+          "end": 814.674,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-104788b0d22e994d",
+          "ko": "영어 가르친 지 정말 오래됐어요. 한 10년 정도요.",
+          "en": "I've been teaching English for a long, long time, like ten years.",
+          "ipa": "/aɪv bɪn ˈti:tʃɪŋ ˈɪŋɡlɪʃ fɔ:r ə lɑ:ŋ lɑ:ŋ taɪm laɪk ten jɪrz/",
+          "start": 814.934,
+          "end": 820.629,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-2fb0e8dc9fd7cde5",
+          "ko": "그들은 오랫동안 우리와 함께해 왔어.",
+          "en": "They've been with us for a long time.",
+          "ipa": "/ðeɪv bɪn wɪð ʌs fɔ:r ə lɑ:ŋ taɪm/",
+          "start": 820.889,
+          "end": 823.146,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-f8ed479aea57c936",
+          "ko": "우린 그 점에 감사해.",
+          "en": "We appreciate that.",
+          "ipa": "/wi: əˈpɹi:ʃi:ˌeɪt ðæt/",
+          "start": 823.406,
+          "end": 824.984,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-d49a3a02cbc6a86c",
+          "ko": "넌 계속 그 말만 해 왔잖아.",
+          "en": "You've been saying that forever.",
+          "ipa": "/ju:v bɪn ˈseɪɪŋ ðæt fərˈevər/",
+          "start": 825.244,
+          "end": 827.185,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-f700fa3bd1b23c59",
+          "ko": "나한테 그냥 솔직해질 순 없어?",
+          "en": "Can't you just be honest with me?",
+          "ipa": "/kænt ju: dʒʌst bi: ˈɑ:nəst wɪð mi:/",
+          "start": 827.445,
+          "end": 830.205,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-d64017a995c199b4",
+          "ko": "너 한동안 계속 기침하네.",
+          "en": "You've been coughing for quite a while.",
+          "ipa": "/ju:v bɪn ˈkɑ:fɪŋ fɔ:r kwaɪt ə waɪl/",
+          "start": 830.465,
+          "end": 832.833,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-ae23da7e1ca84993",
+          "ko": "너 병원 가 봐야겠어.",
+          "en": "You need to go see a doctor.",
+          "ipa": "/ju: ni:d tu: ɡoʊ si: ə ˈdɑ:ktər/",
+          "start": 833.093,
+          "end": 834.99,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-417c39df4ad7259a",
+          "ko": "너 혹시 담배 피워?",
+          "en": "Do you smoke?",
+          "ipa": "/də ju: smoʊk/",
+          "start": 835.25,
+          "end": 836.542,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-d1a117b1c8b324be",
+          "ko": "나 사실 담배 피운 지 1년 정도 됐어.",
+          "en": "Actually, I've been smoking for about a year.",
+          "ipa": "/ˈækˌtʃu:əli: aɪv bɪn ˈsmoʊkɪŋ fɔ:r əˈbaʊt ə jɪr/",
+          "start": 836.802,
+          "end": 839.867,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-79973328bfbdbed3",
+          "ko": "끊을 수가 없어.",
+          "en": "I can't quit.",
+          "ipa": "/aɪ kænt kwɪt/",
+          "start": 840.127,
+          "end": 842.009,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-fce79ec9d8d3c8de",
+          "ko": "지난주에 가족 여행을 갔다 왔어.",
+          "en": "I went on a family trip last week.",
+          "ipa": "/aɪ went ɑ:n ə ˈfæməli: tɹɪp læst wi:k/",
+          "start": 842.269,
+          "end": 844.739,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-527f3f0d1051903e",
+          "ko": "사진도 많이 찍고 정말 즐거웠어.",
+          "en": "I took a lot of pictures and had so much fun.",
+          "ipa": "/aɪ tʊk ə lɑ:t ʌv ˈpɪktʃərz ənd hæd soʊ mʌtʃ fʌn/",
+          "start": 844.999,
+          "end": 848.059,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-dab0999937072ff3",
+          "ko": "그런데 돌아온 뒤로 스카이프 회의 때문에 엄청 바빠.",
+          "en": "But since I got back, I've been so busy with Skype meetings.",
+          "ipa": "/bʌt sɪns aɪ ɡɑ:t bæk aɪv bɪn soʊ ˈbɪzi: wɪð skaɪp ˈmi:tɪŋz/",
+          "start": 848.319,
+          "end": 852.119,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-3801e61375809b9e",
+          "ko": "우리는 고등학교 때부터 이웃이야.",
+          "en": "We've been neighbors since high school.",
+          "ipa": "/wi:v bɪn ˈneɪbərz sɪns haɪ sku:l/",
+          "start": 852.379,
+          "end": 855.301,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-1dca74116bc4534a",
+          "ko": "나 2010년부터 계속 기부해 오고 있어.",
+          "en": "I've been donating since twenty ten.",
+          "ipa": "/aɪv bɪn ˈdoʊˌneɪtɪŋ sɪns ˈtwenti: ten/",
+          "start": 855.561,
+          "end": 858.385,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-e3ca75a34c1c13c7",
+          "ko": "하루 종일 회사에 있네!",
+          "en": "You've been at work all day!",
+          "ipa": "/ju:v bɪn æt wɜ:rk ɑ:l deɪ/",
+          "start": 858.645,
+          "end": 862.52,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-5209ba7ac9ed9a34",
+          "ko": "집에 언제 와?",
+          "en": "When are you coming home?",
+          "ipa": "/wen ɑ:r ju: ˈkʌmɪŋ hoʊm/",
+          "start": 862.78,
+          "end": 866.655,
+          "group": "대화 연습 · HAVE BEEN"
+        },
+        {
+          "id": "ch09-audio-3f0c2840c167b0a2",
+          "ko": "변호사 하신 지 얼마나 됐어요?",
+          "en": "How long have you been a lawyer?",
+          "ipa": "/haʊ lɑ:ŋ hæv ju: bɪn ə ˈlɑ:jər/",
+          "start": 866.915,
+          "end": 868.873,
+          "group": "질문하기"
+        },
+        {
+          "id": "ch09-audio-4e24158c4f2834b5",
+          "ko": "여기서 얼마나 오래 살았어요?",
+          "en": "How long have you been living here?",
+          "ipa": "/haʊ lɑ:ŋ hæv ju: bɪn ˈlɪvɪŋ hi:r/",
+          "start": 869.133,
+          "end": 870.963,
+          "group": "질문하기"
+        },
+        {
+          "id": "ch09-audio-ea03cb01b143914c",
+          "ko": "여기서 얼마나 오래 일했어요?",
+          "en": "How long have you been working here?",
+          "ipa": "/haʊ lɑ:ŋ hæv ju: bɪn ˈwɜ:rkɪŋ hi:r/",
+          "start": 871.223,
+          "end": 873.286,
+          "group": "질문하기"
+        },
+        {
+          "id": "ch09-audio-6ed6d868a84c0424",
+          "ko": "결혼한 지 얼마나 됐어?",
+          "en": "How long have you been married?",
+          "ipa": "/haʊ lɑ:ŋ hæv ju: bɪn ˈmeri:d/",
+          "start": 873.546,
+          "end": 875.391,
+          "group": "질문하기"
+        },
+        {
+          "id": "ch09-audio-1bc527a1073b0d67",
+          "ko": "통화한 지 얼마나 됐어?",
+          "en": "How long have you been on the phone?",
+          "ipa": "/haʊ lɑ:ŋ hæv ju: bɪn ɑ:n ðə foʊn/",
+          "start": 875.651,
+          "end": 877.581,
+          "group": "질문하기"
+        },
+        {
+          "id": "ch09-audio-d45894580b2c50e2",
+          "ko": "한국에 가 본 적 있어?",
+          "en": "Have you been to Korea?",
+          "ipa": "/hæv ju: bɪn tu: ˌkɔ:rˈi:ə/",
+          "start": 877.841,
+          "end": 879.564,
+          "group": "질문하기"
+        }
+      ]
+    },
+    {
+      "id": "ch11",
+      "title": "HAVE PP 정리",
+      "cards": [
+        {
+          "id": "ch11-audio-e60981fd69c61f4e",
+          "ko": "나 점심 먹었어.",
+          "en": "I've had lunch.",
+          "ipa": "/aɪv hæd lʌntʃ/",
+          "start": 880.584,
+          "end": 882.026,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-b2e9e26f02c218f5",
+          "ko": "점심 먹었어?",
+          "en": "Have you had lunch?",
+          "ipa": "/hæv ju: hæd lʌntʃ/",
+          "start": 882.286,
+          "end": 883.707,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-9027cf02c099062c",
+          "ko": "그녀를 알고 지낸 지 2년 됐어.",
+          "en": "I've known her for two years.",
+          "ipa": "/aɪv noʊn hɜ:r fɔ:r tu: jɪrz/",
+          "start": 883.967,
+          "end": 886.974,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-222aaf19f2e7c5d7",
+          "ko": "그녀를 알고 지낸 지 2년 됐어?",
+          "en": "Have you known her for two years?",
+          "ipa": "/hæv ju: noʊn hɜ:r fɔ:r tu: jɪrz/",
+          "start": 887.234,
+          "end": 890.324,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-4e697f115fd5c77f",
+          "ko": "내가 볼 땐 우리 돈 많이 벌었어.",
+          "en": "I think we've made a lot of money.",
+          "ipa": "/aɪ θɪŋk wi:v meɪd ə lɑ:t ʌv ˈmʌni:/",
+          "start": 890.584,
+          "end": 892.969,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-1ba62b0413a02b35",
+          "ko": "지금까지 돈 많이 벌었어?",
+          "en": "Have you made a lot of money?",
+          "ipa": "/hæv ju: meɪd ə lɑ:t ʌv ˈmʌni:/",
+          "start": 893.229,
+          "end": 894.926,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-9bc9a8fb3b46d0a0",
+          "ko": "나 미국에서 유학하기로 결심했어.",
+          "en": "I've decided to study abroad in the States.",
+          "ipa": "/aɪv ˌdɪˈsaɪdɪd tu: ˈstʌdi: əˈbɹɑ:d ɪn ðə steɪts/",
+          "start": 895.186,
+          "end": 898.084,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-e7ea02a28144d430",
+          "ko": "그래도 걱정되긴 하네.",
+          "en": "I'm worried though.",
+          "ipa": "/aɪm ˈwɜ:ri:d ðoʊ/",
+          "start": 898.344,
+          "end": 899.99,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-725a373619e4396e",
+          "ko": "학비나 월세 같은 데 돈이 많이 들겠지.",
+          "en": "It's gonna cost me a lot of money like tuition, rent, you know.",
+          "ipa": "/ɪts ˈɡɑ:nə kɑ:st mi: ə lɑ:t ʌv ˈmʌni: laɪk tju:ˈɪʃən ɹent ju: noʊ/",
+          "start": 900.25,
+          "end": 905.15,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-4f4d198185e45955",
+          "ko": "너 미국에서 유학하기로 결심했어?",
+          "en": "Have you decided to study abroad in the States?",
+          "ipa": "/hæv ju: ˌdɪˈsaɪdɪd tu: ˈstʌdi: əˈbɹɑ:d ɪn ðə steɪts/",
+          "start": 905.41,
+          "end": 908.288,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-200b1dd651533b1a",
+          "ko": "그래도 걱정돼?",
+          "en": "Are you worried though?",
+          "ipa": "/ɑ:r ju: ˈwɜ:ri:d ðoʊ/",
+          "start": 908.548,
+          "end": 910.088,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-7854d22f25dc4298",
+          "ko": "학비나 월세 같은 데 돈이 많이 들려나?",
+          "en": "Is it gonna cost you a lot of money like tuition, rent, stuff like that?",
+          "ipa": "/ɪz ɪt ˈɡɑ:nə kɑ:st ju: ə lɑ:t ʌv ˈmʌni: laɪk tju:ˈɪʃən ɹent stʌf laɪk ðæt/",
+          "start": 910.348,
+          "end": 915.268,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-79560c87cfca4845",
+          "ko": "나 그 영화 봤어.",
+          "en": "I've seen that movie.",
+          "ipa": "/aɪv si:n ðæt ˈmu:vi:/",
+          "start": 915.528,
+          "end": 917.134,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-14bd4bf38367f144",
+          "ko": "완전 별로야.",
+          "en": "It sucks.",
+          "ipa": "/ɪt sʌks/",
+          "start": 917.394,
+          "end": 918.354,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-889679754b2583d4",
+          "ko": "너 그 영화 본 적 있어?",
+          "en": "Have you seen that movie?",
+          "ipa": "/hæv ju: si:n ðæt ˈmu:vi:/",
+          "start": 918.614,
+          "end": 920.354,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-864479945c178d14",
+          "ko": "걔네들이 우리 사진을 허락 없이 썼어요.",
+          "en": "They've used our photos without permission.",
+          "ipa": "/ðeɪv ju:zd ˈaʊər ˈfoʊˌtoʊz wɪˈθaʊt pərˈmɪʃən/",
+          "start": 920.614,
+          "end": 923.259,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-7b7adea34d89355f",
+          "ko": "걔네를 고소해야 해요.",
+          "en": "We need to sue them.",
+          "ipa": "/wi: ni:d tu: su: ðem/",
+          "start": 923.519,
+          "end": 924.839,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-6891e5f486de67a1",
+          "ko": "걔네들이 우리 사진을 허락 없이 썼어?",
+          "en": "Have they used our photos without permission?",
+          "ipa": "/hæv ðeɪ ju:zd ˈaʊər ˈfoʊˌtoʊz wɪˈθaʊt pərˈmɪʃən/",
+          "start": 925.099,
+          "end": 927.834,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-b274bef5c05dff20",
+          "ko": "우리 걔네를 고소해야 될까?",
+          "en": "Do we need to sue them?",
+          "ipa": "/də wi: ni:d tu: su: ðem/",
+          "start": 928.094,
+          "end": 929.648,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-c42748c4f6a9c709",
+          "ko": "그분들은 파리로 떠났어요.",
+          "en": "They've gone to Paris.",
+          "ipa": "/ðeɪv ɡɑ:n tu: ˈperɪs/",
+          "start": 929.908,
+          "end": 931.655,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-5e05719608d444e3",
+          "ko": "그분들은 파리로 떠났어요?",
+          "en": "Have they gone to Paris?",
+          "ipa": "/hæv ðeɪ ɡɑ:n tu: ˈperɪs/",
+          "start": 931.915,
+          "end": 933.799,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-3f19900988995518",
+          "ko": "드디어 대출금을 다 갚았어.",
+          "en": "Finally, I've paid off all my loans.",
+          "ipa": "/ˈfaɪnəli: aɪv peɪd ɑ:f ɑ:l maɪ loʊnz/",
+          "start": 934.059,
+          "end": 936.628,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-805d028a70dbb1ca",
+          "ko": "조만간 만나서 축하해야지!",
+          "en": "We should meet up soon and celebrate!",
+          "ipa": "/wi: ʃəd mi:t ʌp su:n ənd ˈseləˌbɹeɪt/",
+          "start": 936.888,
+          "end": 939.087,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-827fcfdf15fda43e",
+          "ko": "너 드디어 대출금 다 갚았어?",
+          "en": "Have you paid off all your loans finally?",
+          "ipa": "/hæv ju: peɪd ɑ:f ɑ:l jɔ:r loʊnz ˈfaɪnəli:/",
+          "start": 939.347,
+          "end": 941.965,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-acd94c2f5b7c7bff",
+          "ko": "조만간 만나서 축하할까?",
+          "en": "Should we meet up soon and celebrate?",
+          "ipa": "/ʃəd wi: mi:t ʌp su:n ənd ˈseləˌbɹeɪt/",
+          "start": 942.225,
+          "end": 944.543,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-f244c71ec3a1f629",
+          "ko": "그 남자 낯이 익어.",
+          "en": "He looks familiar.",
+          "ipa": "/hi: lʊks fəˈmɪljər/",
+          "start": 944.803,
+          "end": 946.213,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-8d2993e87dae1904",
+          "ko": "전에 본 적 있는 것 같아.",
+          "en": "I think I've seen him before.",
+          "ipa": "/aɪ θɪŋk aɪv si:n hɪm bɪˈfɔ:r/",
+          "start": 946.473,
+          "end": 948.433,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-afc90625531ca77a",
+          "ko": "그 남자 낯이 익어?",
+          "en": "Does he look familiar?",
+          "ipa": "/dʌz hi: lʊk fəˈmɪljər/",
+          "start": 948.693,
+          "end": 950.446,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-09f4c4368e238414",
+          "ko": "그 남자를 전에 본 적 있는 것 같아?",
+          "en": "Do you think you've seen him before?",
+          "ipa": "/də ju: θɪŋk ju:v si:n hɪm bɪˈfɔ:r/",
+          "start": 950.706,
+          "end": 953.148,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-5e34fafff7d23fc5",
+          "ko": "아, 나도 그거 읽어 봤어.",
+          "en": "Oh, I've read that, too.",
+          "ipa": "/oʊ aɪv ɹed ðæt tu:/",
+          "start": 953.408,
+          "end": 955.358,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-1db9a308af96b5bb",
+          "ko": "사후 세계 이야기잖아, 맞지?",
+          "en": "It's about life after death, right?",
+          "ipa": "/ɪts əˈbaʊt laɪf ˈæftər deθ ɹaɪt/",
+          "start": 955.618,
+          "end": 957.818,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-116d06bc4d936bf4",
+          "ko": "아, 너도 그거 읽어 봤어?",
+          "en": "Oh, have you read that, too?",
+          "ipa": "/oʊ hæv ju: ɹed ðæt tu:/",
+          "start": 958.078,
+          "end": 960.228,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-fe760246aeac8cb5",
+          "ko": "사후 세계 이야기야?",
+          "en": "Is it about life after death?",
+          "ipa": "/ɪz ɪt əˈbaʊt laɪf ˈæftər deθ/",
+          "start": 960.488,
+          "end": 962.408,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-2e56b419e6ff486a",
+          "ko": "예전에 남자친구한테 소리 질러 본 적 있어.",
+          "en": "I've yelled at my boyfriend before.",
+          "ipa": "/aɪv jeld æt maɪ ˈbɔɪˌfɹend bɪˈfɔ:r/",
+          "start": 962.668,
+          "end": 964.984,
+          "group": "대화 연습 · HAVE PP"
+        },
+        {
+          "id": "ch11-audio-14c8a47cee9bed3d",
+          "ko": "남자친구한테 소리 질러 본 적 있어?",
+          "en": "Have you ever yelled at your boyfriend before?",
+          "ipa": "/hæv ju: ˈevər jeld æt jɔ:r ˈbɔɪˌfɹend bɪˈfɔ:r/",
+          "start": 965.244,
+          "end": 967.866,
+          "group": "대화 연습 · HAVE PP"
+        }
+      ]
+    },
+    {
+      "id": "ch13",
+      "title": "SHOULD’VE",
+      "cards": [
+        {
+          "id": "ch13-audio-03c92c58f202813a",
+          "ko": "나 거기 가야 돼.",
+          "en": "I should be there.",
+          "ipa": "/aɪ ʃəd bi: ðer/",
+          "start": 968.882,
+          "end": 970.269,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-6a7decfb74f19b6e",
+          "ko": "나 거기 갔어야 했는데.",
+          "en": "I should've been there.",
+          "ipa": "/aɪ ˈʃʊdəv bɪn ðer/",
+          "start": 970.529,
+          "end": 972.135,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-2807f35b36f4f804",
+          "ko": "와, 댄서가 됐어야 했는데!",
+          "en": "Wow, she should've been a dancer!",
+          "ipa": "/waʊ ʃi: ˈʃʊdəv bɪn ə ˈdænsər/",
+          "start": 972.395,
+          "end": 975.945,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-24c84f300b84ed1c",
+          "ko": "일하는 대신 공부하고 있어야지.",
+          "en": "You should be studying, not working.",
+          "ipa": "/ju: ʃəd bi: ˈstʌdi:ɪŋ nɑ:t ˈwɜ:rkɪŋ/",
+          "start": 976.205,
+          "end": 978.907,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-8f4cb92929a1fdd0",
+          "ko": "일하는 대신 공부하고 있었어야지.",
+          "en": "You should've been studying, not working.",
+          "ipa": "/ju: ˈʃʊdəv bɪn ˈstʌdi:ɪŋ nɑ:t ˈwɜ:rkɪŋ/",
+          "start": 979.167,
+          "end": 982.947,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-ea8f6971f22a8e7c",
+          "ko": "그는 지금 자고 있어야 돼.",
+          "en": "He should be in bed now.",
+          "ipa": "/hi: ʃəd bi: ɪn bed naʊ/",
+          "start": 983.207,
+          "end": 985.437,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-1105b77b4501175a",
+          "ko": "그는 자고 있었어야 했어.",
+          "en": "He should've been in bed.",
+          "ipa": "/hi: ˈʃʊdəv bɪn ɪn bed/",
+          "start": 985.697,
+          "end": 987.831,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-d4d483b3005b12fb",
+          "ko": "좀 더 참을성을 가져야 해.",
+          "en": "You should be more patient.",
+          "ipa": "/ju: ʃəd bi: mɔ:r ˈpeɪʃənt/",
+          "start": 988.091,
+          "end": 989.921,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-0f4dce443f60a987",
+          "ko": "후회할 거야.",
+          "en": "You'll regret it.",
+          "ipa": "/ju:l ɹəˈɡɹet ɪt/",
+          "start": 990.181,
+          "end": 991.761,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-a9351a7194567f0c",
+          "ko": "후회돼.",
+          "en": "I regret it.",
+          "ipa": "/aɪ ɹəˈɡɹet ɪt/",
+          "start": 992.021,
+          "end": 993.471,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-b2d7df8d4ebe414c",
+          "ko": "좀 더 참았어야 했는데.",
+          "en": "I should've been more patient.",
+          "ipa": "/aɪ ˈʃʊdəv bɪn mɔ:r ˈpeɪʃənt/",
+          "start": 993.731,
+          "end": 998.106,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-98bf2642d3c60974",
+          "ko": "그들은 나한테 물어봐야 해.",
+          "en": "They should ask me.",
+          "ipa": "/ðeɪ ʃəd æsk mi:/",
+          "start": 998.366,
+          "end": 1000.153,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-e30f5d004d5cfd69",
+          "ko": "그들은 나한테 물어봤어야 해.",
+          "en": "They should've asked me.",
+          "ipa": "/ðeɪ ˈʃʊdəv æskt mi:/",
+          "start": 1000.413,
+          "end": 1002.481,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-6c36aacd07df0cd6",
+          "ko": "그는 네 말을 들어야 해.",
+          "en": "He should listen to you.",
+          "ipa": "/hi: ʃəd ˈlɪsən tu: ju:/",
+          "start": 1002.741,
+          "end": 1004.681,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-594bc693d8bc66ca",
+          "ko": "그는 네 말을 들었어야 했어.",
+          "en": "He should've listened to you.",
+          "ipa": "/hi: ˈʃʊdəv ˈlɪsənd tu: ju:/",
+          "start": 1004.941,
+          "end": 1007.111,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-d672692ee59af208",
+          "ko": "좀 더 큰 그림을 봐야겠어.",
+          "en": "I should think big.",
+          "ipa": "/aɪ ʃəd θɪŋk bɪɡ/",
+          "start": 1007.371,
+          "end": 1009.336,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-2a03592380297ac1",
+          "ko": "좀 더 큰 그림을 봤어야 했어.",
+          "en": "I should've thought bigger.",
+          "ipa": "/aɪ ˈʃʊdəv θɑ:t ˈbɪɡər/",
+          "start": 1009.596,
+          "end": 1011.605,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-fc0c5e014acc9910",
+          "ko": "돈을 더 모아야겠다.",
+          "en": "I should save more money.",
+          "ipa": "/aɪ ʃəd seɪv mɔ:r ˈmʌni:/",
+          "start": 1011.865,
+          "end": 1014.014,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-ec57947e4a632031",
+          "ko": "기회가 있었을 때 돈을 더 모았어야 했어.",
+          "en": "I should've saved more money when I had the chance.",
+          "ipa": "/aɪ ˈʃʊdəv seɪvd mɔ:r ˈmʌni: wen aɪ hæd ðə tʃæns/",
+          "start": 1014.274,
+          "end": 1017.449,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-6d12f2140be7bddf",
+          "ko": "시험 전에 필기한 내용을 살펴봐야 해.",
+          "en": "We should go over the notes before the test.",
+          "ipa": "/wi: ʃəd ɡoʊ ˈoʊvər ðə noʊts bɪˈfɔ:r ðə test/",
+          "start": 1017.709,
+          "end": 1020.883,
+          "group": "SHOULD와 SHOULD’VE"
+        },
+        {
+          "id": "ch13-audio-24103b58ddd24a05",
+          "ko": "시험 전에 필기한 걸 봤어야 한다고 했잖아!",
+          "en": "I said we should've gone over the notes before the test!",
+          "ipa": "/aɪ sed wi: ˈʃʊdəv ɡɑ:n ˈoʊvər ðə noʊts bɪˈfɔ:r ðə test/",
+          "start": 1021.143,
+          "end": 1024.945,
+          "group": "SHOULD와 SHOULD’VE"
+        }
+      ]
+    },
+    {
+      "id": "ch14",
+      "title": "영화, 드라마, 뉴스 속 SHOULD’VE",
+      "cards": [
+        {
+          "id": "ch14-audio-0f4a9333a789b66b",
+          "ko": "이번 주 안식일에 사람들을 초대할래?",
+          "en": "You wanna invite people over for Shabbat this week?",
+          "ipa": "/ju: ˈwɑ:nə ˌɪnˈvaɪt ˈpi:pəl ˈoʊvər fɔ:r ʃəˈbɑ:t ðɪs wi:k/",
+          "start": 1025.964,
+          "end": 1028.887,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-16e1f299829ecc41",
+          "ko": "좋아.",
+          "en": "Sure.",
+          "ipa": "/ʃʊɹ/",
+          "start": 1029.147,
+          "end": 1029.967,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-c8034678636c83a8",
+          "ko": "잘됐네.",
+          "en": "Great.",
+          "ipa": "/ɡɹeɪt/",
+          "start": 1030.227,
+          "end": 1031.247,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-beedeca205ae3331",
+          "ko": "어젯밤에 부모님 댁에 안 갔잖아.",
+          "en": "You didn't go to your parents' last night.",
+          "ipa": "/ju: ˈdɪdənt ɡoʊ tu: jɔ:r ˈperənts læst naɪt/",
+          "start": 1031.507,
+          "end": 1033.757,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-27d0588e161f8154",
+          "ko": "우리 거기에 얼굴을 비춰야 한다고 생각 안 해?",
+          "en": "You don't think we should make an appearance there?",
+          "ipa": "/ju: doʊnt θɪŋk wi: ʃəd meɪk æn əˈpɪrəns ðer/",
+          "start": 1034.017,
+          "end": 1036.896,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-398c2a4a4caa6155",
+          "ko": "세상은 네게 기회를 주지 않아.",
+          "en": "The world doesn't give you opportunities.",
+          "ipa": "/ðə wɜ:rld ˈdʌzənt ɡɪv ju: ˌɑ:pərˈtu:nəti:z/",
+          "start": 1037.156,
+          "end": 1039.805,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-e22b305c3c28d790",
+          "ko": "세상은 네 기회를 망가뜨리고 마음에 상처를 줘.",
+          "en": "The world destroys your opportunity and it breaks your heart.",
+          "ipa": "/ðə wɜ:rld dɪˈstɹɔɪz jɔ:r ˌɑ:pərˈtu:nəti: ənd ɪt bɹeɪks jɔ:r hɑ:rt/",
+          "start": 1040.065,
+          "end": 1044.256,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-9f86c8c5a8635b17",
+          "ko": "열 살 때 엄마 말을 들었어야 했어.",
+          "en": "I should've listened to my mother when I was ten years old.",
+          "ipa": "/aɪ ˈʃʊdəv ˈlɪsənd tu: maɪ ˈmʌðər wen aɪ wɑ:z ten jɪrz oʊld/",
+          "start": 1044.516,
+          "end": 1047.68,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-ea8444add838e6a1",
+          "ko": "엄마처럼 세상에서 숨어 지내면서 평생 TV만 봤어야 했어.",
+          "en": "I should've spent the rest of my life watching TV and hiding from the world like my mother.",
+          "ipa": "/aɪ ˈʃʊdəv spent ðə ɹest ʌv maɪ laɪf ˈwɑ:tʃɪŋ ˈti:ˈvi: ənd ˈhaɪdɪŋ fɹʌm ðə wɜ:rld laɪk maɪ ˈmʌðər/",
+          "start": 1047.94,
+          "end": 1052.547,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-0be3b34ccd8799d8",
+          "ko": "미미 얘기는 더 듣고 싶지 않아.",
+          "en": "I don't wanna hear any more about Mimi.",
+          "ipa": "/aɪ doʊnt ˈwɑ:nə hi:r ˈeni: mɔ:r əˈbaʊt ˈmi:mi:/",
+          "start": 1052.807,
+          "end": 1054.747,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-ee790721e455f20a",
+          "ko": "그녀는 틀렸어.",
+          "en": "She was wrong.",
+          "ipa": "/ʃi: wɑ:z ɹɑ:ŋ/",
+          "start": 1055.007,
+          "end": 1056.395,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-55c6c66e7c9fa9f1",
+          "ko": "어쩌면 프랭크를 강에 던지면 안 됐을지도 몰라.",
+          "en": "Maybe we shouldn't have thrown Frank in the river.",
+          "ipa": "/ˈmeɪbi: wi: ˈʃʊdənt hæv θɹoʊn fɹæŋk ɪn ðə ˈɹɪvər/",
+          "start": 1056.655,
+          "end": 1059.207,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-5bed8d39c54570f9",
+          "ko": "그의 목에 엔진 블록을 매달아 다시 떠오르지 못하게 했어야 했어.",
+          "en": "We should've tied an engine block around his neck and made sure he didn't come back up.",
+          "ipa": "/wi: ˈʃʊdəv taɪd æn ˈendʒən blɑ:k ərˈaʊnd hɪz nek ənd meɪd ʃʊɹ hi: ˈdɪdənt kʌm bæk ʌp/",
+          "start": 1059.467,
+          "end": 1064.221,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-c4c299de16b3cc92",
+          "ko": "농담이야.",
+          "en": "That's a joke.",
+          "ipa": "/ðæts ə dʒoʊk/",
+          "start": 1064.481,
+          "end": 1065.784,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-5b630e3b4304d065",
+          "ko": "그렇게 하면 안 돼.",
+          "en": "You don't get to do that.",
+          "ipa": "/ju: doʊnt ɡet tu: du: ðæt/",
+          "start": 1066.044,
+          "end": 1067.484,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-d97db60d54f8cd14",
+          "ko": "아무 일도 아닌 척하면 안 돼.",
+          "en": "You don't get to pretend that this is nothing.",
+          "ipa": "/ju: doʊnt ɡet tu: pɹi:ˈtend ðæt ðɪs ɪz ˈnʌθɪŋ/",
+          "start": 1067.744,
+          "end": 1070.024,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-f07fb6505f8a9ae9",
+          "ko": "네 말이 맞아.",
+          "en": "You're right.",
+          "ipa": "/jʊɹ ɹaɪt/",
+          "start": 1070.284,
+          "end": 1071.308,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-2dd19a520c5e5fa7",
+          "ko": "별일 아닌 게 아니야.",
+          "en": "It is not nothing.",
+          "ipa": "/ɪt ɪz nɑ:t ˈnʌθɪŋ/",
+          "start": 1071.568,
+          "end": 1073.059,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-ee957db2a524c292",
+          "ko": "훨씬 전에 너한테 말했어야 했어.",
+          "en": "And I should've told you a long time ago.",
+          "ipa": "/ənd aɪ ˈʃʊdəv toʊld ju: ə lɑ:ŋ taɪm əˈɡoʊ/",
+          "start": 1073.319,
+          "end": 1075.469,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-c5a7de47d35df91d",
+          "ko": "하지만 솔직하게 말해 보자.",
+          "en": "But let's be honest.",
+          "ipa": "/bʌt lets bi: ˈɑ:nəst/",
+          "start": 1075.729,
+          "end": 1076.989,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-ee478821ac7f1ef6",
+          "ko": "나와 정말 행복했던 적이 있어?",
+          "en": "Were you ever really happy with me?",
+          "ipa": "/wɜ:r ju: ˈevər ˈɹɪli: ˈhæpi: wɪð mi:/",
+          "start": 1077.249,
+          "end": 1079.122,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-7e79044c89011344",
+          "ko": "난 충분히 행복했어.",
+          "en": "I was happy enough.",
+          "ipa": "/aɪ wɑ:z ˈhæpi: ɪˈnʌf/",
+          "start": 1079.382,
+          "end": 1080.894,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-f19f2de9fccfaca2",
+          "ko": "우린 평범하다고 생각했어.",
+          "en": "I thought we were normal.",
+          "ipa": "/aɪ θɑ:t wi: wɜ:r ˈnɔ:rməl/",
+          "start": 1081.154,
+          "end": 1082.794,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-5d224c3dbe9ea6af",
+          "ko": "다른 사람들과 다를 바 없다고 생각했어.",
+          "en": "I thought we were like everybody else.",
+          "ipa": "/aɪ θɑ:t wi: wɜ:r laɪk ˈevɹi:ˌbɑ:di: els/",
+          "start": 1083.054,
+          "end": 1085.054,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-ff37ca522908ed54",
+          "ko": "이게 사는 거라고 생각했어.",
+          "en": "I thought this was life.",
+          "ipa": "/aɪ θɑ:t ðɪs wɑ:z laɪf/",
+          "start": 1085.314,
+          "end": 1086.754,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-dd28a99bc4815212",
+          "ko": "너 없이 잔 게 언제였는지 기억이 안 나.",
+          "en": "I can't remember the last time I've slept without you.",
+          "ipa": "/aɪ kænt ɹɪˈmembər ðə læst taɪm aɪv slept wɪˈθaʊt ju:/",
+          "start": 1087.014,
+          "end": 1090.093,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-173dea006c219729",
+          "ko": "이리 와.",
+          "en": "Come here.",
+          "ipa": "/kʌm hi:r/",
+          "start": 1090.353,
+          "end": 1091.233,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-e898c03108038981",
+          "ko": "네게 상처를 줘서 너무 싫어.",
+          "en": "I hate that I hurt you.",
+          "ipa": "/aɪ heɪt ðæt aɪ hɜ:rt ju:/",
+          "start": 1091.493,
+          "end": 1093.393,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-68667095f799f2dc",
+          "ko": "난 정말로 널 사랑해.",
+          "en": "I really do love you.",
+          "ipa": "/aɪ ˈɹɪli: du: lʌv ju:/",
+          "start": 1093.653,
+          "end": 1095.303,
+          "group": "영상 속 SHOULD’VE"
+        },
+        {
+          "id": "ch14-audio-037ca30d143a9da0",
+          "ko": "아이러니하지 않아?",
+          "en": "Ironic, isn't it?",
+          "ipa": "/aɪˈɹɑ:nɪk ˈɪzənt ɪt/",
+          "start": 1095.563,
+          "end": 1097.347,
+          "group": "영상 속 SHOULD’VE"
+        }
+      ]
+    },
+    {
+      "id": "ch15",
+      "title": "COULD’VE, WOULD’VE, MUST’VE",
+      "cards": [
+        {
+          "id": "ch15-audio-33622a9ae23acb01",
+          "ko": "훨씬 전에 나한테 말할 수도 있었잖아.",
+          "en": "You could've told me a long time ago.",
+          "ipa": "/ju: ˈkʊdəv toʊld mi: ə lɑ:ŋ taɪm əˈɡoʊ/",
+          "start": 1098.381,
+          "end": 1100.441,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-c77211d1ebbb7e1a",
+          "ko": "훨씬 전에 나한테 말했어야 했잖아.",
+          "en": "You should've told me a long time ago.",
+          "ipa": "/ju: ˈʃʊdəv toʊld mi: ə lɑ:ŋ taɪm əˈɡoʊ/",
+          "start": 1100.701,
+          "end": 1102.764,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-c7010584f289ad86",
+          "ko": "우린 함께 행복할 수도 있었어.",
+          "en": "We could've been happy together.",
+          "ipa": "/wi: ˈkʊdəv bɪn ˈhæpi: təˈɡeðər/",
+          "start": 1103.024,
+          "end": 1105.05,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-35b1ec0e5c8cf834",
+          "ko": "우린 함께 행복했어야 했어.",
+          "en": "We should've been happy together.",
+          "ipa": "/wi: ˈʃʊdəv bɪn ˈhæpi: təˈɡeðər/",
+          "start": 1105.31,
+          "end": 1107.348,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-d53377c3471804f1",
+          "ko": "그랬다면 우린 함께 행복했을 거야.",
+          "en": "We would've been happy together.",
+          "ipa": "/wi: ˈwʊdəv bɪn ˈhæpi: təˈɡeðər/",
+          "start": 1107.608,
+          "end": 1109.816,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-379a244a62218ab0",
+          "ko": "알레르기가 있다고 왜 말 안 했어?",
+          "en": "Why didn't you tell me you have allergies?",
+          "ipa": "/waɪ ˈdɪdənt ju: tel mi: ju: hæv ˈælərdʒi:z/",
+          "start": 1110.076,
+          "end": 1112.197,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-ef1c1de450b3dd37",
+          "ko": "다른 걸 시켰을 텐데!",
+          "en": "I would've gotten something else!",
+          "ipa": "/aɪ ˈwʊdəv ˈɡɑ:tən ˈsʌmθɪŋ els/",
+          "start": 1112.457,
+          "end": 1114.396,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-5aaa73e849b2f220",
+          "ko": "다른 걸 시킬 수도 있었잖아.",
+          "en": "I could've gotten something else.",
+          "ipa": "/aɪ ˈkʊdəv ˈɡɑ:tən ˈsʌmθɪŋ els/",
+          "start": 1114.656,
+          "end": 1116.536,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-07701ccba8e9081a",
+          "ko": "너 배고프겠구나.",
+          "en": "You must be hungry.",
+          "ipa": "/ju: mʌst bi: ˈhʌŋɡɹi:/",
+          "start": 1116.796,
+          "end": 1118.44,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-1f50b9c6cbe56438",
+          "ko": "비행기에 10시간이나 타고 있었구나.",
+          "en": "You were on a plane for ten hours.",
+          "ipa": "/ju: wɜ:r ɑ:n ə pleɪn fɔ:r ten ˈaʊərz/",
+          "start": 1118.7,
+          "end": 1121.076,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-8effed8604d09c82",
+          "ko": "너 정말 피곤하겠다.",
+          "en": "You must be very tired.",
+          "ipa": "/ju: mʌst bi: ˈveri: ˈtaɪərd/",
+          "start": 1121.336,
+          "end": 1123.326,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-817d398e1067b156",
+          "ko": "긴 비행 후에 정말 피곤했겠구나.",
+          "en": "You must've been very tired after the long flight.",
+          "ipa": "/ju: ˈmʌstɪv bɪn ˈveri: ˈtaɪərd ˈæftər ðə lɑ:ŋ flaɪt/",
+          "start": 1123.586,
+          "end": 1126.424,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-18bb4eef33ff3f21",
+          "ko": "더 안 좋을 수도 있었어.",
+          "en": "It could've been worse.",
+          "ipa": "/ɪt ˈkʊdəv bɪn wɜ:rs/",
+          "start": 1126.684,
+          "end": 1128.306,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-82601539fea26723",
+          "ko": "그랬다면 더 안 좋았을 거야.",
+          "en": "It would've been worse.",
+          "ipa": "/ɪt ˈwʊdəv bɪn wɜ:rs/",
+          "start": 1128.566,
+          "end": 1130.212,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-5b8098e021f55d2e",
+          "ko": "정말 그 면접을 통과하고 싶었다면 준비했어야지.",
+          "en": "You should've been prepared if you really wanted to pass that interview.",
+          "ipa": "/ju: ˈʃʊdəv bɪn pɹi:ˈperd ɪf ju: ˈɹɪli: ˈwɑ:ntɪd tu: pæs ðæt ˈɪntərˌvju:/",
+          "start": 1130.472,
+          "end": 1134.811,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-47d40eb54b74ad78",
+          "ko": "면접 잘 봤어?",
+          "en": "You did well in the interview?",
+          "ipa": "/ju: dɪd wel ɪn ðə ˈɪntərˌvju:/",
+          "start": 1135.071,
+          "end": 1137.742,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-5aa5c6231aade132",
+          "ko": "완전 잘 봤다고?",
+          "en": "You killed it?",
+          "ipa": "/ju: kɪld ɪt/",
+          "start": 1138.002,
+          "end": 1139.462,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-bae4eb25702abe4c",
+          "ko": "모든 질문에 대비했었겠구나.",
+          "en": "You must've been prepared for all the questions.",
+          "ipa": "/ju: ˈmʌstɪv bɪn pɹi:ˈperd fɔ:r ɑ:l ðə ˈkwestʃənz/",
+          "start": 1139.722,
+          "end": 1143.562,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-293b56d2d8320cb1",
+          "ko": "그럴 수 있었다면 더 오래 있었을 거야.",
+          "en": "I would've stayed longer if I could.",
+          "ipa": "/aɪ ˈwʊdəv steɪd ˈlɑ:ŋɡər ɪf aɪ kʊd/",
+          "start": 1143.822,
+          "end": 1146.089,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-23a0707d93bf5f10",
+          "ko": "너희 더 오래 있다 갔어야지.",
+          "en": "You guys should've stayed longer.",
+          "ipa": "/ju: ɡaɪz ˈʃʊdəv steɪd ˈlɑ:ŋɡər/",
+          "start": 1146.349,
+          "end": 1148.233,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-63c0079ad4bdafb4",
+          "ko": "너희와 더 많은 시간을 보냈다면 좋았을 텐데.",
+          "en": "We would've been happy to spend more time with you.",
+          "ipa": "/wi: ˈwʊdəv bɪn ˈhæpi: tu: spend mɔ:r taɪm wɪð ju:/",
+          "start": 1148.493,
+          "end": 1151.09,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-16b90e68ad8714b6",
+          "ko": "차 막히는 것 좀 봐.",
+          "en": "Look at the traffic.",
+          "ipa": "/lʊk æt ðə ˈtɹæfɪk/",
+          "start": 1151.35,
+          "end": 1152.766,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-2843e1c8f5a727bf",
+          "ko": "우리 더 일찍 나올 수도 있었잖아. 난 그러고 싶다고 했고.",
+          "en": "We could've left earlier, and I said I wanted to.",
+          "ipa": "/wi: ˈkʊdəv left ˈɜ:rli:ər ənd aɪ sed aɪ ˈwɑ:ntɪd tu:/",
+          "start": 1153.026,
+          "end": 1155.726,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-076b9f9c59038081",
+          "ko": "우리 더 일찍 나왔어야 해.",
+          "en": "We should've left earlier.",
+          "ipa": "/wi: ˈʃʊdəv left ˈɜ:rli:ər/",
+          "start": 1155.986,
+          "end": 1157.386,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-7ec8c42585b0be56",
+          "ko": "이미 출퇴근 시간이야.",
+          "en": "It's already rush hour.",
+          "ipa": "/ɪts ɑ:lˈɹedi: ɹʌʃ ˈaʊər/",
+          "start": 1157.646,
+          "end": 1159.335,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-84fa905e16a8f2da",
+          "ko": "정말 힘든 시간을 보내고 있었겠구나.",
+          "en": "You must've been having a really tough time.",
+          "ipa": "/ju: ˈmʌstɪv bɪn ˈhævɪŋ ə ˈɹɪli: tʌf taɪm/",
+          "start": 1159.595,
+          "end": 1162.232,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-4a4682d4605ec922",
+          "ko": "나한테 도움을 청했어야지.",
+          "en": "You should've asked me for help.",
+          "ipa": "/ju: ˈʃʊdəv æskt mi: fɔ:r help/",
+          "start": 1162.492,
+          "end": 1164.732,
+          "group": "과거 가능성·가정·확신"
+        },
+        {
+          "id": "ch15-audio-eda6832ba56f3bb6",
+          "ko": "나한테 도움을 청할 수도 있었잖아.",
+          "en": "You could've asked me for help.",
+          "ipa": "/ju: ˈkʊdəv æskt mi: fɔ:r help/",
+          "start": 1164.992,
+          "end": 1169.261,
+          "group": "과거 가능성·가정·확신"
+        }
+      ]
+    },
+    {
+      "id": "ch17",
+      "title": "길게 말하는 방법 I",
+      "cards": [
+        {
+          "id": "ch17-audio-d89b673b0b5d35da",
+          "ko": "이건 내가 모는 차랑 아주 비슷해.",
+          "en": "This is very similar to the car I drive.",
+          "ipa": "/ðɪs ɪz ˈveri: ˈsɪmələr tu: ðə kɑ:r aɪ dɹaɪv/",
+          "start": 1170.274,
+          "end": 1174.054,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-6d8757a057965798",
+          "ko": "더는 필요 없는 물건은 버려야 해.",
+          "en": "We have to throw stuff away we don't need anymore.",
+          "ipa": "/wi: hæv tu: θɹoʊ stʌf əˈweɪ wi: doʊnt ni:d ˌeni:ˈmɔ:r/",
+          "start": 1174.314,
+          "end": 1177.714,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-04a5098e2a433069",
+          "ko": "지난 목요일에 갔던 곳 기억나?",
+          "en": "Do you remember that place we went to last Thursday?",
+          "ipa": "/də ju: ɹɪˈmembər ðæt pleɪs wi: went tu: læst ˈθɜ:rzˌdeɪ/",
+          "start": 1177.974,
+          "end": 1181.584,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-da86149245461b3d",
+          "ko": "며칠 전 밤에 잃어버린 돈 찾았어?",
+          "en": "Did you find the money you lost the other night?",
+          "ipa": "/dɪd ju: faɪnd ðə ˈmʌni: ju: lɑ:st ðə ˈʌðər naɪt/",
+          "start": 1181.844,
+          "end": 1184.114,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-5331bcd74c28969d",
+          "ko": "이게 내가 얘기했던 책이야.",
+          "en": "This is the book I told you about.",
+          "ipa": "/ðɪs ɪz ðə bʊk aɪ toʊld ju: əˈbaʊt/",
+          "start": 1184.374,
+          "end": 1186.467,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-d161c7002699dea6",
+          "ko": "이게 내가 포토샵으로 작업 중인 사진이야.",
+          "en": "This is the picture I've been working on in Photoshop.",
+          "ipa": "/ðɪs ɪz ðə ˈpɪktʃər aɪv bɪn ˈwɜ:rkɪŋ ɑ:n ɪn ˈfoʊˌtoʊˌʃɑ:p/",
+          "start": 1186.727,
+          "end": 1189.307,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-1f1db013e710a5ab",
+          "ko": "어떤 사람들은 네가 보여 준 영상을 보고 그냥 웹캠일 뿐이라고 생각했을지도 몰라.",
+          "en": "Some people might've looked at the video you showed and thought, well, that's just a webcam.",
+          "ipa": "/sʌm ˈpi:pəl ˈmaɪtəv lʊkt æt ðə ˈvɪdi:oʊ ju: ʃoʊd ənd θɑ:t wel ðæts dʒʌst ə ˈwebˌkæm/",
+          "start": 1189.567,
+          "end": 1195.457,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-43aa96eafc8c8b8e",
+          "ko": "그게 뭐가 특별해?",
+          "en": "What's special about it?",
+          "ipa": "/wʌts ˈspeʃəl əˈbaʊt ɪt/",
+          "start": 1195.717,
+          "end": 1197.46,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        },
+        {
+          "id": "ch17-audio-1289b295c976df3c",
+          "ko": "우리 엄마는 그때 영어를 못하셔서 한국어로 소통할 수 있는 의사에게 나를 데려가기로 하셨어.",
+          "en": "My mom didn't speak English back then, so she decided to take me to a doctor she could communicate with in Korean.",
+          "ipa": "/maɪ mɑ:m ˈdɪdənt spi:k ˈɪŋɡlɪʃ bæk ðen soʊ ʃi: ˌdɪˈsaɪdɪd tu: teɪk mi: tu: ə ˈdɑ:ktər ʃi: kəd kəˈmju:nəˌkeɪt wɪð ɪn ˌkɔ:rˈi:ən/",
+          "start": 1197.72,
+          "end": 1205.45,
+          "group": "길게 말하기 · 명사 뒤에 덧붙이기"
+        }
+      ]
+    },
+    {
+      "id": "ch19",
+      "title": "길게 말하는 방법 II",
+      "cards": [
+        {
+          "id": "ch19-audio-530c8933424e727b",
+          "ko": "이 사람은 내 친구야.",
+          "en": "This is my friend.",
+          "ipa": "/ðɪs ɪz maɪ fɹend/",
+          "start": 1206.485,
+          "end": 1208.016,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-02f1eed3bb0a966f",
+          "ko": "이게 내 생각이야.",
+          "en": "This is what I think.",
+          "ipa": "/ðɪs ɪz wʌt aɪ θɪŋk/",
+          "start": 1208.276,
+          "end": 1209.905,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-6d512171106cdcdd",
+          "ko": "난 이게 마음에 들어.",
+          "en": "I love this one.",
+          "ipa": "/aɪ lʌv ðɪs wʌn/",
+          "start": 1210.165,
+          "end": 1211.716,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-5939fa534888f2ed",
+          "ko": "실례지만 이건 샌드위치가 아닌데요.",
+          "en": "Excuse me, this is not a sandwich.",
+          "ipa": "/ɪksˈkju:s mi: ðɪs ɪz nɑ:t ə ˈsændwɪtʃ/",
+          "start": 1211.976,
+          "end": 1214.314,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-f237b7184510336a",
+          "ko": "실례지만 이건 저희가 주문한 게 아닌데요.",
+          "en": "Excuse me, this is not what we ordered.",
+          "ipa": "/ɪksˈkju:s mi: ðɪs ɪz nɑ:t wʌt wi: ˈɔ:rdərd/",
+          "start": 1214.574,
+          "end": 1217.04,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-6779407305edd8e4",
+          "ko": "이해가 안 돼.",
+          "en": "I don't understand this.",
+          "ipa": "/aɪ doʊnt ˌʌndərˈstænd ðɪs/",
+          "start": 1217.3,
+          "end": 1219.668,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-46e6bb3ee7914ea4",
+          "ko": "네 말이 무슨 뜻인지 모르겠어.",
+          "en": "I don't understand what you mean.",
+          "ipa": "/aɪ doʊnt ˌʌndərˈstænd wʌt ju: mi:n/",
+          "start": 1219.928,
+          "end": 1222.22,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-99fe0106b8786c82",
+          "ko": "그 사람의 노력을 과소평가하면 안 돼.",
+          "en": "You can't underestimate his effort.",
+          "ipa": "/ju: kænt ˈʌndərˈestəˌmeɪt hɪz ˈefərt/",
+          "start": 1222.48,
+          "end": 1225.117,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-5b8d35586e80bd6f",
+          "ko": "그 사람이 이룬 걸 과소평가하면 안 돼.",
+          "en": "You can't underestimate what he achieved.",
+          "ipa": "/ju: kænt ˈʌndərˈestəˌmeɪt wʌt hi: əˈtʃi:vd/",
+          "start": 1225.377,
+          "end": 1228.049,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-5e70e31b7c374144",
+          "ko": "이 짧은 영상 하나 보자.",
+          "en": "Let's see this quick video.",
+          "ipa": "/lets si: ðɪs kwɪk ˈvɪdi:oʊ/",
+          "start": 1228.309,
+          "end": 1230.92,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-4a68780a4fff1f0b",
+          "ko": "어떻게 작동하는지 보자.",
+          "en": "Let's see how it works.",
+          "ipa": "/lets si: haʊ ɪt wɜ:rks/",
+          "start": 1231.18,
+          "end": 1233.788,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-9115c3fcffad633f",
+          "ko": "여기가 내 방이야.",
+          "en": "This is my room.",
+          "ipa": "/ðɪs ɪz maɪ ɹu:m/",
+          "start": 1234.048,
+          "end": 1235.995,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-aff2d5a4e65c99ca",
+          "ko": "여기가 내가 사람들과 회의하는 곳이야.",
+          "en": "This is where I have meetings with people.",
+          "ipa": "/ðɪs ɪz wer aɪ hæv ˈmi:tɪŋz wɪð ˈpi:pəl/",
+          "start": 1236.255,
+          "end": 1239.534,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-941362e5b2f0cd45",
+          "ko": "좋은 소식이네.",
+          "en": "That's good news.",
+          "ipa": "/ðæts ɡʊd nu:z/",
+          "start": 1239.794,
+          "end": 1241.729,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-f6497231e0abec97",
+          "ko": "그게 대법원이 했어야 하는 일이야.",
+          "en": "That's what the Supreme Court should have done.",
+          "ipa": "/ðæts wʌt ðə səˈpɹi:m kɔ:rt ʃəd hæv dʌn/",
+          "start": 1241.989,
+          "end": 1244.53,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-051981991d0934b6",
+          "ko": "나중에 전화할게.",
+          "en": "I'll call you later.",
+          "ipa": "/aɪl kɑ:l ju: ˈleɪtər/",
+          "start": 1244.79,
+          "end": 1246.664,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-0e8b368f0a976d1b",
+          "ko": "집에 도착하면 전화할게.",
+          "en": "I'll call you when I get home.",
+          "ipa": "/aɪl kɑ:l ju: wen aɪ ɡet hoʊm/",
+          "start": 1246.924,
+          "end": 1249.489,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-0ab0b848802c1e4d",
+          "ko": "나한테 사실을 말 안 할 거야?",
+          "en": "Are you not going to tell me the truth?",
+          "ipa": "/ɑ:r ju: nɑ:t ˈɡoʊɪŋ tu: tel mi: ðə tɹu:θ/",
+          "start": 1249.749,
+          "end": 1252.542,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-63cca07ac2e544a5",
+          "ko": "그가 뭘 했는지 나한테 말 안 할 거야?",
+          "en": "Are you not going to tell me what he did?",
+          "ipa": "/ɑ:r ju: nɑ:t ˈɡoʊɪŋ tu: tel mi: wʌt hi: dɪd/",
+          "start": 1252.802,
+          "end": 1255.565,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-9812d9f7d3646060",
+          "ko": "마지막 반전에 정말 놀랐어.",
+          "en": "I was very, very surprised by the twist at the end.",
+          "ipa": "/aɪ wɑ:z ˈveri: ˈveri: sərˈpɹaɪzd baɪ ðə twɪst æt ðə end/",
+          "start": 1255.825,
+          "end": 1259.972,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-cb6afce0aef74c62",
+          "ko": "내가 하는 말을 그가 너무 빨리 이해해서 정말 놀랐어.",
+          "en": "I was very, very surprised by how quickly he understood what I was saying.",
+          "ipa": "/aɪ wɑ:z ˈveri: ˈveri: sərˈpɹaɪzd baɪ haʊ ˈkwɪkli: hi: ˌʌndərˈstʊd wʌt aɪ wɑ:z ˈseɪɪŋ/",
+          "start": 1260.232,
+          "end": 1265.852,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-c4b37e79f81ad915",
+          "ko": "다 설명할 수 있어.",
+          "en": "I can explain everything.",
+          "ipa": "/aɪ kən ɪkˈspleɪn ˈevɹi:ˌθɪŋ/",
+          "start": 1266.112,
+          "end": 1268.392,
+          "group": "길게 말하기 · what, how, where, when, why"
+        },
+        {
+          "id": "ch19-audio-f042294e5aec94e7",
+          "ko": "왜 갑자기 너와 한 약속을 취소할 수밖에 없었는지 설명할 수 있어.",
+          "en": "I can explain why I had to cancel on you all of a sudden.",
+          "ipa": "/aɪ kən ɪkˈspleɪn waɪ aɪ hæd tu: ˈkænsəl ɑ:n ju: ɑ:l ʌv ə ˈsʌdən/",
+          "start": 1268.652,
+          "end": 1272.763,
+          "group": "길게 말하기 · what, how, where, when, why"
+        }
+      ]
+    },
+    {
+      "id": "ch21",
+      "title": "필수 동사 1편",
+      "cards": [
+        {
+          "id": "ch21-audio-bf5e93efd88a1476",
+          "ko": "세상에. 나 너무 당황했어.",
+          "en": "Oh, Jesus. I'm freaking out.",
+          "ipa": "/oʊ ˈdʒi:zəs aɪm ˈfɹi:kɪŋ aʊt/",
+          "start": 1273.781,
+          "end": 1277.041,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-b6c269e71a231a51",
+          "ko": "당황하지 마.",
+          "en": "Don't freak out.",
+          "ipa": "/doʊnt fɹi:k aʊt/",
+          "start": 1277.301,
+          "end": 1278.501,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-36297ced9fb49cd5",
+          "ko": "별일 아니야.",
+          "en": "It's not a big deal.",
+          "ipa": "/ɪts nɑ:t ə bɪɡ di:l/",
+          "start": 1278.761,
+          "end": 1280.721,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-abf3ce83a44da6d6",
+          "ko": "기름값이 계속 오르고 있어.",
+          "en": "Gas prices keep going up.",
+          "ipa": "/ɡæs ˈpɹaɪsəz ki:p ˈɡoʊɪŋ ʌp/",
+          "start": 1280.981,
+          "end": 1283.241,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-72f11970195bdffd",
+          "ko": "너 선을 넘었어.",
+          "en": "You've gone too far.",
+          "ipa": "/ju:v ɡɑ:n tu: fɑ:r/",
+          "start": 1283.501,
+          "end": 1285.281,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-d7d4c99948c3a71b",
+          "ko": "맥라렌으로 가는 게 좋겠어.",
+          "en": "McLaren is the one to go with.",
+          "ipa": "/məˈklerən ɪz ðə wʌn tu: ɡoʊ wɪð/",
+          "start": 1285.541,
+          "end": 1287.861,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch21-audio-1e619e02ad2d872d",
+          "ko": "우린 브래드퍼드 형제와 함께할 거야.",
+          "en": "We're going with the Bradford brothers.",
+          "ipa": "/wi:r ˈɡoʊɪŋ wɪð ðə ˈbɹædfərd ˈbɹʌðərz/",
+          "start": 1288.121,
+          "end": 1290.601,
+          "group": "필수 동사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch22",
+      "title": "필수 형용사 1편",
+      "cards": [
+        {
+          "id": "ch22-audio-f8ff12a7997f252f",
+          "ko": "여기서 더 이상 일하지 않는 게 이상해.",
+          "en": "It's weird not working here anymore.",
+          "ipa": "/ɪts wɪrd nɑ:t ˈwɜ:rkɪŋ hi:r ˌeni:ˈmɔ:r/",
+          "start": 1291.627,
+          "end": 1294.667,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch22-audio-b45b6aa0f01800ab",
+          "ko": "모두 앞에서 발이 걸려 넘어졌을 때 너무 창피했어.",
+          "en": "I was so embarrassed when I tripped and fell in front of everyone.",
+          "ipa": "/aɪ wɑ:z soʊ ɪmˈberəst wen aɪ tɹɪpt ənd fel ɪn fɹʌnt ʌv ˈevɹi:ˌwʌn/",
+          "start": 1294.927,
+          "end": 1295.807,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch22-audio-6e9dcb5214a347a2",
+          "ko": "이 키오스크 때문에 너무 답답해.",
+          "en": "I'm so frustrated with this kiosk.",
+          "ipa": "/aɪm soʊ ˈfɹʌˌstɹeɪtəd wɪð ðɪs ˈki:ˌɑ:sk/",
+          "start": 1296.067,
+          "end": 1299.127,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch22-audio-827932fc7f8d268c",
+          "ko": "이거 너무 헷갈려.",
+          "en": "This is so confusing.",
+          "ipa": "/ðɪs ɪz soʊ kənˈfju:zɪŋ/",
+          "start": 1299.387,
+          "end": 1301.747,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch22-audio-c58be459c7ba3146",
+          "ko": "나 지금 바빠.",
+          "en": "I'm busy right now.",
+          "ipa": "/aɪm ˈbɪzi: ɹaɪt naʊ/",
+          "start": 1302.007,
+          "end": 1303.827,
+          "group": "필수 형용사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch24",
+      "title": "필수 형용사 2편",
+      "cards": [
+        {
+          "id": "ch24-audio-22178aacec71cfb3",
+          "ko": "내 여권이 만료됐어.",
+          "en": "My passport has expired.",
+          "ipa": "/maɪ ˈpæˌspɔ:rt hæz ɪkˈspaɪrd/",
+          "start": 1304.85,
+          "end": 1307.43,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-bb4ce45a499f9249",
+          "ko": "사고 이후 다시 운전하는 게 불안해.",
+          "en": "I'm nervous about driving again after the accident.",
+          "ipa": "/aɪm ˈnɜ:rvəs əˈbaʊt ˈdɹaɪvɪŋ əˈɡen ˈæftər ðə ˈæksədənt/",
+          "start": 1307.69,
+          "end": 1311.13,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-c697a1a2537a434a",
+          "ko": "병에 물이 가득 차 있어.",
+          "en": "The bottle is full of water.",
+          "ipa": "/ðə ˈbɑ:təl ɪz fʊl ʌv ˈwɑ:tər/",
+          "start": 1311.39,
+          "end": 1313.39,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-d6c9cccb6d0b7ba7",
+          "ko": "배불러.",
+          "en": "I'm full.",
+          "ipa": "/aɪm fʊl/",
+          "start": 1313.65,
+          "end": 1316.15,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-be58491ec3b17d5a",
+          "ko": "그는 귀엽지만 정말 짜증 나게 해.",
+          "en": "He's cute, but super annoying.",
+          "ipa": "/hi:z kju:t bʌt ˈsu:pər əˈnɔɪɪŋ/",
+          "start": 1316.41,
+          "end": 1319.87,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-ccf98b9cdc200413",
+          "ko": "똑같은 변명을 듣는 데 정말 질렸어.",
+          "en": "I'm sick and tired of hearing the same excuse.",
+          "ipa": "/aɪm sɪk ənd ˈtaɪərd ʌv ˈhi:rɪŋ ðə seɪm ɪksˈkju:s/",
+          "start": 1320.13,
+          "end": 1323.69,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch24-audio-60596a8bc2f8294e",
+          "ko": "말을 안 듣는 사람들에게 정말 지쳤어.",
+          "en": "I'm so fed up with people who don't listen.",
+          "ipa": "/aɪm soʊ fed ʌp wɪð ˈpi:pəl hu: doʊnt ˈlɪsən/",
+          "start": 1323.95,
+          "end": 1327.03,
+          "group": "필수 형용사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch25",
+      "title": "필수 동사 3편",
+      "cards": [
+        {
+          "id": "ch25-audio-5b3e4898ce409d15",
+          "ko": "어린이집 건을 취소하고 싶으면 알려 줘.",
+          "en": "Let me know if you want to call off the daycare thing.",
+          "ipa": "/let mi: noʊ ɪf ju: wɑ:nt tu: kɑ:l ɑ:f ðə ˈdeɪˌker θɪŋ/",
+          "start": 1328.052,
+          "end": 1331.372,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch25-audio-d4c7255073d908a1",
+          "ko": "이게 왜 이렇게 느린지 모르겠어.",
+          "en": "I can't figure out why this is so slow.",
+          "ipa": "/aɪ kænt ˈfɪɡjər aʊt waɪ ðɪs ɪz soʊ sloʊ/",
+          "start": 1331.632,
+          "end": 1335.532,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch25-audio-aad5b51c0f2240c3",
+          "ko": "그가 사실 옳았다는 걸 깨달았어.",
+          "en": "I realized he was actually right.",
+          "ipa": "/aɪ ˈɹi:əˌlaɪzd hi: wɑ:z ˈækˌtʃu:əli: ɹaɪt/",
+          "start": 1335.792,
+          "end": 1338.172,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch25-audio-540b277510ac0c5e",
+          "ko": "너를 거의 못 알아볼 뻔했어.",
+          "en": "I almost didn't recognize you.",
+          "ipa": "/aɪ ˈɑ:lˌmoʊst ˈdɪdənt ˈɹekəɡˌnaɪz ju:/",
+          "start": 1338.432,
+          "end": 1341.212,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch25-audio-d2cc1b99a88190fe",
+          "ko": "더 어렸을 때 여행을 더 많이 다니지 않은 게 후회돼.",
+          "en": "I regret not traveling more when I was younger.",
+          "ipa": "/aɪ ɹəˈɡɹet nɑ:t ˈtɹævəlɪŋ mɔ:r wen aɪ wɑ:z ˈjʌŋɡər/",
+          "start": 1341.472,
+          "end": 1344.592,
+          "group": "필수 동사 · 우선 예문"
+        },
+        {
+          "id": "ch25-audio-52f428ee865e5d64",
+          "ko": "지금 바보 같은 짓을 할 여유가 없어.",
+          "en": "I can't afford to do anything stupid now.",
+          "ipa": "/aɪ kænt əˈfɔ:rd tu: du: ˈeni:ˌθɪŋ ˈstu:pəd naʊ/",
+          "start": 1344.852,
+          "end": 1347.812,
+          "group": "필수 동사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch26",
+      "title": "필수 형용사 3편",
+      "cards": [
+        {
+          "id": "ch26-audio-55cf598bbeafa384",
+          "ko": "우리는 올해 세금 납부를 면제받았어.",
+          "en": "We're exempted from paying taxes this year.",
+          "ipa": "/wi:r ɪɡˈzemptɪd fɹʌm ˈpeɪɪŋ ˈtæksəz ðɪs jɪr/",
+          "start": 1348.824,
+          "end": 1352.204,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-103e09f286a9e57c",
+          "ko": "성적이 높은 학생들은 기말고사를 면제받습니다.",
+          "en": "Students with high scores are exempted from the final exam.",
+          "ipa": "/ˈstu:dənts wɪð haɪ skɔ:rz ɑ:r ɪɡˈzemptɪd fɹʌm ðə ˈfaɪnəl ɪɡˈzæm/",
+          "start": 1352.464,
+          "end": 1356.084,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-9b7e72a0d07fdc47",
+          "ko": "은행이 연체료를 면제해 줬어.",
+          "en": "The bank waived the late fee.",
+          "ipa": "/ðə bæŋk weɪvd ðə leɪt fi:/",
+          "start": 1356.344,
+          "end": 1358.584,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-39648f229cbf1da4",
+          "ko": "몸 상태가 별로 좋지 않아요.",
+          "en": "I'm not really feeling well.",
+          "ipa": "/aɪm nɑ:t ˈɹɪli: ˈfi:lɪŋ wel/",
+          "start": 1358.844,
+          "end": 1360.724,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-25409ab353e682d3",
+          "ko": "차가 막혀서 꼼짝 못 하고 있어.",
+          "en": "I'm stuck in traffic.",
+          "ipa": "/aɪm stʌk ɪn ˈtɹæfɪk/",
+          "start": 1360.984,
+          "end": 1363.044,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-5291629302999333",
+          "ko": "그는 가르치는 일에 열정이 있어.",
+          "en": "He's passionate about teaching.",
+          "ipa": "/hi:z ˈpæʃənət əˈbaʊt ˈti:tʃɪŋ/",
+          "start": 1363.304,
+          "end": 1365.984,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-cc5db95bc6def940",
+          "ko": "그녀는 하이킹을 열정적으로 좋아해.",
+          "en": "She's enthusiastic about hiking.",
+          "ipa": "/ʃi:z ɪnˌθu:zi:ˈæstɪk əˈbaʊt ˈhaɪkɪŋ/",
+          "start": 1366.244,
+          "end": 1369.044,
+          "group": "필수 형용사 · 우선 예문"
+        },
+        {
+          "id": "ch26-audio-894d3d7e6038e99b",
+          "ko": "그녀는 상을 받아 자랑스러워했어.",
+          "en": "She was proud to receive the award.",
+          "ipa": "/ʃi: wɑ:z pɹaʊd tu: ɹəˈsi:v ðə əˈwɔ:rd/",
+          "start": 1369.304,
+          "end": 1372.104,
+          "group": "필수 형용사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch27",
+      "title": "필수 부사 1편",
+      "cards": [
+        {
+          "id": "ch27-audio-f5c97a255e0d3e77",
+          "ko": "이 차는 대체로 괜찮은데 이상한 소리가 나.",
+          "en": "This car is basically fine, but there's a strange sound.",
+          "ipa": "/ðɪs kɑ:r ɪz ˈbeɪsɪkli: faɪn bʌt ðerz ə stɹeɪndʒ saʊnd/",
+          "start": 1373.122,
+          "end": 1377.942,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch27-audio-321557c6970986e9",
+          "ko": "엄밀히는 불법인데 어쨌든 다들 해.",
+          "en": "Technically, this is illegal, but everyone does it anyway.",
+          "ipa": "/ˈteknɪkəli: ðɪs ɪz ˌɪˈli:ɡəl bʌt ˈevɹi:ˌwʌn dʌz ɪt ˈeni:ˌweɪ/",
+          "start": 1378.202,
+          "end": 1382.582,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch27-audio-3f8138e17dae3efc",
+          "ko": "모든 지시를 정확히 따랐어야 했어.",
+          "en": "You should have followed every instruction precisely.",
+          "ipa": "/ju: ʃəd hæv ˈfɑ:loʊd ˈevəri: ˌɪnˈstɹʌkʃən pɹɪˈsaɪsli:/",
+          "start": 1382.842,
+          "end": 1385.962,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch27-audio-43cc3b65307b3772",
+          "ko": "네 말이 전적으로 맞아.",
+          "en": "You're absolutely right.",
+          "ipa": "/jʊɹ ˌæbsəˈlu:tli: ɹaɪt/",
+          "start": 1386.222,
+          "end": 1388.442,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch27-audio-4770dc0b1c97cb35",
+          "ko": "그녀는 정말 아무것도 하지 않았어.",
+          "en": "She did absolutely nothing.",
+          "ipa": "/ʃi: dɪd ˌæbsəˈlu:tli: ˈnʌθɪŋ/",
+          "start": 1388.702,
+          "end": 1391.182,
+          "group": "필수 부사 · 우선 예문"
+        }
+      ]
+    },
+    {
+      "id": "ch28",
+      "title": "필수 부사 2편",
+      "cards": [
+        {
+          "id": "ch28-audio-2187dca1259b1a17",
+          "ko": "영수증을 자세히 봤더니 정말 두 번 결제됐더라.",
+          "en": "I looked at the receipt closely, and yeah, they charged me twice.",
+          "ipa": "/aɪ lʊkt æt ðə ɹɪˈsi:t ˈkloʊsli: ənd jæ ðeɪ tʃɑ:rdʒd mi: twaɪs/",
+          "start": 1392.196,
+          "end": 1397.036,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-1d078b98373b048a",
+          "ko": "나가기 전에 화장실을 꼼꼼히 청소해, 알았지?",
+          "en": "Make sure to clean the bathroom thoroughly before you head out, okay?",
+          "ipa": "/meɪk ʃʊɹ tu: kli:n ðə ˈbæˌθɹu:m ˈθɜ:roʊli: bɪˈfɔ:r ju: hed aʊt ˌoʊˈkeɪ/",
+          "start": 1397.296,
+          "end": 1401.116,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-517c206fa13e7a88",
+          "ko": "실수로 엉뚱한 사람한테 메시지를 보냈어.",
+          "en": "I accidentally sent the message to the wrong person.",
+          "ipa": "/aɪ ˌæksəˈdentəli: sent ðə ˈmesədʒ tu: ðə ɹɑ:ŋ ˈpɜ:rsən/",
+          "start": 1401.376,
+          "end": 1404.156,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-53aecaada2249429",
+          "ko": "다시 보낼게.",
+          "en": "I'll send it again.",
+          "ipa": "/aɪl send ɪt əˈɡen/",
+          "start": 1404.416,
+          "end": 1406.076,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-2dffefb2a479b404",
+          "ko": "어떤 사람이 실수로 내 발을 밟고 바로 사과했어.",
+          "en": "Some guy accidentally stepped on my foot and apologized right away.",
+          "ipa": "/sʌm ɡaɪ ˌæksəˈdentəli: stept ɑ:n maɪ fʊt ənd əˈpɑ:ləˌdʒaɪzd ɹaɪt əˈweɪ/",
+          "start": 1406.336,
+          "end": 1410.616,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-296bfc626a1981d6",
+          "ko": "그를 우연히 만나면 부드럽게 그 얘기를 꺼내 보는 것도 좋겠어.",
+          "en": "Maybe you could nicely bring it up when you run into him.",
+          "ipa": "/ˈmeɪbi: ju: kəd ˈnaɪsli: bɹɪŋ ɪt ʌp wen ju: ɹʌn ˈɪntu: hɪm/",
+          "start": 1410.876,
+          "end": 1415.636,
+          "group": "필수 부사 · 우선 예문"
+        },
+        {
+          "id": "ch28-audio-1b3e37aab76f2fe4",
+          "ko": "전반적으로 우리 정책은 잘 작동하는 것 같아.",
+          "en": "Overall, our policy seems to be working fine.",
+          "ipa": "/ˈoʊvərˌɑ:l ˈaʊər ˈpɑ:ləsi: si:mz tu: bi: ˈwɜ:rkɪŋ faɪn/",
+          "start": 1415.896,
+          "end": 1420.036,
+          "group": "필수 부사 · 우선 예문"
+        }
+      ]
+    }
+  ]
+}
