@@ -608,8 +608,7 @@ function renderStackUpHome() {
         for (const [index, [title, detail, savedCompletion, run]] of missions.entries()) {
             const reviewPlan = index === 1 && progressReady
                 ? cumulativeReviewPlan(date, priorCards(date), missionState, cardStats, mission.makeup) : null;
-            const staleFirstCompletion = date === FIRST_REVIEW_MISSION && !day?.review?.keys?.length && reviewPlan?.keys.length;
-            const completedAt = staleFirstCompletion ? null : savedCompletion;
+            const completedAt = reviewPlan?.reopenEmptyReview ? null : savedCompletion;
             const reviewCard = index === 1;
             const cardClass = 'home-mission' + (completedAt ? ' done' : '');
             const button = reviewCard ? element('article', cardClass + ' home-review-mission')
@@ -1132,7 +1131,15 @@ function makeCertificationImage(mission, day) {
     ctx.fillText(title, 68, 166, 760);
     ctx.font = '27px sans-serif';
     const review = day?.review;
-    const reviewed = new Set((review?.keys || Object.keys(review?.done || {})).filter(key => review.done?.[key])).size;
+    const evaluated = new Set(Object.keys(review?.done || {}).filter(key => review.done[key]));
+    if (review?.completedAt) {
+        for (const [key, rating] of Object.entries(review.ratings || {})) {
+            if (Object.hasOwn(RATINGS, rating)) evaluated.add(key);
+        }
+    }
+    const reviewed = Array.isArray(review?.keys) && review.keys.length
+        ? new Set(review.keys.filter(key => evaluated.has(key))).size
+        : evaluated.size;
     ctx.fillText(mission.date + '  ·  Chapter ' + mission.chapter + '  ·  ' + mission.label +
         '  ·  누적 ' + reviewed + '문장', 68, 222, 760);
     ctx.fillStyle = '#1557bc';
@@ -1350,12 +1357,11 @@ function reviewSettingsPatch(state, ratings, change, date) {
 
     if (!date || !canRunMission(date) || date <= FIRST_MISSION) return { stackUpHome: home };
     const review = state.days?.[date]?.review;
-    const staleFirstReview = date === FIRST_REVIEW_MISSION && !review?.keys?.length &&
-        cumulativeReviewPlan(date, source, state, ratings).keys.length > 0;
-    if (review?.completedAt && !staleFirstReview) return { stackUpHome: home };
+    const emptyReview = isEmptySavedReview(review, date);
+    if (review?.completedAt && !emptyReview) return { stackUpHome: home };
     const useAll = Boolean(change.all || (review?.all && change.limit == null));
     if (review?.keys && review.settings?.limit === settings.limit && review.settings?.retention === settings.retention &&
-        !useAll && !review.all && !staleFirstReview) return { stackUpHome: home };
+        !useAll && !review.all && !emptyReview) return { stackUpHome: home };
     const memory = reviewMemoryForDate({
         memory: { ...inputs.memory, ...home.memory },
         practiceReviews: { ...state.practiceReviews, ...home.practiceReviews }
@@ -1365,7 +1371,7 @@ function reviewSettingsPatch(state, ratings, change, date) {
         memory, date, reviewRatingsForDate(state, ratings, date), useAll ? Infinity : Math.max(0, settings.limit - done.size));
     const keys = [...done, ...shuffleJubPuzzle(extra.keys)];
     home.days = { [date]: { review: {
-        ...(staleFirstReview && review?.completedAt ? { completedAt: null } : {}),
+        ...(emptyReview && review?.completedAt && keys.length ? { completedAt: null } : {}),
         all: useAll, settings: { ...settings, limit: useAll ? Math.max(1, keys.length) : settings.limit },
         keys, randomOrder: true, candidateCount: done.size + extra.candidateCount,
         deferredCount: extra.deferredCount, oldestDeferredDays: extra.oldestDeferredDays
@@ -1519,6 +1525,11 @@ function scheduledReviewInputs(date, cards, state) {
     return { memory, cards: new Map([...cards].filter(([key]) => !waitingForRating.has(key))) };
 }
 
+function isEmptySavedReview(review, date) {
+    return review?.keys?.length === 0 ||
+        (date === FIRST_REVIEW_MISSION && Boolean(review?.completedAt) && !review.keys);
+}
+
 function cumulativeReviewPlan(date, sourceCards, state = missionState, ratings = cardStats, makeup = false) {
     const { memory, cards } = scheduledReviewInputs(date, sourceCards, state);
     const existing = state.days?.[date]?.review;
@@ -1532,8 +1543,8 @@ function cumulativeReviewPlan(date, sourceCards, state = missionState, ratings =
         !Number.isFinite(memory[key]?.due) || kstDay(memory[key].due) <= date
     ));
     const missing = available.length !== savedKeys.length;
-    const emptyFirstReview = date === FIRST_REVIEW_MISSION && cards.size > 0 && available.length === 0;
-    const refresh = emptyFirstReview || (existing?.completedAt ? missing : !existing?.keys || missing || existing.candidateCount > cards.size);
+    const emptyReview = isEmptySavedReview(existing, date);
+    const refresh = emptyReview || (existing?.completedAt ? missing : !existing?.keys || missing || existing.candidateCount > cards.size);
     if (!refresh && Number.isInteger(existing?.candidateCount)) {
         return {
             existing, settings, available, refresh, keys: available,
@@ -1542,11 +1553,13 @@ function cumulativeReviewPlan(date, sourceCards, state = missionState, ratings =
     }
     const selected = new Set(available);
     const remaining = new Map([...cards].filter(([key]) => !selected.has(key)));
-    const reviewDate = makeup ? kstDay() : date;
+    // When checking a saved zero, use the mission date so later due cards don't reopen it.
+    const reviewDate = makeup && !emptyReview ? kstDay() : date;
     const extra = chooseReviewKeys(remaining, memory, reviewDate, reviewRatingsForDate(state, ratings, reviewDate),
         refresh ? Math.max(0, settings.limit - available.length) : 0);
     const candidateCount = available.length + extra.candidateCount;
-    return { existing, settings, available, extra, refresh, candidateCount, keys: [...available, ...extra.keys] };
+    const reopenEmptyReview = emptyReview && Boolean(existing?.completedAt) && extra.keys.length > 0;
+    return { existing, settings, available, extra, refresh, reopenEmptyReview, candidateCount, keys: [...available, ...extra.keys] };
 }
 
 async function startDailyReview(mission, button) {
@@ -1561,14 +1574,13 @@ async function startDailyReview(mission, button) {
         if (!window.StackUpFsrs) throw new Error('복습 계산 파일을 불러오지 못했어요.');
         const state = await updateMissionState((previous, document) => {
             if (!canRunMission(mission.date, mission.makeup)) throw new Error('이 날짜의 미션을 다시 열어 주세요.');
-            const { existing, settings, available, extra, refresh, candidateCount } =
+            const { existing, settings, available, extra, refresh, reopenEmptyReview, candidateCount } =
                 cumulativeReviewPlan(mission.date, cards, previous, document.cardStats || {}, mission.makeup);
-            const staleFirstReview = mission.date === FIRST_REVIEW_MISSION && !available.length && extra?.keys.length;
-            if (existing?.completedAt && !staleFirstReview) return null;
+            if (existing?.completedAt && !reopenEmptyReview) return null;
             const done = existing?.done || {};
             if (!refresh && existing?.settings && existing.randomOrder && available.some(key => !done[key])) return null;
             const review = { keys: available, randomOrder: true, settings };
-            if (staleFirstReview) review.completedAt = null;
+            if (reopenEmptyReview) review.completedAt = null;
             if (refresh) {
                 review.keys = [...available, ...shuffleJubPuzzle(extra.keys)];
                 review.candidateCount = candidateCount;
@@ -1860,6 +1872,7 @@ let adminMemberStatuses = new Map();
 let adminMemberAccessRunning = false;
 const selectedAdminMembers = new Set();
 let adminResetRunning = false;
+let adminReviewExportRunning = false;
 let adminResetTargets = [];
 
 const adminDialog = document.getElementById('member-admin');
@@ -1867,6 +1880,30 @@ const memberList = document.getElementById('admin-members');
 const adminMessage = document.getElementById('admin-message');
 const credentialBox = document.getElementById('admin-credential');
 const credentialInput = document.getElementById('admin-temporary-password');
+const adminPasswordDialog = document.getElementById('admin-password-dialog');
+const adminIssuedPassword = document.getElementById('admin-issued-password');
+const adminPasswordCopyStatus = document.getElementById('admin-password-copy-status');
+
+document.getElementById('admin-password-copy').addEventListener('click', async () => {
+    const password = adminIssuedPassword.value;
+    if (!adminPasswordDialog.open || !password) return;
+    try {
+        await navigator.clipboard.writeText(password);
+        if (!adminPasswordDialog.open || adminIssuedPassword.value !== password) return;
+        adminPasswordCopyStatus.textContent = '임시 비밀번호를 복사했어요.';
+    } catch {
+        if (!adminPasswordDialog.open || adminIssuedPassword.value !== password) return;
+        adminIssuedPassword.focus();
+        adminIssuedPassword.select();
+        adminPasswordCopyStatus.textContent = '자동 복사를 사용할 수 없어요. 선택된 비밀번호를 직접 복사해 주세요.';
+    }
+});
+
+adminPasswordDialog.addEventListener('close', () => {
+    if (adminPasswordDialog.open) return;
+    adminIssuedPassword.value = '';
+    adminPasswordCopyStatus.textContent = '';
+});
 
 async function checkAdminAccess(uid) {
     hideMemberAdmin();
@@ -1907,6 +1944,9 @@ function hideMemberAdmin() {
 function clearAdminCredential() {
     credentialInput.value = '';
     credentialBox.hidden = true;
+    if (adminPasswordDialog.open) adminPasswordDialog.close();
+    adminIssuedPassword.value = '';
+    adminPasswordCopyStatus.textContent = '';
 }
 
 function openMemberAdmin() {
@@ -2119,14 +2159,12 @@ async function resetAdminMemberPassword(uid, name, button) {
         const data = await callMemberWorker('/reset', {uid});
         if (!stillOpen()) return;
         if (typeof data?.temporaryPassword !== 'string' || !data.temporaryPassword) throw new Error('Missing password');
-        credentialInput.value = data.temporaryPassword;
-        credentialBox.hidden = false;
-        adminMessage.textContent = data.profilePending
-            ? name + ' 회원의 임시 비밀번호를 발급했어요. 다음 로그인에서 비밀번호 변경 화면이 뜨는지 확인해 주세요.'
-            : name + ' 회원에게 아래 임시 비밀번호를 개인 메시지로 전달해 주세요.';
-        credentialBox.scrollIntoView({block: 'nearest'});
-        credentialInput.focus({preventScroll: true});
-        credentialInput.select();
+        adminMessage.textContent = name + ' 회원의 임시 비밀번호를 발급했어요.';
+        document.getElementById('admin-password-description').textContent = data.profilePending
+            ? name + ' 회원에게 임시 비밀번호를 개인 메시지로 전달하고, 다음 로그인 때 비밀번호 변경 화면이 뜨는지 확인해 주세요.'
+            : name + ' 회원에게 임시 비밀번호를 개인 메시지로 전달해 주세요.';
+        adminPasswordDialog.showModal();
+        adminIssuedPassword.value = data.temporaryPassword;
     } catch (error) {
         if (!stillOpen()) return;
         const messages = {
@@ -2196,6 +2234,61 @@ function syncAdminResetSelection() {
     const count = selectedAdminMembers.size;
     document.getElementById('admin-reset-count').textContent = `${count}명 선택`;
     document.getElementById('admin-reset-open').disabled = !count || adminResetRunning;
+    const download = document.getElementById('admin-download-review');
+    download.hidden = testMode;
+    download.disabled = !count || adminReviewExportRunning;
+}
+
+function adminReviewExportRecord(data, name) {
+    const home = data.stackUpHome || {};
+    const days = Object.fromEntries(Object.entries(home.days || {}).map(([date, day]) => {
+        const { recordedAt, recordingRatings, recordingRetention, review } = day || {};
+        return [date, { recordedAt, recordingRatings, recordingRetention, review }];
+    }));
+    return {
+        name,
+        stackUpHome: {
+            days,
+            memory: home.memory,
+            practiceReviews: home.practiceReviews,
+            reviewSettings: home.reviewSettings,
+            recordingRatingsResetAt: home.recordingRatingsResetAt
+        },
+        cardStats: data.cardStats
+    };
+}
+
+async function downloadSelectedAdminReviews() {
+    if (!adminAllowed || !adminDialog.open || testMode || adminReviewExportRunning || !selectedAdminMembers.size) return;
+    const owner = currentUserUid;
+    const stillOpen = () => owner === currentUserUid && adminAllowed && adminDialog.open && !testMode;
+    const selected = [...selectedAdminMembers];
+    adminReviewExportRunning = true;
+    syncAdminResetSelection();
+    adminMessage.textContent = '선택한 회원의 복습 기록을 읽는 중이에요.';
+    try {
+        const snapshots = await Promise.all(selected.map(id =>
+            db.collection('studyUsers').doc(id).get({ source: 'server' })));
+        if (!stillOpen()) return;
+        const records = snapshots.filter(snapshot => snapshot.exists).map((snapshot, index) => {
+            const data = snapshot.data();
+            return adminReviewExportRecord(data, typeof data.userId === 'string' && data.userId && !data.userId.includes('@')
+                ? data.userId : '회원 ' + (index + 1));
+        });
+        if (!records.length) throw new Error('선택한 회원의 기록을 찾을 수 없어요.');
+        const now = Date.now();
+        const json = JSON.stringify({ exportedAt: new Date(now).toISOString(), timeZone: 'Asia/Seoul', members: records }, null, 2);
+        const file = new File([json], `StackUp_Review_Records_${kstDay(now)}.json`, { type: 'application/json' });
+        downloadMissionFile({ file });
+        const missing = selected.length - records.length;
+        adminMessage.textContent = `${records.length}명 복습 기록을 다운로드했어요.` +
+            (missing ? ` 기록을 찾지 못한 회원 ${missing}명이 있어요.` : '');
+    } catch {
+        if (stillOpen()) adminMessage.textContent = '복습 기록을 다운로드하지 못했어요. 회원 목록을 새로고침한 뒤 다시 시도해 주세요.';
+    } finally {
+        adminReviewExportRunning = false;
+        syncAdminResetSelection();
+    }
 }
 
 function toggleVisibleAdminMembers() {

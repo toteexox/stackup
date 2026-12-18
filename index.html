@@ -82,7 +82,7 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
-    <script defer src="app.js?v=20261212-fsrs-card-dialog"></script>
+    <script defer src="app.js?v=20261219-admin-password-popup"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -783,6 +783,7 @@
                 <button class="study-action admin-reset-all" id="admin-reset-all" type="button" onclick="openAdminReset('all')">🔄 전체 초기화</button>
             </div>
             <p id="admin-test-note" hidden>이 브라우저의 테스트 기록이에요. 회원 추가·기록 초기화·사용 중지는 테스트 목록에만 적용돼요.</p>
+            <button type="button" class="study-action" id="admin-download-review" onclick="downloadSelectedAdminReviews()" disabled>복습 기록 JSON 다운로드</button>
             <div id="admin-members"></div>
             <details class="admin-list-extra">
                 <summary>회원 검색 및 추가 도구</summary>
@@ -809,6 +810,19 @@
         <div class="study-actions">
             <button type="button" class="study-action" onclick="this.closest('dialog').close()">취소</button>
             <button type="submit" class="study-action admin-reset-danger">초기화 실행</button>
+        </div>
+    </form>
+</dialog>
+<dialog id="admin-password-dialog" class="quiz-tool-dialog mypage-dialog" aria-labelledby="admin-password-title" aria-describedby="admin-password-description">
+    <form method="dialog">
+        <h2 id="admin-password-title">임시 비밀번호 발급 완료</h2>
+        <p id="admin-password-description"></p>
+        <label for="admin-issued-password">임시 비밀번호</label>
+        <input id="admin-issued-password" autocomplete="off" readonly>
+        <p id="admin-password-copy-status" role="status"></p>
+        <div class="study-actions">
+            <button type="button" class="study-action" id="admin-password-copy" autofocus>복사</button>
+            <button type="submit" class="study-action">닫기</button>
         </div>
     </form>
 </dialog>
