@@ -239,7 +239,6 @@ button.study-ipa-play { background: none; border: 0; padding: 0; text-align: lef
 .beginner-quiz-field legend { padding: 0; margin-bottom: 9px; font-weight: 800; font-size: 15px; }
 .beginner-course-picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .beginner-course-picks button { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 9px; border: 1px solid #e8dfcb; border-radius: 8px; cursor: pointer; }
-#beginner-quiz-range-fields .study-action { margin-top: 10px; }
 @media (max-width: 420px) { .course-header-icon { width: 28px; min-width: 28px; height: 28px; padding: 4px; } }
 #beginner-study-course[hidden], #nav-list .menu-group[hidden] { display: none !important; }
 #beginner-study-course { margin: 8px 6px 10px; }
@@ -316,3 +315,52 @@ button.study-ipa-play { background: none; border: 0; padding: 0; text-align: lef
 .beginner-study-unit-title { font-size: .83rem; overflow-wrap: anywhere; }
 #nav-list .beginner-study-unit:disabled { opacity: .55; cursor: default; }
 .beginner-study-empty { margin: 7px 0 7px 15px; font-size: .8rem; color: var(--gray-text); }
+
+/* The study language switch sets explicit order values for all three text fields. */
+#main-study-container .text-content > .beginner-card-tip { order: 4; }
+.beginner-study-dialogue, .beginner-quiz-dialogue, .beginner-dialogue-prompt { display: grid; gap: 10px; width: 100%; }
+.beginner-dialogue-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; text-align: start; }
+.beginner-study-dialogue .beginner-dialogue-row[data-speaker="B"] { flex-direction: row-reverse; }
+.beginner-dialogue-bubble {
+    flex: 0 1 auto;
+    width: fit-content;
+    min-width: 0;
+    padding: 8px 12px;
+    border-radius: 3px 12px 12px;
+    background: #eaf3fe;
+}
+.beginner-dialogue-row[data-speaker="B"] .beginner-dialogue-bubble { background: #edf6ea; border-radius: 12px 3px 12px 12px; }
+.beginner-dialogue-bubble .study-ipa-play { align-self: flex-start; }
+.beginner-dialogue-bubble .study-ipa-play.active-play { color: var(--primary); }
+.beginner-dialogue-prompt > strong { text-align: start; font-size: .9rem; }
+.beginner-quiz-dialogue-line { min-width: 0; overflow-wrap: anywhere; }
+.beginner-quiz-dialogue-line .sentence-eng { margin-top: 3px; }
+.beginner-quiz-dialogue .ipa-text { text-align: start; white-space: normal; }
+
+.calendar-date-number.calendar-activity {
+    --activity-ink: #1557bc;
+    --activity-fill: #bfd8ff;
+    position: relative;
+    isolation: isolate;
+    background: transparent;
+    color: #153b6b;
+    font-weight: 800;
+}
+.calendar-date-number.calendar-activity-makeup { --activity-ink: #925700; --activity-fill: #ffdfa6; }
+.calendar-date-number.calendar-activity::before,
+.calendar-date-number.calendar-activity::after {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none;
+}
+.calendar-date-number.calendar-activity-progress::before { content: ''; }
+.calendar-date-number.calendar-activity-review::after { content: ''; background: var(--activity-fill); border-radius: 50%; }
+.calendar-activity-regular.calendar-activity-progress::before { border: 2px solid var(--activity-ink); border-radius: 50%; }
+.calendar-activity-progress.calendar-activity-review::after { inset: 4px; }
+.calendar-activity-makeup.calendar-activity-progress::before {
+    content: '△'; color: var(--activity-ink); font: 800 34px/1 sans-serif; inset: -5px -5px 0;
+}
+.calendar-activity-makeup.calendar-activity-review::after {
+    clip-path: polygon(50% 0,100% 100%,0 100%); border-radius: 0; inset: 0 -2px;
+}
+.calendar-activity-makeup.calendar-activity-progress.calendar-activity-review::after { inset: 5px 4px 4px; }
+.optional-review-mission { width: 100%; }
+#quiz-memo-tip:empty { display: none; }

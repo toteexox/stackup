@@ -54,6 +54,8 @@
         return data.chapters.every(chapter => {
             if (!chapter || typeof chapter.id !== 'string' || !key.test(chapter.id) ||
                 chapterIds.has(chapter.id) || typeof chapter.title !== 'string' || !chapter.title.trim() ||
+                (chapter.audio != null && (typeof chapter.audio !== 'string' ||
+                    !/^audio\/E-Step1\/1-\d{2}\.mp3$/.test(chapter.audio))) ||
                 !Array.isArray(chapter.cards) || !chapter.cards.length) return false;
             chapterIds.add(chapter.id);
             return chapter.cards.every(card => {
@@ -82,8 +84,22 @@
                 if (source === content && content.step === 1 && isOriginalChapter(chapter)) continue;
                 const template = chapters.get(chapter.id);
                 const number = /^ch(\d+)$/.exec(chapter.id)?.[1];
-                chapters.set(chapter.id, {...chapter, title: template?.title || chapter.title,
-                    label: template?.label || (number ? 'Chapter ' + number : chapter.id), audio: chapter.textOnly ? '' : (source.audio || '')});
+                let audio = chapter.textOnly ? '' : (chapter.audio || source.audio || '');
+                let cards = chapter.cards;
+                // A legacy server import may have the same cards with positions in the previous combined audio.
+                if (source === content && content.step === 1 && !chapter.audio &&
+                    template?.audio?.startsWith('audio/E-Step1/')) {
+                    const packagedCards = new Map(template.cards.map(card => [card.id, card]));
+                    if (cards.every(card => packagedCards.get(card.id)?.en === card.en)) {
+                        audio = template.audio;
+                        cards = cards.map(card => {
+                            const {start, end} = packagedCards.get(card.id);
+                            return {...card, start, end};
+                        });
+                    }
+                }
+                chapters.set(chapter.id, {...chapter, cards, audio, title: template?.title || chapter.title,
+                    label: template?.label || (number ? 'Chapter ' + number : chapter.id)});
             }
         }
         return [...chapters.values()].sort((a, b) => a.id.localeCompare(b.id));

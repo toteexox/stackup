@@ -74,10 +74,10 @@
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
-    <link rel="stylesheet" href="beginner.css?v=20261219-pattern-study">
-    <script defer src="beginner.js?v=20261219-pattern-study"></script>
-    <script defer src="beginner-courses.js?v=20261219-pattern-study"></script>
-    <script defer src="app.js?v=20261219-pattern-study"></script>
+    <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
+    <script defer src="beginner.js?v=20261219-weekend-audio"></script>
+    <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
+    <script defer src="app.js?v=20261219-weekend-audio"></script>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -95,7 +95,7 @@
             </div>
             <p style="font-size:14px; color:var(--gray-text); margin-bottom:20px;">공부방 전용 시스템입니다. 아이디를 입력해 주세요.</p>
             
-            <input type="text" id="user-id" class="login-input" placeholder="순수 ID 입력 (예: jenny)">
+            <input type="text" id="user-id" class="login-input" placeholder="순수 ID 입력 (예: Karina)">
             <input type="password" id="user-pw" class="login-input" placeholder="비밀번호 입력">
             
             <div style="display:flex; align-items:center; justify-content:flex-start; margin-bottom:12px; gap:8px;">
@@ -389,7 +389,6 @@
                                 </label>
                             </span></legend>
                             <div id="beginner-quiz-ranges" class="beginner-quiz-options"></div>
-                            <button type="button" class="study-action" onclick="startSelectedBeginnerReview(this)">선택 범위 FSRS 복습</button>
                         </fieldset>
                         <button class="login-btn" id="start-action-btn" onclick="startSelectedMode()" style="width:100%; height:48px; font-size:16px; margin-top:0;">🚀 시작하기</button>
                     </div>
@@ -590,6 +589,7 @@
             <li><b>상대방은 이 말을 듣고 어떻게 받아들일까?</b><span>안심할 수도, 부담을 덜 수도, 서운할 수도 있어요.</span></li>
         </ol>
         <p id="quiz-memo-script" class="quiz-memo-script"></p>
+        <div id="quiz-memo-tip"></div>
         <label for="quiz-memo-text">📝 나의 상황 메모</label>
         <textarea id="quiz-memo-text" rows="4" maxlength="2000" placeholder="이 문장이 쓰이는 상황과 느낌을 자유롭게 메모해 보세요."></textarea>
         <p id="quiz-memo-error" role="alert"></p>

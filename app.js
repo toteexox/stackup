@@ -245,6 +245,19 @@ const kstDay = (value = simulatedNow()) => isoDay(Number(value) + KST_OFFSET);
 const utcDay = date => Date.parse(date + 'T00:00:00Z');
 const SCHEDULE = new Map();
 
+function isWeekend(date) {
+    const weekday = new Date(utcDay(date)).getUTCDay();
+    return weekday === 0 || weekday === 6;
+}
+
+function optionalReviewDay(date) {
+    return date >= (beginnerCourse ? StackUpBeginnerCourses.firstDay : FIRST_MISSION) && isWeekend(date);
+}
+
+function missionReviewRecord(state, date) {
+    return beginnerCourse ? state.beginnerReviewPlans?.[date] : state.days?.[date]?.review;
+}
+
 for (let time = beginnerCourse ? Infinity : utcDay(FIRST_MISSION); time <= utcDay(LAST_MISSION); time += DAY_MS) {
     const date = isoDay(time);
     const weekday = new Date(time).getUTCDay();
@@ -381,6 +394,42 @@ function missionCertification(date, now, state = missionState) {
     return now >= deadline ? 'missed' : '';
 }
 
+function certificationStages(date, now, state) {
+    const scheduled = beginnerCourse ? StackUpBeginnerCourses.missionKeys(date) : [];
+    const optional = optionalReviewDay(date);
+    const deadline = missionDeadline(date);
+    const progressTimes = optional ? [] : beginnerCourse
+        ? scheduled.map(key => {
+            const value = state.beginnerDates?.[date]?.[key];
+            return value === true ? utcDay(date) - KST_OFFSET : Date.parse(value);
+        })
+        : [Date.parse(state.days?.[date]?.recordedAt)];
+    const reviewTime = Date.parse(missionReviewRecord(state, date)?.completedAt);
+    const progress = optional ? Boolean(state.weekendProgress?.[date])
+        : progressTimes.length > 0 && progressTimes.every(time => Number.isFinite(time) && time <= now);
+    const review = Number.isFinite(reviewTime) && reviewTime <= now;
+    const makeup = !optional && (progress && progressTimes.some(time => time > deadline) ||
+        review && reviewTime > deadline);
+    return {progress, review, makeup, optional};
+}
+
+function applyCertificationStages(number, dayCell, date, now, canOpen, certification) {
+    const {progress, review, makeup, optional} = certificationStages(date, now, missionState);
+    if (!progress && !review && certification !== 'missed') return;
+    const labels = [
+        progress && '진도 완료', review && '복습 완료', makeup && '보충',
+        optional && '주말 자율 학습', certification === 'missed' && '미션 미완료', canOpen && '미션 열기'
+    ].filter(Boolean);
+    (canOpen ? number : dayCell).setAttribute('aria-label', date + ' ' + labels.join(', '));
+    if (!progress && !review) {
+        number.classList.add('cert-missed');
+        return;
+    }
+    number.classList.add('calendar-activity', makeup ? 'calendar-activity-makeup' : 'calendar-activity-regular');
+    if (progress) number.classList.add('calendar-activity-progress');
+    if (review) number.classList.add('calendar-activity-review');
+}
+
 function learningRecordSummary(state, saved, memos, now) {
     let penalties = 0;
     let completed = 0;
@@ -438,7 +487,7 @@ function captureBeginnerPage() {
         chapter: lastStudyChapter, part: lastStudyType, origin: trackerStudyOrigin,
         mission: studySession?.beginnerMission, quiz: quizOrigin,
         cards: quizPlayArea.style.display === 'block' ? quizPool : null, quizIndex: currentQuizIndex,
-        date: beginnerMissionDate, round: quizRoundCards, random: isRandomQuiz};
+        date: beginnerMissionDate, round: quizRoundCards, random: isRandomQuiz, review: dailyReview};
 }
 
 function visitBeginnerPage(route) {
@@ -482,6 +531,8 @@ function restoreBeginnerPage(page) {
             if (page.cards?.length) {
                 quizOrigin = page.quiz;
                 quizRoundCards = page.round;
+                dailyReview = page.review;
+                document.body.classList.toggle('mission-quiz', Boolean(dailyReview));
                 isRandomQuiz = page.random;
                 showQuizCards(page.cards);
                 currentQuizIndex = page.quizIndex;
@@ -772,7 +823,15 @@ function renderStackUpHome() {
     jubMission.append(jubDetails, start);
     jubMission.disabled = !progressReady || !canStartJubSubMission(today);
     if (progressReady && jubMission.disabled) jubMission.title = '포도 1송이부터 참여할 수 있어요.';
-    if (!mission?.makeup) board.append(jubMission);
+    if (!mission?.makeup) {
+        if (optionalReviewDay(today)) {
+            const plan = progressReady ? cumulativeReviewPlan(today, priorCards(today)) : null;
+            const left = plan?.keys.filter(key => !plan.existing?.done?.[key]).length || 0;
+            appendOptionalReview(board, left, plan?.existing?.completedAt,
+                button => startDailyReview({date: today, optional: true}, button));
+        }
+        board.append(jubMission);
+    }
 
     renderHomeMissionRecording();
 
@@ -844,6 +903,18 @@ function beginnerReviewCards(date = kstDay(), state = missionState) {
     return beginnerDueCards([...priorCards(date).values()], date, state);
 }
 
+function appendOptionalReview(board, left, completedAt, start) {
+    const button = missionButton('', 'home-mission optional-review-mission' + (completedAt ? ' done' : ''),
+        event => start(event.currentTarget));
+    button.disabled = !progressReady || !left;
+    const details = element('div', 'home-mission-copy');
+    details.append(element('span', 'home-mission-kicker', '주말 자율 학습'),
+        element('strong', '', 'FSRS 복습'),
+        element('span', 'home-mission-detail', left ? '남은 ' + left + '장' : completedAt ? '복습 완료' : '오늘 복습할 카드가 없어요.'));
+    button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : ''));
+    board.append(button);
+}
+
 function renderBeginnerHome() {
     const date = kstDay();
     renderedHomeDate = renderedCalendarDay = date;
@@ -857,18 +928,26 @@ function renderBeginnerHome() {
     board.replaceChildren();
     if (selectedDate < StackUpBeginnerCourses.firstDay) {
         board.append(element('p', 'mission-empty', '12/21 월요일에 첫 미션이 열려요.'));
+    } else if (optionalReviewDay(selectedDate)) {
+        board.append(element('p', 'mission-empty', '주말은 자율 학습일이에요.'));
     } else StackUpBeginnerCourses.addMissions(board, selectedDate);
-    const queue = progressReady ? beginnerReviewQueue(date) : {reserved: [], pending: [], available: []};
+    const makeup = Boolean(beginnerMissionDate && simulatedNow() >= missionDeadline(selectedDate));
+    const reviewDate = makeup ? selectedDate : date;
+    const queue = progressReady ? beginnerReviewQueue(reviewDate, missionState, makeup)
+        : {reserved: [], pending: [], available: []};
     const left = queue.pending.length + queue.available.length;
     const count = queue.reserved.length + queue.available.length;
-    const button = missionButton('', 'home-mission beginner-review-mission', () => startBeginnerReview(button));
+    const button = missionButton('', 'home-mission beginner-review-mission', () => startBeginnerReview(button, reviewDate, makeup));
     button.disabled = !left;
     const details = element('div', 'home-mission-copy');
     details.append(element('span', 'home-mission-kicker', '전일까지의 문장 카드'),
         element('strong', '', '툭탁 · FSRS 복습'),
-        element('span', 'home-mission-detail', count ? '오늘 ' + count + '장 · 남은 ' + left + '장' : '복습할 카드가 없어요.'));
+        element('span', 'home-mission-detail', count ? (makeup ? '보충 ' : '오늘 ') + count + '장 · 남은 ' + left + '장' : '복습할 카드가 없어요.'));
     button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : count ? '완료' : ''));
-    board.append(button);
+    if (optionalReviewDay(date) && !makeup) {
+        appendOptionalReview(board, left, missionReviewRecord(missionState, date)?.completedAt, startBeginnerReview);
+    } else board.append(button);
+    if (missionCalendar.open && calendarKind === 'certification') renderMissionCalendar();
     const tracker = document.getElementById('tracker-chapters');
     const legend = document.querySelector('.tracker-board .tracker-score-key');
     StackUpBeginnerCourses.renderTracker(tracker);
@@ -885,15 +964,22 @@ function makeBeginnerVariantCard(entry) {
     return card;
 }
 
-function beginnerReviewQueue(date, state = missionState, scope = null) {
-    const reserved = state.beginnerReviewPlans?.[date]?.keys || [];
+function beginnerReviewQueue(date, state = missionState, makeup = false) {
+    const review = missionReviewRecord(state, date);
+    const reserved = review?.keys || [];
     const used = new Set(reserved);
-    const candidates = scope || [...priorCards(date).values(), ...savedJubs.filter(isVariantJub).map(makeBeginnerVariantCard)
+    const candidates = [...priorCards(date).values(), ...savedJubs.filter(isVariantJub).map(makeBeginnerVariantCard)
         .filter(card => used.has(cardKey(card)))];
-    const due = beginnerDueCards(candidates, date, state);
+    const today = makeup ? kstDay() : date;
+    const due = beginnerDueCards(candidates, today, state).filter(card => {
+        if (!makeup) return true;
+        const key = cardKey(card);
+        const learned = state.beginnerLearned?.[key] || card.jubReviewDay;
+        return used.has(key) || Boolean(learned && learned < date);
+    });
     const order = new Map(due.map(card => [cardKey(card), card]));
     const limit = getReviewSettings(state.reviewSettings).limit;
-    const memory = reviewMemoryForDate(state, date);
+    const memory = reviewMemoryForDate(state, today);
     const available = due.filter(card => !used.has(cardKey(card)))
         .sort((a, b) => {
             const time = card => memory[cardKey(card)]?.due ?? utcDay(state.beginnerLearned?.[cardKey(card)] || card.jubReviewDay);
@@ -901,31 +987,35 @@ function beginnerReviewQueue(date, state = missionState, scope = null) {
         }).slice(0, Math.max(0, limit - reserved.length));
     const pending = reserved.flatMap(key => {
         const card = order.get(key);
-        return card ? [card] : [];
+        return card && !review?.done?.[key] ? [card] : [];
     });
     return {reserved, available, pending};
 }
 
-async function startBeginnerReview(button, scope = null) {
-    if (!progressReady || button?.disabled) return;
-    const date = kstDay();
+async function startBeginnerReview(button, date = kstDay(), makeup = false) {
+    const today = kstDay();
+    const optional = optionalReviewDay(date);
+    if (!progressReady || button?.disabled || !canRunReview(date, makeup, optional)) return;
     const origin = currentAppMode;
     if (button) button.disabled = true;
     try {
         const state = await updateMissionState(previous => {
-            const {reserved, available} = beginnerReviewQueue(date, previous, scope);
+            const {reserved, available} = beginnerReviewQueue(date, previous, makeup);
             if (!available.length) return null;
             const keys = [...reserved, ...available.map(cardKey)];
             return {stackUpHome: {beginnerReviewPlans: {[date]: {keys}}}};
         }, {refreshHome: false});
-        if (currentAppMode !== origin || date !== kstDay()) return;
-        const {pending} = beginnerReviewQueue(date, state, scope);
+        if (currentAppMode !== origin || today !== kstDay()) return;
+        const {pending} = beginnerReviewQueue(date, state, makeup);
         if (!pending.length) {
-            showAppNotice('선택한 범위에 오늘 복습할 카드가 없어요.');
+            showAppNotice('오늘 복습할 카드가 없어요.');
             return;
         }
         switchMainMode('quiz', false, undefined, 'review');
         quizOrigin = {view: 'beginner-review'};
+        dailyReview = {date, makeup, optional, ratings: {}};
+        isRandomQuiz = false;
+        document.body.classList.add('mission-quiz');
         showQuizCards(pending);
     } catch (error) {
         showAppNotice(error.message);
@@ -1031,23 +1121,18 @@ function renderMissionCalendar() {
                 number.title = '줍줍 ' + count + '/' + additionsPerGrape;
             }
         }
-        if (certification) {
-            const labels = { complete: '인증 성공', missed: '미완료', makeup: '보충 완료' };
-            const styles = { complete: 'certified', missed: 'cert-missed', makeup: 'cert-makeup' };
-            number.classList.add(styles[certification]);
-            (canOpen ? number : dayCell).setAttribute('aria-label',
-                `${month + 1}월 ${dayNumber}일 ${labels[certification]}${canOpen ? ', 미션 열기' : ''}`);
-        } else if (canOpen) {
-            number.setAttribute('aria-label', `${month + 1}월 ${dayNumber}일 미션 열기`);
+        if (canOpen) number.setAttribute('aria-label', `${month + 1}월 ${dayNumber}일 미션 열기`);
+        if (!jubs && progressReady && date <= today && (scheduled || optionalReviewDay(date))) {
+            applyCertificationStages(number, dayCell, date, now, canOpen, certification);
         }
         if (date === today) dayCell.setAttribute('aria-current', 'date');
     }
     const legend = element('p', 'cert-legend');
     if (jubs) legend.textContent = '서로 다른 문장 3개를 줍줍하면 포도알이 채워져요.';
     else {
-        legend.append(element('span', 'complete', '○ 기한 내 완료'), element('span', 'missed', '× 미완료'),
-            element('span', 'makeup', '△ 보충 완료'));
-        if (beginnerCourse) legend.append(element('span', 'beginner-calendar-caption', '잉글리스트·가브리엘 진도 기준'));
+        legend.append(element('span', 'complete', '○ 진도 · ● 복습'), element('span', 'makeup', '△ 보충 진도 · ▲ 보충 복습'),
+            element('span', 'missed', '× 미완료'), element('span', '', '주말 자율 학습도 표시돼요.'));
+
     }
     calendar.replaceChildren(head, grid, legend);
     if (focusedControl === 'previous') previous.focus({ preventScroll: true });
@@ -1133,6 +1218,9 @@ function attachStudyTools(chapter, part) {
                     if (beginnerMission && state.beginnerDates?.[beginnerMission.date]?.[chapter]) return null;
                     const home = {rounds: {[key]: nextPartRound(state, key)}};
                     if (beginnerCourse) Object.assign(home, beginnerCompletionFields(state, chapter, part, beginnerMission?.date || kstDay()));
+                    if (!beginnerMission && optionalReviewDay(kstDay())) {
+                        home.weekendProgress = {[kstDay()]: true};
+                    }
                     return {stackUpHome: home};
                 });
                 if (complete.isConnected && currentAppMode === 'study' && studySession === session) {
@@ -1788,6 +1876,13 @@ function cumulativeReviewPlan(date, sourceCards, state = missionState, ratings =
     return { existing, settings, available, extra, refresh, candidateCount, keys: [...available, ...extra.keys] };
 }
 
+function canRunReview(date, makeup, optional, now = simulatedNow()) {
+    if (optional) return date === kstDay(now) && optionalReviewDay(date);
+    if (!beginnerCourse) return canRunMission(date, makeup, now);
+    return makeup ? now >= missionDeadline(date) && StackUpBeginnerCourses.missionKeys(date).length > 0
+        : date === kstDay(now);
+}
+
 async function startDailyReview(mission, button) {
     if (button.disabled) return;
     if (!Object.keys(studyCatalog).length) {
@@ -1799,7 +1894,7 @@ async function startDailyReview(mission, button) {
     try {
         if (!window.StackUpFsrs) throw new Error('복습 계산 파일을 불러오지 못했어요.');
         const state = await updateMissionState((previous, document) => {
-            if (!canRunMission(mission.date, mission.makeup)) throw new Error('이 날짜의 미션을 다시 열어 주세요.');
+            if (!canRunReview(mission.date, mission.makeup, mission.optional)) throw new Error('이 날짜의 복습을 다시 열어 주세요.');
             const { existing, settings, available, extra, refresh, candidateCount } =
                 cumulativeReviewPlan(mission.date, cards, previous, document.cardStats || {}, mission.makeup);
             const staleFirstReview = mission.date === FIRST_REVIEW_MISSION && !available.length && extra?.keys.length;
@@ -1816,7 +1911,9 @@ async function startDailyReview(mission, button) {
             } else if (!existing?.randomOrder) {
                 review.keys = shuffleJubPuzzle(available);
             }
-            if (review.keys.every(key => done[key])) review.completedAt = new Date(simulatedNow()).toISOString();
+            if ((!mission.optional || review.keys.length) && review.keys.every(key => done[key])) {
+                review.completedAt = new Date(simulatedNow()).toISOString();
+            }
             return { stackUpHome: { days: { [mission.date]: { review } } } };
         });
         const { existing: review, keys: available } = cumulativeReviewPlan(mission.date, cards, state, cardStats, mission.makeup);
@@ -1826,7 +1923,7 @@ async function startDailyReview(mission, button) {
         }
         switchMainMode('quiz');
         document.body.classList.add('mission-quiz');
-        dailyReview = { date: mission.date, makeup: mission.makeup, ratings: {},
+        dailyReview = { date: mission.date, makeup: mission.makeup, optional: mission.optional, ratings: {},
             ...(review.completedAt ? { practiceOnly: true, done: {} } : {}) };
         quizPool = available.map(key => cards.get(key));
         currentQuizIndex = review.completedAt ? 0 : available.findIndex(key => !review.done?.[key]);
@@ -1897,10 +1994,10 @@ async function scoreDailyReview(session, card, status) {
     }
     const now = simulatedNow();
     await updateMissionState(previous => {
-        if (!canRunMission(session.date, session.makeup)) {
-            throw new Error('이 날짜의 미션을 다시 열어 주세요.');
+        if (!canRunReview(session.date, session.makeup, session.optional, now)) {
+            throw new Error('이 날짜의 복습을 다시 열어 주세요.');
         }
-        const review = previous.days?.[session.date]?.review;
+        const review = missionReviewRecord(previous, session.date);
         if (!review || review.completedAt || !review.keys.includes(key) || review.done?.[key]) return null;
         const memorized = reviewMemoryForDate(previous, kstDay(now))[key] ||
             scheduledReviewInputs(session.date, new Map([[key, card]]), previous).memory[key];
@@ -1908,7 +2005,9 @@ async function scoreDailyReview(session, card, status) {
         // Record completion for this date without feeding a negative interval to FSRS.
         const hasLaterReview = memorized?.last_review > now || previous.practiceReviews?.[key]?.memory.last_review > now;
         const reviewPatch = { done: { [key]: true }, ratings: { [key]: status } };
-        const homePatch = { days: { [session.date]: { review: reviewPatch } } };
+        const homePatch = beginnerCourse
+            ? { beginnerReviewPlans: { [session.date]: reviewPatch } }
+            : { days: { [session.date]: { review: reviewPatch } } };
         if (!hasLaterReview) {
             const memory = StackUpFsrs.rate(memorized, status, now, getReviewSettings(review.settings, true).retention / 100);
             homePatch.memory = { [key]: memory };
@@ -1916,19 +2015,29 @@ async function scoreDailyReview(session, card, status) {
         }
         const part = partRoundKey(card);
         const full = fullPartKeys(card);
-        if (full.size && !review.roundsCredited?.[part] &&
+        if (!beginnerCourse && !session.optional && full.size && !review.roundsCredited?.[part] &&
             [...full].every(item => item === key || review.done?.[item])) {
             reviewPatch.roundsCredited = { [part]: true };
             homePatch.rounds = { [part]: nextPartRound(previous, part) };
         }
-        if (review.keys.every(other => other === key || review.done?.[other])) reviewPatch.completedAt = new Date(now).toISOString();
+        const previouslyReviewedToday = other => {
+            if (!beginnerCourse) return false;
+            const stamp = previous.practiceReviews?.[other]?.memory?.last_review ?? previous.memory?.[other]?.last_review;
+            return Number.isFinite(stamp) && kstDay(stamp) === session.date;
+        };
+        const unreviewedMakeup = beginnerCourse && session.makeup
+            ? new Set(beginnerReviewQueue(session.date, previous, true).pending.map(cardKey)) : null;
+        if (review.keys.every(other => other === key || review.done?.[other] ||
+            previouslyReviewedToday(other) || (unreviewedMakeup && !unreviewedMakeup.has(other)))) {
+            reviewPatch.completedAt = new Date(now).toISOString();
+        }
         return {
             ...(!hasLaterReview && { cardStats: { [key]: status } }),
             stackUpHome: homePatch
         };
-    });
+    }, {refreshHome: false});
     if (dailyReview !== session || cardKey(quizPool[currentQuizIndex]) !== key) return;
-    session.ratings[key] = missionState.days?.[session.date]?.review?.ratings?.[key] || status;
+    session.ratings[key] = missionReviewRecord(missionState, session.date)?.ratings?.[key] || status;
     renderQuizCard();
 }
 
@@ -4003,6 +4112,7 @@ function progressAfterReset(data, options) {
         home.rounds = {};
         home.roundsReset = true;
         delete home.beginnerDates;
+        delete home.weekendProgress;
     }
     if (options.has('achievement')) {
         next.cardStats = {};
@@ -6653,6 +6763,7 @@ function openCardMemo(card, studyButton = null, initialMemo) {
     const key = cardKey(card);
     memoEditor = { key, studyButton };
     document.getElementById('quiz-memo-script').textContent = sentenceText(card.data);
+    document.getElementById('quiz-memo-tip').innerHTML = courseTipMarkup(card.data);
     document.getElementById('quiz-memo-text').value = initialMemo ?? cardMemos[key] ?? '';
     document.getElementById('quiz-memo-error').textContent = '';
     document.getElementById('quiz-memo-dialog').showModal();
@@ -6696,10 +6807,32 @@ function playableCourseAudio(audio, item) {
     return audio || '';
 }
 
-function courseDialogueMarkup(item, text, language) {
-    if (!beginnerCourse || !item.dialogue?.length) return escapeCardText(text);
-    return '<span class="beginner-dialogue">' + item.dialogue.map(line =>
-        escapeCardText(line.speaker + '  ' + line[language])).join('\n') + '</span>';
+function courseDialogueRows(item, renderLine) {
+    return item.dialogue.map((line, index) => {
+        const speaker = line.speaker === 'B' ? 'B' : 'A';
+        return `<div class="beginner-dialogue-row" data-speaker="${speaker}">
+            <span class="badge badge-${speaker}">${speaker}</span>
+            ${renderLine(line, index)}
+        </div>`;
+    }).join('');
+}
+
+function studyDialogueMarkup(item, hasAudio) {
+    return '<div class="beginner-study-dialogue">' + courseDialogueRows(item, line =>
+        `<div class="text-content beginner-dialogue-bubble">
+            <div class="sentence-eng">${escapeCardText(line.eng)}</div>
+            ${studyIpaMarkup(line, Boolean(playableCourseAudio(hasAudio, line)), true)}
+            <div class="trans-text">${escapeCardText(line.kor)}</div>
+        </div>`) + '</div>';
+}
+
+function quizIpaMarkup(item, hasAudio) {
+    const ipa = courseIpaText(item);
+    if (!hasAudio) return ipa ? `<div class="ipa-text beginner-card-ipa">${escapeCardText(ipa)}</div>` : '';
+    const start = Number(item.start) || 0;
+    const end = Number(item.end) || 0;
+    return `<button type="button" class="ipa-text quiz-ipa-play beginner-card-ipa" title="원어민 음성 듣기"
+        onclick="event.stopPropagation(); playQuizSentence(${start}, ${end})">${escapeCardText(ipa || '원어민 음성 듣기')}</button>`;
 }
 
 function courseTipMarkup(item) {
@@ -6712,12 +6845,12 @@ function courseIpaText(item) {
     return item.ipa || (beginnerCourse && item.dialogue?.map(line => line.ipa).filter(Boolean).join('\n')) || '';
 }
 
-function studyIpaMarkup(item, playable) {
+function studyIpaMarkup(item, playable, perSpeaker = false) {
     const ipa = courseIpaText(item);
     if (!ipa) return '';
     return beginnerCourse && playable
-        ? '<button type="button" class="ipa-text study-ipa-play beginner-card-ipa" aria-label="원어민 음성 듣기">' +
-            escapeCardText(ipa) + '</button>'
+        ? `<button type="button" class="ipa-text study-ipa-play beginner-card-ipa" aria-label="원어민 음성 듣기"
+            ${perSpeaker ? `data-speaker-start="${Number(item.start)}" data-speaker-end="${Number(item.end)}"` : ''}>${escapeCardText(ipa)}</button>`
         : '<div class="ipa-text' + (beginnerCourse ? ' beginner-card-ipa' : '') + '">' + escapeCardText(ipa) + '</div>';
 }
 
@@ -6807,12 +6940,16 @@ function loadContent(wk, type, el) {
                         <span class="jub-text">줍줍</span>
                     </button>`;
                     
-                    const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : courseDialogueMarkup(item, sentenceText(item), 'eng');
-                    const content = `
+                    const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : escapeCardText(sentenceText(item));
+                    const content = beginnerCourse && item.dialogue?.length ? `
+                        <div class="text-content">
+                            ${studyDialogueMarkup(item, hasAudio)}
+                            ${courseTipMarkup(item)}
+                        </div>` : `
                         <div class="text-content">
                             <div class="sentence-eng">${chunks}</div>
                             ${studyIpaMarkup(item, hasAudio)}
-                            ${item.trans ? `<div class="trans-text">${courseDialogueMarkup(item, item.trans, 'kor')}</div>` : ''}
+                            ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
                             ${courseTipMarkup(item)}
                         </div>`;
                         
@@ -6849,12 +6986,12 @@ function loadContent(wk, type, el) {
                     <span class="jub-text">줍줍</span>
                 </button>`;
 
-                const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : courseDialogueMarkup(item, sentenceText(item), 'eng');
+                const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : escapeCardText(sentenceText(item));
                 const content = `
                     <div class="text-content">
                         <div class="sentence-eng">${chunks}</div>
                         ${studyIpaMarkup(item, hasAudio)}
-                        ${item.trans ? `<div class="trans-text">${courseDialogueMarkup(item, item.trans, 'kor')}</div>` : ''}
+                        ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
                         ${courseTipMarkup(item)}
                     </div>`;
                     
@@ -7123,15 +7260,6 @@ function loadContent(wk, type, el) {
         if (all) all.checked = Boolean(visible.size) && [...visible].every(key => selected.has(key));
     }
 
-    function startSelectedBeginnerReview(button) {
-        const cards = selectedBeginnerQuizCards();
-        if (!cards.length) {
-            showAppNotice('3번에서 Chapter 또는 Day를 선택해 주세요.');
-            return;
-        }
-        return startBeginnerReview(button, cards);
-    }
-
     // 💡 개별 챕터(Ch 01 등) 버튼 클릭 시
     function toggleQuizChapter(wk, btnEl) {
         if (activeQuizChapters.includes(wk)) {
@@ -7349,14 +7477,14 @@ function renderQuizCard() {
     // 💡 세팅 화면을 나갔다 와도 기존 녹음 파일이 유지되도록 캐시에서 복구!
     const savedRecording = sessionRecordCache.get(progressKey);
     const savedStatus = cardStatus(qItem);
-    const englishFullText = courseDialogueMarkup(item, sentenceText(item), 'eng');
-    const ipa = courseIpaText(item);
+    const englishFullText = escapeCardText(sentenceText(item));
+    const dialogue = beginnerCourse && item.dialogue?.length;
     const jubReview = dailyReview?.kind === 'jubReview';
-    const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionState.days?.[dailyReview.date]?.review?.done;
+    const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionReviewRecord(missionState, dailyReview.date)?.done;
     const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
     const alreadyReviewed = Boolean(reviewDone?.[progressKey] || pendingReview);
     const missionRating = pendingReview?.status || (alreadyReviewed
-        ? dailyReview?.ratings?.[progressKey] || missionState.days?.[dailyReview.date]?.review?.ratings?.[progressKey]
+        ? dailyReview?.ratings?.[progressKey] || missionReviewRecord(missionState, dailyReview.date)?.ratings?.[progressKey]
         : null);
     const activeRating = dailyReview ? missionRating : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
     const displayedRating = activeRating || savedStatus;
@@ -7367,13 +7495,18 @@ function renderQuizCard() {
     const prompt = !dailyReview && quizMemoMode && memo ? memo : item.trans;
     const jubCount = dailyReview ? 0 : jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
     const hasAudio = !!qItem.audio?.trim();
+    const dialogueAnswer = dialogue ? courseDialogueRows(item, line => `
+        <div class="beginner-quiz-dialogue-line">
+            <div class="sentence-eng quiz-card-copy">${escapeCardText(line.eng)}</div>
+            ${quizIpaMarkup(line, Boolean(playableCourseAudio(hasAudio, line)))}
+        </div>`) : '';
     const closeLabel = quizOrigin?.view === 'beginner-review' ? '왕초보 홈으로 돌아가기'
         : quizOrigin?.view === 'learning-list' ? '학습 목록으로 돌아가기'
         : quizOrigin?.view === 'search' ? '검색 결과로 돌아가기'
         : quizOrigin?.view === 'study' ? '학습 화면으로 돌아가기'
         : quizOrigin?.view === 'mypage' ? '마이페이지로 돌아가기' : quizOrigin?.view === 'jub' ? '줍줍으로 돌아가기' : '연습 세팅으로 돌아가기';
     const shownIndex = isRandomQuiz && !dailyReview ? currentRandomStep : currentQuizIndex;
-    const playbackButton = `<button class="quiz-bar-action-btn" id="play-record-btn" onclick="playRecording()" ${savedRecording ? '' : 'disabled'}><span id="record-btn-text">🎧 내 발음 듣기</span></button>`;
+    const playbackButton = `<button class="quiz-bar-action-btn" id="play-record-btn" onclick="playRecording()" ${savedRecording ? '' : 'disabled'}><span id="record-btn-text">${beginnerCourse ? '🎧 내 발음 듣기' : '내 녹음 듣기'}</span></button>`;
     const speedControls = `
         <div class="quiz-speed-panel">
             <div class="speed-controls-row">
@@ -7388,7 +7521,6 @@ function renderQuizCard() {
         </div>`;
     const audioControls = `
         <div class="quiz-audio-action-row">
-            ${dailyReview && hasAudio ? `<button class="quiz-bar-action-btn native-sound" onclick="playQuizSentence(${item.start || 0}, ${item.end || 0})"><span id="native-btn-text">🔊 원어민 음성 듣기</span></button>` : ''}
             ${!dailyReview ? playbackButton : ''}
             <button class="quiz-bar-action-btn" id="start-record-btn" onclick="startRecording()" style="display: flex;">🎤 녹음 시작</button>
             <button class="quiz-bar-action-btn recording-active" id="stop-record-btn" onclick="stopRecording()" style="display:none;">⏹️ 녹음 중지</button>
@@ -7424,7 +7556,11 @@ function renderQuizCard() {
             <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
                     ${!dailyReview ? `<button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>` : ''}
-                    <div class="trans-text quiz-card-copy">${courseDialogueMarkup(item, prompt, 'kor')}</div>
+                    ${dialogue && !(!dailyReview && quizMemoMode && memo)
+                        ? `<div class="beginner-dialogue-prompt"><strong>❓ 대답해보기</strong>${
+                            courseDialogueRows(item, (line, index) =>
+                                `<div class="quiz-card-copy">${escapeCardText(index === 0 ? line.eng : line.kor)}</div>`)}</div>`
+                        : `<div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>`}
                 </div>
             <div class="quiz-card-bottom-english-zone">
                 <div id="quiz-english-fields-box" style="display: none; width:100%;">
@@ -7433,10 +7569,9 @@ function renderQuizCard() {
                     </div>` : ''}
                     ${beginnerCourse && studyCatalog[wk]?.mystory?.title
                         ? `<p class="beginner-quiz-chapter-title">${escapeCardText(studyCatalog[wk].mystory.title)}</p>` : ''}
-                    <div class="sentence-eng quiz-card-copy">${englishFullText}</div>
-                    ${ipa ? (hasAudio && (!dailyReview || beginnerCourse)
-                        ? `<button type="button" class="ipa-text quiz-ipa-play beginner-card-ipa" title="원어민 음성 듣기" onclick="event.stopPropagation(); playQuizSentence(${item.start || 0}, ${item.end || 0})">${escapeCardText(ipa)}</button>`
-                        : `<div class="ipa-text beginner-card-ipa">${escapeCardText(ipa)}</div>`) : ''}
+                    ${dialogue
+                        ? `<div class="beginner-quiz-dialogue">${dialogueAnswer}</div>`
+                        : `<div class="sentence-eng quiz-card-copy">${englishFullText}</div>${quizIpaMarkup(item, hasAudio)}`}
                     ${courseTipMarkup(item)}
                 </div>
                 <div id="quiz-tap-guide-lbl">${dailyReview ? '💡 카드를 터치하면 영어 정답과 발음기호가 나옵니다.' : '💡 터치해서 영어 정답 확인'}</div>
@@ -7503,25 +7638,15 @@ function renderQuizCard() {
     }
 
 function playQuizSentence(s, e) {
-        const nativeBtnText = document.getElementById('native-btn-text');
-        
-        // 💡 현재 재생 중이면서 버튼을 눌러서 끄려는 경우
-        if (!player.paused && player.currentTime > 0 && stopTime > 0) {
-            stopAll();
-            return;
-        }
-
         if (activeCapture) return;
-        stopAll(); // 다른 액션 끄기
-        if (nativeBtnText) nativeBtnText.innerText = "⏹️ 재생 정지";
-        
+        const sameSegment = !player.paused && e > s && stopTime === e;
+        stopAll();
+        if (sameSegment) return;
+
         const executePlay = () => {
             player.currentTime = Math.max(0, s - 0.15);
             stopTime = e > s ? e : 0;
-            player.play().catch(() => {
-                if (nativeBtnText) nativeBtnText.textContent = '🔊 원어민 음성 듣기';
-                stopTime = 0;
-            });
+            player.play().catch(() => { stopTime = 0; });
         };
 
         if (player.readyState >= 1) {
@@ -7579,7 +7704,7 @@ function closeQuizCard() {
     const isLast = isRandomQuiz && quizPool.length > 1
         ? currentRandomStep === shuffledQuizIndices.length - 1
         : currentQuizIndex === quizPool.length - 1;
-    if (card && isLast && !dailyReview && quizPool.every(item =>
+    if (!beginnerCourse && card && isLast && !dailyReview && quizPool.every(item =>
         item === card || quizRoundCards.has(partRoundKey(item) + '_' + cardKey(item)))) {
         quizRoundCards.add(partRoundKey(card) + '_' + cardKey(card));
         stopAll();
@@ -7631,7 +7756,7 @@ function navigateQuiz(dir, isAuto = false) {
     if (!qItem || activeCapture || savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
     if (dailyReview) {
         if (dailyReview.finishing || dailyReview.waitingForRatings) return;
-        const done = dailyReview.done || missionState.days?.[dailyReview.date]?.review?.done;
+        const done = dailyReview.done || missionReviewRecord(missionState, dailyReview.date)?.done;
         const pending = dailyReview.pendingRatings;
         if (dir > 0 && !done?.[cardKey(qItem)] && !pending?.has(cardKey(qItem))) {
             requestRatingBeforeNext(qItem);
@@ -7654,7 +7779,8 @@ function navigateQuiz(dir, isAuto = false) {
                     void completeJubReview();
                     return;
                 }
-                showMissionResult(dailyReview.makeup ? '지난 미션의 누적 복습을 완료했어요.'
+                showMissionResult(dailyReview.optional ? '주말 자율 복습을 완료했어요.'
+                    : dailyReview.makeup ? '지난 미션의 누적 복습을 완료했어요.'
                     : dailyReview.practiceOnly ? '오늘 누적 복습을 다시 완료했어요.' : '오늘 누적 복습을 완료했어요.');
                 return;
             }
@@ -8217,7 +8343,7 @@ function navigateQuiz(dir, isAuto = false) {
             button.style.background = '#a8e6cf';
             recording.onended = () => {
                 button.style.background = '';
-                label.textContent = '🎧 내 발음 듣기';
+                label.textContent = beginnerCourse ? '🎧 내 발음 듣기' : '내 녹음 듣기';
             };
         } catch (error) {
             if (request === playbackRequest) alert('녹음을 재생하지 못했어요. 이어폰 연결을 확인하거나 다시 녹음해 주세요.');
@@ -8321,16 +8447,20 @@ function navigateQuiz(dir, isAuto = false) {
             return;
         }
 
-        const start = Number(row?.dataset.start);
-        const end = Number(row?.dataset.end);
+        const speakerRange = ipaButton?.hasAttribute('data-speaker-start');
+        const start = Number(speakerRange ? ipaButton.dataset.speakerStart : row?.dataset.start);
+        const end = Number(speakerRange ? ipaButton.dataset.speakerEnd : row?.dataset.end);
         if ((ipaButton || event.target.closest('.play-btn, .badge')) && end > start) {
-            const shouldStop = !isAutoPlaying && row.classList.contains('playing');
+            const shouldStop = !isAutoPlaying && (speakerRange
+                ? ipaButton.classList.contains('active-play') : row.classList.contains('playing'));
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
             stopAll(playbackOptions);
             if (!shouldStop) {
                 row.classList.add('playing', 'active-play');
+                if (speakerRange) ipaButton.classList.add('active-play');
                 scrollToActive(row);
-                playPart(start, end, undefined, playbackOptions);
+                if (speakerRange) void playStudyMediaSegment(start, end, 0, false, undefined, false);
+                else playPart(start, end, undefined, playbackOptions);
             }
             return;
         }
@@ -8514,11 +8644,11 @@ function navigateQuiz(dir, isAuto = false) {
         void playStudyMediaSegment(start, end, leadIn, keepRecording);
     }
 
-    function playStudyMediaSegment(start, end, leadIn, keepRecording, onPlaying) {
+    function playStudyMediaSegment(start, end, leadIn, keepRecording, onPlaying, trimEnd = true) {
         player.playbackRate = studyPlaybackSpeed;
         // Keep most of short chunks even when the speed-based trim exceeds their length.
         studySegment = { start, end };
-        const endTrim = studyListeningRange ? 0 : studyEndTrim(start, end);
+        const endTrim = !trimEnd || studyListeningRange ? 0 : studyEndTrim(start, end);
         stopTime = end - endTrim;
         player.currentTime = Math.max(0, start - leadIn);
         cancelAnimationFrame(studyAudioFrame);
@@ -8567,12 +8697,10 @@ function navigateQuiz(dir, isAuto = false) {
         if (activeCapture && !keepRecording) stopRecording();
 
         // 💡 3. 토글되었던 버튼 텍스트와 색상 원래대로 복구
-        const nativeBtnText = document.getElementById('native-btn-text');
-        if (nativeBtnText) nativeBtnText.innerText = "🔊 원어민 음성 듣기";
         
         const playBtnText = document.getElementById('record-btn-text');
         const playBtn = document.getElementById('play-record-btn');
-        if (playBtnText) playBtnText.innerText = "🎧 내 발음 듣기";
+        if (playBtnText) playBtnText.innerText = beginnerCourse ? '🎧 내 발음 듣기' : '내 녹음 듣기';
         if (playBtn) playBtn.style.background = '';
         
         document.querySelectorAll('.playing, .active-play, .chunk.active').forEach(el => el.classList.remove('playing', 'active-play', 'active'));
@@ -8598,13 +8726,12 @@ function navigateQuiz(dir, isAuto = false) {
             player.pause(); stopTime = 0;
             
             // 💡 오디오가 끝나면 버튼 글씨 복구
-            const nativeBtnText = document.getElementById('native-btn-text');
-            if (nativeBtnText) nativeBtnText.innerText = "🔊 원어민 음성 듣기";
 
             if (isQuizMode) return;
             const active = studyPlaybackRows[studyPlaybackIndex];
             if (isAutoPlaying && active) handleRepeatProcess(active);
-            else mainStudyContainer.querySelectorAll('.playing, .chunk.active').forEach(el => el.classList.remove('playing', 'active'));
+            else mainStudyContainer.querySelectorAll('.playing, .chunk.active, .study-ipa-play.active-play')
+                .forEach(el => el.classList.remove('playing', 'active', 'active-play'));
         }
     }
     player.addEventListener('timeupdate', finishAudioSegment);
