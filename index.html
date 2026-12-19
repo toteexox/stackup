@@ -77,8 +77,18 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261219-weekend-audio"></script>
     <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
-    <script defer src="app.js?v=20261219-weekend-audio"></script>
-</head>
+    <script defer src="app.js?v=20261219-intervals3"></script>
+<style>
+.review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
+table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
+table.review-interval-table :is(td,th){padding:7px 1px;word-break:keep-all}
+.review-interval-table thead tr+tr th:first-child,.review-interval-table:not(.factors) tbody tr:first-child th{color:#b12f43}
+.review-interval-table thead tr+tr th:nth-child(2),.review-interval-table:not(.factors) tbody tr:nth-child(2) th{color:#945600}
+.review-interval-table thead tr+tr th:last-child,.review-interval-table:not(.factors) tbody tr:last-child th{color:#146947}
+.review-interval-table:not(.factors) tbody td:nth-child(2){background:#eaf2ff;font-weight:700}
+table.factors th{width:28%;color:#204982}
+table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wrap:anywhere;padding:8px 4px}
+</style></head>
 
 <body class="lang-ko hide-details app-starting">
     <div class="ios-pwa-status-surface" aria-hidden="true"></div>
@@ -683,11 +693,13 @@
                 <label><input type="radio" name="recommended-retention" value="90"><span>90%</span></label>
                 <label><input type="radio" name="recommended-retention" value="95"><span>95%</span></label>
             </div>
-            <table class="review-interval-table" aria-label="평가별 다음 복습일 예시">
-                <thead><tr><th scope="col">성취도</th><th scope="col">첫 평가</th><th scope="col">재평가</th></tr></thead>
+            <table class="review-interval-table" aria-label="FSRS 복습 주기표">
+                <caption>목표 기억률 기준</caption>
+                <thead><tr><th rowspan="2" scope="col">첫 평가</th><th rowspan="2" scope="col">첫 복습</th><th colspan="3" scope="colgroup">재평가 후 다음 복습</th></tr>
+                <tr><th scope="col">막힘</th><th scope="col">버벅</th><th scope="col">술술</th></tr></thead>
                 <tbody id="review-recommendation-examples" aria-live="polite"></tbody>
             </table>
-            <p>첫 평가가 술술인 카드를 예정된 복습일에 다시 평가한 예시예요.</p>
+            <p>첫 복습을 예정일에 했을 때의 예시예요. 오른쪽 세 칸은 첫 복습일부터 계산해요.</p>
         </fieldset>
         <p role="alert"></p>
         <div class="study-actions">
@@ -720,18 +732,25 @@
             </div>
         </fieldset>
         <section class="review-interval-guide" aria-labelledby="review-interval-heading">
-            <strong id="review-interval-heading">평가별 다음 복습일 예시</strong>
+            <strong id="review-interval-heading">FSRS 복습 주기표</strong>
             <table class="review-interval-table" aria-labelledby="review-interval-heading" aria-describedby="review-interval-note">
-                <thead>
-                    <tr>
-                        <th scope="col">성취도</th>
-                        <th scope="col">첫 평가</th>
-                        <th scope="col">재평가</th>
-                    </tr>
-                </thead>
+                <caption>목표 기억률 기준</caption>
+                <thead><tr><th rowspan="2" scope="col">첫 평가</th><th rowspan="2" scope="col">첫 복습</th><th colspan="3" scope="colgroup">재평가 후 다음 복습</th></tr>
+                <tr><th scope="col">막힘</th><th scope="col">버벅</th><th scope="col">술술</th></tr></thead>
                 <tbody id="review-interval-examples" aria-live="polite"></tbody>
             </table>
-            <p id="review-interval-note">첫 평가가 술술인 카드를 예정된 복습일에 다시 평가한 예시예요. 실제 간격은 평가 기록과 지난 시간에 따라 달라요.</p>
+            <p id="review-interval-note">첫 평가에 맞는 행에서 첫 복습일을 확인하세요. 예정일에 복습했다면 오른쪽 세 칸에서 새 평가에 맞는 열을 읽어요. 간격은 복습한 날부터 세요.</p>
+        <strong>세 번째 평가부터는 언제 복습하나요?</strong>
+            <p>같은 ‘술술’이어도 카드마다 다음 복습일이 달라져요. 평가할 때마다 아래 다섯 가지를 반영해 다시 계산해요.</p>
+            <table class="review-interval-table factors" aria-label="복습 간격을 정하는 다섯 가지 요소">
+              <tbody>
+                <tr><th scope="row">평가 이력</th><td>지난 평가가 쌓이면서 카드의 난이도와 기억 안정성이 달라져요.</td></tr>
+                <tr><th scope="row">문장 난이도</th><td>자주 막힌 문장은 다음에 잘 말해도 복습 간격이 천천히 늘어날 수 있어요.</td></tr>
+                <tr><th scope="row">기억 안정성</th><td>오래 기억할 수 있는 문장일수록 복습 간격이 길어져요.</td></tr>
+                <tr><th scope="row">실제 경과일</th><td>주말에 쉬었다면 마지막 평가부터 다시 복습한 날까지의 일수를 반영해요.</td></tr>
+                <tr><th scope="row">목표 기억률</th><td>기억률을 높게 설정할수록 더 자주 복습하는 경향이 있어요.</td></tr>
+              </tbody>
+            </table>
         </section>
         <p>목표 기억률을 바꾸면 저장된 복습일과 오늘 남은 복습 목록을 다시 계산해요.</p>
         <p id="review-settings-error" role="alert"></p>

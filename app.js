@@ -345,6 +345,18 @@ async function updateMissionState(makePatch, { refreshHome = true } = {}) {
         const state = promotion ? mergeMissionMaps(oldState, promotion) : oldState;
         const change = makePatch(state, data);
         const patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
+        if (patch?.cardStats) {
+            const day = kstDay();
+            const entries = [...(state.ratingHistory?.[day] || [])];
+            const known = new Set(entries.map(item => item.key));
+            for (const key of Object.keys(patch.cardStats)) {
+                if (!known.has(key)) entries.push({key, rating:data.cardStats?.[key] ?? null});
+            }
+            patch.stackUpHome = mergeMissionMaps(patch.stackUpHome || {}, {
+                ratingHistoryStart: state.ratingHistoryStart && state.ratingHistoryStart < day ? state.ratingHistoryStart : day,
+                ratingHistory:{[day]:entries}
+            });
+        }
         return { patch, value: { state, patch } };
     });
     if (uid !== currentUserUid) throw new Error('로그인 정보가 바뀌었어요.');
@@ -1561,25 +1573,25 @@ function renderReviewIntervalExamples(examples = document.getElementById('review
     const retention = targetRetention / 100;
     const now = simulatedNow();
     examples.replaceChildren();
+    const caption = examples.closest('table').querySelector('caption');
+    caption.textContent = '목표 기억률 ' + targetRetention + '% 기준';
     if (!window.StackUpFsrs) {
-        const row = examples.insertRow();
-        const cell = row.insertCell();
-        cell.colSpan = 3;
+        const cell = examples.insertRow().insertCell();
+        cell.colSpan = 5;
         cell.textContent = '복습 간격을 불러오지 못했어요.';
         return;
     }
-    const firstGood = StackUpFsrs.rate(null, '술술', now, retention);
-    const earlier = StackUpFsrs.rate(null, '술술', now - (firstGood.due - now), retention);
-    const today = utcDay(kstDay(now));
-    for (const rating of Object.keys(REVIEW_STATUS_WEIGHTS)) {
+    const grades = ['막힘', '버벅', '술술'];
+    for (const grade of grades) {
+        const first = StackUpFsrs.rate(null, grade, now, retention);
         const row = examples.insertRow();
-        const label = element('th', '', rating);
+        const label = element('th', '', grade);
         label.scope = 'row';
         row.append(label);
-        for (const previousCard of [null, earlier]) {
-            const card = StackUpFsrs.rate(previousCard, rating, now, retention);
-            const days = Math.round((utcDay(kstDay(card.due)) - today) / DAY_MS);
-            row.insertCell().textContent = days + '일 후';
+        row.insertCell().textContent = first.scheduled_days + '일 후';
+        for (const next of grades) {
+            const review = StackUpFsrs.rate(first, next, first.due, retention);
+            row.insertCell().textContent = review.scheduled_days + '일 후';
         }
     }
 }
@@ -2004,7 +2016,7 @@ async function scoreDailyReview(session, card, status) {
         // The test clock can be moved back after a later review has already been saved.
         // Record completion for this date without feeding a negative interval to FSRS.
         const hasLaterReview = memorized?.last_review > now || previous.practiceReviews?.[key]?.memory.last_review > now;
-        const reviewPatch = { done: { [key]: true }, ratings: { [key]: status } };
+        const reviewPatch = { done: { [key]: true }, ratings: { [key]: status }, studyActivityDays:{[key]:missionStudyActivityDay(session.date, now)} };
         const homePatch = beginnerCourse
             ? { beginnerReviewPlans: { [session.date]: reviewPatch } }
             : { days: { [session.date]: { review: reviewPatch } } };
@@ -6101,7 +6113,7 @@ expressionSearchMore.addEventListener('click', () => {
             result.get(date)[mode].push(...keys);
         }
         for (const [date, entry] of Object.entries(state.days || {})) {
-            if (!SCHEDULE.has(date) || !entry) continue;
+            if (!entry || (!SCHEDULE.has(date) && !optionalReviewDay(date))) continue;
             const recorded = Date.parse(entry.recordedAt);
             if (Number.isFinite(recorded)) {
                 add(missionStudyActivityDay(date, recorded), 'missionRecord', Object.keys(entry.recordingRatings || {}));
@@ -6110,7 +6122,14 @@ expressionSearchMore.addEventListener('click', () => {
             const doneAt = Date.parse(review?.completedAt);
             const completed = Number.isFinite(doneAt) ? missionStudyActivityDay(date, doneAt) : null;
             for (const key of review?.keys || []) {
-                if (review.done?.[key]) add(review.studyActivityDays?.[key] || completed, 'missionReview', [key]);
+                if (review.done?.[key]) add(review.studyActivityDays?.[key] || completed || date, 'missionReview', [key]);
+            }
+        }
+        for (const [date, review] of Object.entries(state.beginnerReviewPlans || {})) {
+            const doneAt = Date.parse(review?.completedAt);
+            for (const key of review?.keys || []) {
+                if (review.done?.[key]) add(review.studyActivityDays?.[key] ||
+                    (Number.isFinite(doneAt) ? missionStudyActivityDay(date, doneAt) : date), 'missionReview', [key]);
             }
         }
         return result;
@@ -6312,6 +6331,8 @@ expressionSearchMore.addEventListener('click', () => {
             button.disabled = !stats.evaluated[grade];
             return button;
         }));
+        const reviewed = new Set(completedMissionStudyActivity(missionState, today, today).get(today)?.missionReview || []);
+        const beforeToday = Object.fromEntries((missionState.ratingHistory?.[today] || []).map(item => [item.key,item.rating]));
         for (const offset of [0, 3, 7]) {
             const label = offset ? `${offset}일 전` : '현재';
             const day = isoDay(utcDay(today) - offset * DAY_MS);
@@ -6342,9 +6363,11 @@ expressionSearchMore.addEventListener('click', () => {
             } else {
                 track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '비교 기록 없음'));
             }
-            if (offset) {
-                const transitions = ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
-                if (!feedbackComparison && transitions.some(item => item.base)) feedbackComparison = {label, transitions};
+            if (offset || Object.keys(beforeToday).length) {
+                if (!offset) heading.textContent = '오늘';
+                const transitions = !offset ? fsrsTransitions(cards, beforeToday, cardStats) :
+                    ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
+                if (offset && !feedbackComparison && transitions.some(item => item.base)) feedbackComparison = {label, transitions};
                 transitions.forEach(({cards:selected = [], base, label:direction}) => {
                     const cell = element('td', '', base ? `0/${base}장 (0%)` : '—');
                     if (selected.length) {
@@ -6374,8 +6397,11 @@ expressionSearchMore.addEventListener('click', () => {
         feedback.hidden = reviewPending && historyAvailable;
         feedback.textContent = feedback.hidden ? '' : fsrsTransitionFeedback(feedbackComparison);
         const changedToday = fsrsTodayChanges(cards, missionState, cardStats, today);
-        document.getElementById('fsrs-today-changes').textContent = changedToday == null
-            ? '오늘 평가 변경 기록 없음' : `오늘 기존 평가가 바뀐 카드 ${changedToday}장`;
+        const missing = [...reviewed].some(key => !Object.hasOwn(beforeToday,key));
+        document.getElementById('fsrs-today-changes').textContent =
+            '오늘 FSRS 복습 ' + reviewed.size + '장' +
+            (missing ? ' · 이전 평가 기록이 부족해 변경 수를 확인할 수 없어요.' :
+            changedToday == null ? '' : ' · 오늘 전체 학습 중 등급 변경 ' + changedToday + '장');
         const due = fsrsReevaluationDue(date, missionState);
         document.getElementById('fsrs-mission-summary').textContent =
             `최초 평가완료 ${stats.first}장 · 재평가 완료 ${stats.repeated}장 · 재평가 대상 ${due}장`;
