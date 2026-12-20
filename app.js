@@ -7017,15 +7017,17 @@ function runAutoQuizSequence() {
     }, thinkSeconds * 1000);
 }
 
-function quizPromptMarkup(item, memo) {
-    const dialogue = beginnerCourse && item.dialogue?.length;
+function quizPromptMarkup(card, memo) {
+    const {data: item, wk} = card;
     const showMemo = quizMemoMode && memo;
-    const prompt = showMemo ? memo : item.trans;
-    return dialogue && !showMemo
-                        ? `<div class="beginner-dialogue-prompt"><strong>💭 ${escapeCardText(item.dialogueSituation || '실전 대화')}</strong>${
-                            courseDialogueRows(item, (line, index) =>
-                                `<div class="quiz-card-copy">${escapeCardText(index === 0 ? line.eng : line.kor)}</div>`)}</div>`
-                        : `<div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>`;
+
+    if (beginnerCourse && item.dialogue?.length && !showMemo) {
+        const koreanOnly = /^g\d+$/.test(wk);
+        const rows = courseDialogueRows(item, (line, index) =>
+            `<div class="quiz-card-copy">${escapeCardText(koreanOnly || index > 0 ? line.kor : line.eng)}</div>`);
+        return `<div class="beginner-dialogue-prompt"><strong>💭 ${escapeCardText(item.dialogueSituation || '실전 대화')}</strong>${rows}</div>`;
+    }
+    return `<div class="trans-text quiz-card-copy">${escapeCardText(showMemo ? memo : item.trans)}</div>`;
 }
 
 function setQuizMemoMode(enabled) {
@@ -7037,7 +7039,7 @@ function setQuizMemoMode(enabled) {
     document.getElementById('quiz-mode-memo').setAttribute('aria-pressed', enabled);
     const card = quizPool[currentQuizIndex];
     const memo = enabled && cardMemos[cardKey(card)];
-    document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(card.data, memo);
+    document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(card, memo);
 }
 
 function openQuizMemo() {
@@ -7086,7 +7088,7 @@ async function saveCardMemo(event) {
             edit.classList.toggle('has-memo', Boolean(memo));
             edit.title = memo ? '메모 수정' : '메모 쓰기';
             edit.setAttribute('aria-label', edit.title);
-            document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(quizPool[currentQuizIndex].data, memo);
+            document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(quizPool[currentQuizIndex], memo);
             document.getElementById('quiz-memo-edit')?.focus();
         }
     } catch (error) {
@@ -7902,7 +7904,7 @@ function renderQuizCard() {
             <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
                     <button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>
-                    <div class="quiz-prompt">${quizPromptMarkup(item,memo)}</div>
+                    <div class="quiz-prompt">${quizPromptMarkup(qItem, memo)}</div>
                 </div>
             <div class="quiz-card-bottom-english-zone">
                 <div id="quiz-english-fields-box" style="display: none; width:100%;">
