@@ -75,9 +75,9 @@
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
-    <script defer src="beginner.js?v=20261220-footer1"></script>
-    <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
-    <script defer src="app.js?v=20261220-footer1"></script>
+    <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
+    <script defer src="beginner-courses.js?v=20261221-quiz-dialogue1"></script>
+    <script defer src="app.js?v=20261221-quiz-dialogue1"></script>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -89,7 +89,7 @@ table.review-interval-table :is(td,th){padding:7px 1px;word-break:keep-all}
 table.factors th{width:28%;color:#204982}
 table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wrap:anywhere;padding:8px 4px}
 </style><style>
-#quiz-card-element .quiz-card-copy,#quiz-card-element .ipa-text,#quiz-card-element #quiz-english-fields-box {
+#quiz-card-element .quiz-card-copy,#quiz-card-element .ipa-text {
  text-align:left!important;word-break:keep-all!important;overflow-wrap:anywhere;white-space:pre-line;line-break:strict;text-wrap:pretty;
 }
 #quiz-card-element .quiz-card-copy {width:100%;box-sizing:border-box;min-width:0}
@@ -101,9 +101,93 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
 #quiz-english-fields-box > .ipa-text {
  display:block;width:max-content!important;max-width:100%;margin-inline:auto!important;box-sizing:border-box;text-wrap:wrap;
 }
-#quiz-play-area .daily-review .quiz-card-top-korean-zone {padding-top:38px!important}
-#quiz-play-area .daily-review .quiz-card-bottom-english-zone {padding-top:40px!important;padding-bottom:54px!important}
-#quiz-card-element .quiz-ipa-play {border-radius:12px;padding:5px 8px;max-width:100%;box-sizing:border-box}
+#quiz-card-element #quiz-english-fields-box {flex:0 0 auto; margin:0}
+#quiz-play-area #quiz-card-element .quiz-card-bottom-english-zone {
+    justify-content:flex-start !important;
+    padding-top:7px !important;
+}
+#quiz-english-fields-box .sentence-eng {margin-top:0}
+#quiz-card-element .quiz-ipa-play {max-width:100%;box-sizing:border-box}
+#quiz-play-area #quiz-card-element {
+    height:auto !important;
+    min-height:clamp(320px, 56dvh, 400px);
+}
+#quiz-play-area #quiz-card-element .quiz-card-top-korean-zone {
+    flex:0 0 auto !important;
+    min-height:120px;
+    padding:28px 16px 16px !important;
+    overflow:visible;
+}
+#quiz-play-area #quiz-card-element .quiz-card-bottom-english-zone {
+    flex:1 0 auto !important;
+    min-height:160px !important;
+    padding-bottom:54px !important;
+    overflow:visible;
+}
+.quiz-chunk-play {
+    display:inline; appearance:none; border:0; background:none; padding:0;
+    cursor:pointer; color:inherit; font:inherit; text-align:inherit;
+}
+.quiz-chunk-play:hover, .quiz-chunk-play:focus-visible {text-decoration:underline}
+.beginner-pattern-preview .beginner-pattern-overview + .beginner-pattern-overview {margin-top:24px}
+.beginner-recent-study {width:100%;margin:0 0 10px;gap:4px}
+#quiz-card-element .quiz-answer-tools {
+    position:static; display:flex; align-items:center; justify-content:space-between;
+    gap:6px; margin:0 0 4px; min-height:24px;
+}
+#quiz-card-element .quiz-answer-tools .beginner-quiz-chapter-title {
+    margin:0; text-align:start; min-width:0; overflow-wrap:anywhere;
+}
+#quiz-card-element .quiz-chapter-caption {text-align:center;margin-top:8px}
+#quiz-card-element .quiz-answer-tools .quiz-basket {flex:none}
+#quiz-card-element .beginner-quiz-dialogue-line {
+    display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0;
+}
+#quiz-card-element .beginner-quiz-dialogue-line .sentence-eng {margin:0}
+#quiz-card-element :is(.beginner-quiz-dialogue, .beginner-dialogue-prompt) .badge {margin-block-start:0}
+#quiz-card-element :is(.beginner-quiz-dialogue, .beginner-dialogue-prompt) .quiz-card-copy {
+    line-height:max(36px, 1.35em); text-align:start;
+}
+.beginner-tip-disclosure {
+    display:flex; align-items:flex-start; width:fit-content; max-width:100%;
+    min-height:32px; margin-top:8px; color:#314d30; box-sizing:border-box;
+}
+.beginner-tip-disclosure button {
+    flex:none; min-height:32px; line-height:22px; border:0; background:transparent;
+    padding:5px 8px 5px 10px; cursor:pointer;
+}
+.beginner-tip-disclosure .beginner-card-tip {
+    min-width:0; margin:0; border:0; background:transparent; padding:5px 9px 5px 0;
+    line-height:22px;
+}
+.beginner-tip-disclosure [hidden], .beginner-chapter-grid[hidden] {display:none !important}
+.beginner-mission-preview-header {justify-content:flex-end}
+.beginner-mission-day {
+    width:max-content; margin:12px 0 14px; padding:6px 16px;
+    border-radius:6px; background:var(--primary); color:white; font-size:20px; font-weight:800;
+}
+.beginner-tracker-toggle {
+    display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; width:100%; padding:0;
+    background:transparent; border:0; color:inherit; cursor:pointer; font:inherit; text-align:start;
+    justify-content:flex-start;
+}
+.beginner-tracker-toggle::before {content:"▸"; color:var(--gray-text)}
+.beginner-tracker-toggle[aria-expanded="true"]::before {content:"▾"}
+.mission-record-controls .mission-record-toggle[data-phase="retry"],
+.mission-record-controls #progress-record-complete:not(:disabled) {
+    background:#a9c8f0; color:#183451; border-color:#86aedb;
+}
+#quiz-english-fields-box .beginner-tip-disclosure {margin-top:8px}
+body.beginner-progress-mission .jub-side-btn {display:none !important}
+body.beginner-progress-mission .study-chapter-content + .study-chapter-content {margin-top:25px}
+body.hide-details:not(.quiz-mode-active):not(.lang-ko) .beginner-study-dialogue .details-on :is(.ipa-text, .trans-text),
+body.hide-details:not(.quiz-mode-active).lang-ko .beginner-study-dialogue .details-on :is(.sentence-eng, .ipa-text) {
+    display: block !important;
+}
+body:not(.hide-details):not(.quiz-mode-active):not(.lang-ko) .beginner-study-dialogue .details-off :is(.ipa-text, .trans-text),
+body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue .details-off :is(.sentence-eng, .ipa-text) {
+    display: none !important;
+}
 </style><style>
 #expression-search-title{word-break:keep-all;overflow-wrap:anywhere;line-height:1.35}
 #expression-search-dialog .fsrs-one{margin-left:8px;padding:5px 10px;font-size:12px;min-height:32px}
@@ -351,7 +435,7 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
                             </div>
                             <div class="fsrs-daily-summary">
                                 <p id="fsrs-daily-average"></p>
-                                <p id="fsrs-daily-modes"></p>
+                                <p id="fsrs-daily-modes" title="같은 문장을 여러 모드에서 연습하면 각 모드에 표시돼요. 막대와 주간 고유 문장 수는 중복을 제외해요."></p>
                             </div>
                         </section>
                         <section class="chapter-stat-item fsrs-panel" aria-labelledby="fsrs-title">

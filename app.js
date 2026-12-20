@@ -500,7 +500,7 @@ const beginnerPages = new Map();
 function captureBeginnerPage() {
     return {route: beginnerRoute, scrollTop: document.getElementById('main-scroll-area').scrollTop,
         chapter: lastStudyChapter, part: lastStudyType, origin: trackerStudyOrigin,
-        mission: studySession?.beginnerMission, quiz: quizOrigin,
+        mission: studySession?.beginnerMission, progressMission: studySession?.mission, quiz: quizOrigin,
         cards: quizPlayArea.style.display === 'block' ? quizPool : null, quizIndex: currentQuizIndex,
         date: beginnerMissionDate, round: quizRoundCards, random: isRandomQuiz, review: dailyReview};
 }
@@ -536,7 +536,8 @@ function restoreBeginnerPage(page) {
         } else if (page.route === 'mypage') {
             if (mypageArea.style.display !== 'block') toggleMyPageView();
         } else if (page.route === 'study' && page.chapter && page.part) {
-            if (page.origin) openTrackerStudy(page.chapter, page.part, null, page.mission);
+            if (page.progressMission?.program) openBeginnerProgressMission(page.progressMission);
+            else if (page.origin) openTrackerStudy(page.chapter, page.part, null, page.mission);
             else {
                 switchMainMode('study', true);
                 loadContent(page.chapter, page.part);
@@ -955,6 +956,13 @@ function renderBeginnerHome() {
     } else if (optionalReviewDay(selectedDate)) {
         board.append(element('p', 'mission-empty', '주말은 자율 학습일이에요.'));
     } else StackUpBeginnerCourses.addMissions(board, selectedDate);
+    const recordings = document.getElementById('home-mission-audio');
+    recordings.replaceChildren();
+    for (const [program, label] of [['english', '잉글리스트'], ['gabriel', '가브리엘']]) {
+        const clip = missionRecordings.get(progressRecordingKey({date: selectedDate, program}));
+        if (clip) recordings.append(missionButton(label + ' 음성 파일 저장', 'study-action', () => downloadMissionFile(clip)));
+    }
+    recordings.hidden = !recordings.childElementCount;
     const makeup = Boolean(beginnerMissionDate && simulatedNow() >= missionDeadline(selectedDate));
     const reviewDate = makeup ? selectedDate : date;
     const queue = progressReady ? beginnerReviewQueue(reviewDate, missionState, makeup)
@@ -1185,7 +1193,7 @@ function openTrackerStudy(chapter, part, recordingMission = null, beginnerMissio
     pendingBeginnerMission = beginnerMission;
     pendingTrackerReturn = !recordingMission;
     const group = document.getElementById('group-' + chapter);
-    if (group) toggleAccordion(chapter, true);
+    if (group && !beginnerCourse) toggleAccordion(chapter, true);
     loadContent(chapter, part, group?.querySelector('[data-part="' + part + '"]'));
 }
 
@@ -1200,6 +1208,78 @@ function returnToTracker() {
     else showEntryScreen(null, trackerStudyOrigin);
 }
 
+function progressMissionAllowed(mission, now = simulatedNow()) {
+    if (!mission.program) return canRunMission(mission.date, mission.makeup, now);
+    const scheduled = StackUpBeginnerCourses.missionKeys(mission.date);
+    return mission.keys.every(key => scheduled.includes(key)) && mission.date <= kstDay(now) &&
+        (mission.makeup ? now >= missionDeadline(mission.date) : now < missionDeadline(mission.date));
+}
+
+function progressRecordingKey(mission) {
+    return mission.program ? mission.date + '-' + mission.program : mission.date;
+}
+
+function openBeginnerProgressMission(mission) {
+    const keys = mission.keys.filter(key => !missionState.beginnerDates?.[mission.date]?.[key] && studyCatalog[key]?.mystory);
+    if (!keys.length || !progressMissionAllowed(mission)) {
+        showEntryScreen();
+        return;
+    }
+    const part = 'mystory';
+    switchMainMode('study', true);
+    document.body.classList.add('mission-study', 'beginner-progress-mission');
+    setRecordingMissionDisplay();
+    if (isDesktopRecordingDevice()) prepareQuizMic();
+
+    const sections = keys.map(key => {
+        const section = studyChapterContent(key, part, false);
+        section.dataset.studyChapter = key;
+        return section;
+    });
+    mainStudyContainer.replaceChildren(...sections);
+    lastStudyChapter = keys[0];
+    lastStudyType = part;
+    const audio = keys.map(key => studyCatalog[key][part].audio).find(Boolean);
+    setStudyAudio(audio);
+    updateStudyToolbar(keys[0], part, Boolean(audio));
+    pendingRecordingMission = {...mission, keys, chapter: keys[0], part};
+    attachStudyTools(keys[0], part);
+    document.getElementById('main-scroll-area').scrollTop = 0;
+}
+
+function saveBeginnerProgressMission(session, ratings) {
+    const {mission} = session;
+    return updateMissionState(state => {
+        const now = simulatedNow();
+        if (!progressMissionAllowed(mission, now)) throw new Error('이 날짜의 미션을 다시 열어 주세요.');
+        const keys = mission.keys.filter(key => !state.beginnerDates?.[mission.date]?.[key]);
+        if (!keys.length) return null;
+        const current = Object.fromEntries(session.ratingCards
+            .filter(card => keys.includes(card.wk))
+            .map(card => [cardKey(card), ratings[cardKey(card)]]));
+        const effective = reviewMemoryForDate(state, kstDay(now));
+        const retention = getReviewSettings(state.reviewSettings).retention / 100;
+        const memory = {};
+        for (const [key, rating] of Object.entries(current)) {
+            if (window.StackUpFsrs && !(effective[key]?.last_review > now)) {
+                memory[key] = StackUpFsrs.rate(effective[key], rating, now, retention);
+            }
+        }
+        const learned = Object.fromEntries(Object.keys(current)
+            .filter(key => !state.beginnerLearned?.[key])
+            .map(key => [key, kstDay(now)]));
+        const rounds = keys.map(key => key + '_' + mission.part);
+        return {cardStats: current, stackUpHome: {
+            memory,
+            practiceReviews: Object.fromEntries(Object.keys(memory).filter(key => state.practiceReviews?.[key]).map(key => [key, null])),
+            beginnerLearned: learned,
+            beginnerDates: {[mission.date]: Object.fromEntries(keys.map(key => [key, new Date(now).toISOString()]))},
+            rounds: Object.fromEntries(rounds.map(key => [key, nextPartRound(state, key)])),
+            beginnerRecordingProgress: {[progressRecordingKey(mission)]: null}
+        }};
+    });
+}
+
 function attachStudyTools(chapter, part) {
     const key = chapter + '_' + part;
     const mission = pendingRecordingMission;
@@ -1210,18 +1290,19 @@ function attachStudyTools(chapter, part) {
     pendingTrackerReturn = false;
     const session = studySession = { mission, beginnerMission, completing: false };
     if (mission) {
-        session.finishedRecording = false;
-        session.ratingCards = makeChapterCards(chapter, [part]);
-        session.ratings = { ...missionState.days?.[mission.date]?.recordingRatings };
+        session.ratingCards = (mission.keys || [chapter]).flatMap(key => makeChapterCards(key, [part]));
+        session.ratings = {...(mission.program
+            ? missionState.beginnerRecordingProgress?.[progressRecordingKey(mission)]
+            : missionState.days?.[mission.date]?.recordingRatings)};
         attachRecordingRatings(session);
     }
     if (!TRACKER_PARTS.some(([partKey]) => partKey === part)) return;
 
     if (mission) {
         const controls = element('div', 'study-actions mission-record-controls');
-        const toggle = missionButton('🎙️녹음시작', 'study-action mission-record-toggle', () => {
-            if (activeCapture || session.finishedRecording) complete.click();
-            else startProgressRecording();
+        const toggle = missionButton('🎙️ 녹음 시작', 'study-action mission-record-toggle', () => {
+            if (activeCapture?.started && !activeCapture.stopping) stopRecording();
+            else if (!activeCapture) startProgressRecording();
         });
         toggle.id = 'progress-record-toggle';
         const hint = element('span', 'mission-record-hint', '준비되면 시작버튼을 눌러주세요.');
@@ -1229,7 +1310,7 @@ function attachStudyTools(chapter, part) {
         const back = missionButton('← 뒤로가기', 'study-action', () => leaveRecordingMission(session));
         back.id = 'progress-record-back';
         controls.append(back, toggle, hint);
-        mainStudyContainer.querySelector('.section-title')?.before(controls);
+        mainStudyContainer.prepend(controls);
     }
 
     const complete = missionButton(mission ? '✅ 미션완료' : '학습 완료', 'study-action round-action', async () => {
@@ -1241,8 +1322,17 @@ function attachStudyTools(chapter, part) {
             if (!mission) {
                 await updateMissionState(state => {
                     if (beginnerMission && state.beginnerDates?.[beginnerMission.date]?.[chapter]) return null;
-                    const home = {rounds: {[key]: nextPartRound(state, key)}};
-                    if (beginnerCourse) Object.assign(home, beginnerCompletionFields(state, chapter, part, beginnerMission?.date || kstDay()));
+                    const date = kstDay();
+                    const cards = makeChapterCards(chapter, [part]);
+                    const home = {
+                        rounds: {[key]: nextPartRound(state, key)},
+                        ...studyActivityPatch(state, date, 'study', cards.map(cardKey))
+                    };
+                    if (beginnerCourse) {
+                        const fields = beginnerCompletionFields(state, chapter, part, beginnerMission?.date || kstDay());
+                        if (!beginnerMission) delete fields.beginnerDates;
+                        Object.assign(home, fields);
+                    }
                     if (!beginnerMission && optionalReviewDay(kstDay())) {
                         home.weekendProgress = {[kstDay()]: true};
                     }
@@ -1264,7 +1354,7 @@ function attachStudyTools(chapter, part) {
             }
 
             if (activeCapture) await new Promise(resolve => stopRecording(resolve));
-            if (!missionRecordings.has(mission.date) && !missionState.days?.[mission.date]?.recordedAt) {
+            if (!missionRecordings.has(progressRecordingKey(mission)) && (mission.program || !missionState.days?.[mission.date]?.recordedAt)) {
                 throw new Error('녹음을 먼저 마친 뒤 녹음 완료를 눌러 주세요.');
             }
             const ratings = recordingRatingPatch(session);
@@ -1282,6 +1372,14 @@ function attachStudyTools(chapter, part) {
                 return;
             }
             const kept = await (session.recordingSaved ?? true);
+            if (mission.program) {
+                await saveBeginnerProgressMission(session, ratings);
+                if (studySession === session) {
+                    showEntryScreen();
+                    if (!kept) showAppNotice('기기에 녹음을 보관하지 못했어요. 지금 홈에서 음성 파일을 저장할 수 있어요.');
+                }
+                return;
+            }
             await updateMissionState(state => {
                 const previous = state.days?.[mission.date];
                 const now = simulatedNow();
@@ -1324,6 +1422,8 @@ function attachStudyTools(chapter, part) {
         }
     });
     if (mission) {
+        complete.id = 'progress-record-complete';
+        document.getElementById('progress-record-toggle').after(complete);
         syncProgressRecorder();
     } else {
         const footer = element('div', 'study-tools study-completion-footer');
@@ -1340,7 +1440,10 @@ function recordingRatingPatch(session) {
 
 function attachRecordingRatings(session) {
     const rows = new Map([...mainStudyContainer.querySelectorAll('[data-study-memo-index]')]
-        .map(button => [Number(button.dataset.studyMemoIndex), button.closest('.chat-row') || button.closest('.card-with-jub')]));
+        .map(button => {
+            const chapter = button.closest('[data-study-chapter]')?.dataset.studyChapter || session.mission.chapter || lastStudyChapter;
+            return [chapter + ':' + button.dataset.studyMemoIndex, button.closest('.chat-row') || button.closest('.card-with-jub')];
+        }));
     for (const card of session.ratingCards) {
         const key = cardKey(card);
         const group = element('div', 'recording-card-rating status-choice-grp');
@@ -1365,7 +1468,7 @@ function attachRecordingRatings(session) {
         }
         group.append(...choices);
         update();
-        rows.get(card.idx)?.after(group);
+        rows.get(card.wk + ':' + card.idx)?.after(group);
     }
 }
 
@@ -1377,7 +1480,11 @@ async function leaveRecordingMission(session) {
         if (activeCapture) await new Promise(resolve => stopRecording(resolve));
         await session.recordingSaved;
         const date = session.mission.date;
-        await updateMissionState(state => ({
+        if (session.mission.program) {
+            await updateMissionState(() => ({stackUpHome: {beginnerRecordingProgress: {
+                [progressRecordingKey(session.mission)]: recordingRatingPatch(session)
+            }}}));
+        } else await updateMissionState(state => ({
             stackUpHome: { days: { [date]: {
                 recordingStartedAt: state.days?.[date]?.recordingStartedAt || new Date(simulatedNow()).toISOString(),
                 recordingRatings: recordingRatingPatch(session)
@@ -1396,12 +1503,21 @@ function syncProgressRecorder() {
     if (!studySession?.mission || !toggle) return;
     const capture = activeCapture;
     const running = capture?.started && !capture.stopping;
-    const hasRecording = missionRecordings.has(studySession.mission.date);
-    const reviewPhase = !capture && hasRecording && studySession.finishedRecording;
-    toggle.dataset.phase = reviewPhase ? 'complete' : running || capture?.stopping ? 'stop' : 'start';
-    toggle.textContent = reviewPhase ? '✅ 미션완료' : running ? '⏹️녹음중지'
-        : capture?.stopping ? '녹음 저장 중…' : capture ? '마이크 준비 중…' : '🎙️녹음시작';
+    const hasRecording = missionRecordings.has(progressRecordingKey(studySession.mission));
+    const phase = capture?.stopping ? 'saving' : running ? 'stop' : capture ? 'preparing' : hasRecording ? 'retry' : 'start';
+    toggle.dataset.phase = phase;
+    toggle.textContent = {
+        start: '🎙️ 녹음 시작', stop: '⏹️ 녹음 중지', retry: '🎙️ 재녹음',
+        saving: '녹음 저장 중…', preparing: '마이크 준비 중…'
+    }[phase];
     toggle.disabled = Boolean(initialMissionRecordings || studySession.completing || (capture && !running));
+    const complete = document.getElementById('progress-record-complete');
+    const mission = studySession.mission;
+    const previouslyRecorded = !mission.program && Boolean(missionState.days?.[mission.date]?.recordedAt);
+    if (complete) {
+        complete.disabled = Boolean(initialMissionRecordings || studySession.completing || capture ||
+            (!hasRecording && !previouslyRecorded));
+    }
     document.getElementById('progress-record-back').disabled = studySession.completing;
     document.getElementById('mission-record-hint').hidden = Boolean(capture || hasRecording);
 }
@@ -1417,7 +1533,7 @@ function startProgressRecording() {
             beginProgressRecording(session, uid);
         }
     };
-    if (missionRecordings.has(mission.date)) showAppNotice('재녹음이 완료되면 이전 녹음을 교체해요.');
+    if (missionRecordings.has(progressRecordingKey(mission))) showAppNotice('재녹음이 완료되면 이전 녹음을 교체해요.');
     start();
 }
 
@@ -1434,7 +1550,7 @@ function missionRecordingFileName(mission, extension, memberId, user) {
 
 function beginProgressRecording(session, uid) {
     const mission = session.mission;
-    if (!canRunMission(mission.date, mission.makeup)) {
+    if (!progressMissionAllowed(mission)) {
         showAppNotice('이 날짜의 미션을 다시 열어 주세요.');
         return;
     }
@@ -1442,15 +1558,14 @@ function beginProgressRecording(session, uid) {
         preferM4a: true,
         includeSpeakerAudio: true,
         accept: blob => {
-            if (uid !== currentUserUid || !canRunMission(mission.date, mission.makeup)) return;
+            if (uid !== currentUserUid || !progressMissionAllowed(mission)) return;
 
             const type = blob.type.split(';')[0];
             const extension = ({'audio/mp4':'m4a', 'video/mp4':'m4a', 'audio/webm':'webm', 'video/webm':'webm',
                 'audio/ogg':'ogg', 'audio/wav':'wav', 'audio/aac':'aac', 'audio/mpeg':'mp3'})[type] || 'bin';
             const name = missionRecordingFileName(mission, extension, currentMemberId, auth.currentUser);
             const file = new File([blob], name, { type: type || 'application/octet-stream' });
-            session.finishedRecording = true;
-            session.recordingSaved = storeMissionRecording(mission.date, file,
+            session.recordingSaved = storeMissionRecording(progressRecordingKey(mission), file,
                 missionDeadline(mission.makeup ? kstDay() : mission.date));
         }
     });
@@ -3420,6 +3535,14 @@ let jubDraft;
 let jubDictionaryRequest;
 let jubLookupRequest;
 
+function normalizeDay60Jub(entry) {
+    if (entry?.ch !== 'g60') return entry;
+    const english = entry.eng?.replace('pet* your dog?', 'pet your dog?');
+    const original = entry.originalEng?.replace('pet* your dog?', 'pet your dog?');
+    return english === entry.eng && original === entry.originalEng ? entry :
+        {...entry, ...(english && {eng: english}), ...(original && {originalEng: original})};
+}
+
 function jubsForOriginal(chapter, english) {
     return savedJubs.filter(jub => jub.ch === chapter && (jub.originalEng || jub.eng) === english);
 }
@@ -3974,7 +4097,7 @@ async function mutateJubHistory(draft, transform) {
         const addedDay = kstDay();
         const result = await transactProgress(uid, data => {
             const jubs = Array.isArray(data.jubs) ? data.jubs : [];
-            const updated = transform(jubs);
+            const updated = transform(jubs.map(normalizeDay60Jub));
             if (updated.error) return { patch: null, value: updated };
             const previous = data.jubRewards || {};
             const rewards = updated.added ? applyJubAddition(previous, addedDay, updated.added.eng) : previous;
@@ -4160,6 +4283,7 @@ function beginnerJubChapter(entry) {
 }
 
 function originalJubEvaluationKey(entry) {
+    entry = normalizeDay60Jub(entry);
     const english = entry.eng?.trim();
     if (!english || !entry.ch) return null;
     const source = entry.originalEng;
@@ -4195,6 +4319,7 @@ function progressAfterReset(data, options) {
         home.rounds = {};
         home.roundsReset = true;
         delete home.beginnerDates;
+        delete home.beginnerRecordingProgress;
         delete home.weekendProgress;
     }
     if (options.has('achievement')) {
@@ -4206,6 +4331,7 @@ function progressAfterReset(data, options) {
         delete home.practiceReviews;
         delete home.beginnerLearned;
         delete home.beginnerReviewPlans;
+        delete home.beginnerRecordingProgress;
         home.recordingRatingsResetAt = new Date(simulatedNow()).toISOString();
     }
     if (options.has('jubs') || options.has('variants')) {
@@ -5994,7 +6120,7 @@ expressionSearchMore.addEventListener('click', () => {
         dailyReview = null;
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
-        document.body.classList.remove('mission-study', 'mission-quiz');
+        document.body.classList.remove('mission-study', 'mission-quiz', 'beginner-progress-mission');
         document.getElementById('home-mission-notice').hidden = true;
         document.body.classList.add('stack-home');
         if (preview) {
@@ -6060,7 +6186,7 @@ expressionSearchMore.addEventListener('click', () => {
         data = withSharedJubProgress(data);
         cardStats = data.cardStats || {};
         cardMemos = data.cardMemos || {};
-        savedJubs = Array.isArray(data.jubs) ? data.jubs.map(jub => {
+        savedJubs = Array.isArray(data.jubs) ? data.jubs.map(normalizeDay60Jub).map(jub => {
             const chapter = beginnerJubChapter(jub);
             return chapter === jub.ch ? jub : {...jub, ch: chapter};
         }) : [];
@@ -6113,7 +6239,7 @@ expressionSearchMore.addEventListener('click', () => {
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
         setTrackerStudyOrigin(null);
-        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz');
+        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz', 'beginner-progress-mission');
         stopAll();
         entryScreen.style.display = 'none';
         if (mypageArea.style.display === 'block') { 
@@ -6175,13 +6301,25 @@ expressionSearchMore.addEventListener('click', () => {
             const priorStatus = stored?.effectiveDay === effectiveDay ? stored.priorStatus : data.cardStats?.[key] ?? null;
             return {
                 cardStats: { [key]: status },
-                stackUpHome: { practiceReviews: { [key]: { effectiveDay, priorStatus, memory: result } } }
+                stackUpHome: {
+                    practiceReviews: { [key]: { effectiveDay, priorStatus, memory: result } },
+                    ...studyActivityPatch(state, day, 'quiz', [cardKey(card)])
+                }
             };
         }, { refreshHome: false });
         if (mypageArea.style.display === 'block') updateMyPageStatisticsUI();
     }
 
     const STUDY_ACTIVITY_MODES = ['missionRecord', 'missionReview', 'study', 'quiz', 'jub', 'variant'];
+
+    function studyActivityPatch(state, date, mode, keys) {
+        if (!keys.length) return {};
+        const previous = state.studyActivity?.[date]?.byMode?.[mode] || [];
+        return {
+            studyActivityStart: state.studyActivityStart && state.studyActivityStart < date ? state.studyActivityStart : date,
+            studyActivity: {[date]: {byMode: {[mode]: [...new Set([...previous, ...keys])]}}}
+        };
+    }
 
     function missionStudyActivityDay(missionDate, completedAt) {
         const previousGraceDay = kstDay(completedAt - MISSION_GRACE_MS);
@@ -6215,6 +6353,17 @@ expressionSearchMore.addEventListener('click', () => {
                     (Number.isFinite(doneAt) ? missionStudyActivityDay(date, doneAt) : date), 'missionReview', [key]);
             }
         }
+        if (beginnerCourse) {
+            for (const [date, chapters] of Object.entries(state.beginnerDates || {})) {
+                for (const [chapter, stamp] of Object.entries(chapters || {})) {
+                    const recorded = Date.parse(stamp);
+                    if (!Number.isFinite(recorded)) continue;
+                    const activityDay = missionStudyActivityDay(date, recorded);
+                    if (activityDay < oldest || activityDay > latest) continue;
+                    add(activityDay, 'missionRecord', makeChapterCards(chapter, ['mystory']).map(cardKey));
+                }
+            }
+        }
         return result;
     }
 
@@ -6237,27 +6386,45 @@ expressionSearchMore.addEventListener('click', () => {
         const oldest = isoDay(utcDay(day) - 6 * DAY_MS);
         const recovered = completedMissionStudyActivity(state, oldest, day);
         const additions = datedJubAdditions(jubs, oldest, day);
+        const firstStudies = new Map();
+        for (const [key, date] of Object.entries(state.beginnerLearned || {})) {
+            if (date < oldest || date > day) continue;
+            if (!firstStudies.has(date)) firstStudies.set(date, []);
+            firstStudies.get(date).push(key);
+        }
         return Array.from({length:7}, (_, index) => {
             const date = isoDay(utcDay(day) - (6 - index) * DAY_MS);
             const completed = recovered.get(date);
             const added = additions.get(date);
-            const tracked = Boolean(completed || added || state.studyActivityStart && date >= state.studyActivityStart);
             const record = state.studyActivity?.[date];
             const saved = record?.byMode || {};
+            const recoveredStudy = (firstStudies.get(date) || []).filter(key =>
+                !completed?.missionRecord.includes(key));
+            const knownReviews = new Set([...(completed?.missionReview || []), ...(completed?.missionRecord || [])]);
+            // Older versions recorded the evaluation date even when they omitted the daily practice log.
+            const recoveredQuiz = (state.ratingHistory?.[date] || []).map(item => item.key)
+                .filter(key => key && !knownReviews.has(key));
+            const tracked = Boolean(record || completed || added || recoveredStudy.length || recoveredQuiz.length ||
+                state.studyActivityStart && date >= state.studyActivityStart);
             // Earlier versions included missions and variants in the broader study/quiz/jub groups.
             const reclassified = {study:'missionRecord', quiz:'missionReview', jub:'variant'};
             const groups = STUDY_ACTIVITY_MODES.map(mode => {
                 const newMode = reclassified[mode];
-                const oldKeys = (completed?.[newMode] || added?.[newMode] || [])
-                    .filter(key => !saved[newMode]?.includes(key));
-                return new Set([...(saved[mode] || []).filter(key => !oldKeys.includes(key)),
-                    ...(completed?.[mode] || []), ...(added?.[mode] || [])]);
+                const oldKeys = new Set([...(completed?.[newMode] || []), ...(added?.[newMode] || [])]
+                    .filter(key => !saved[newMode]?.includes(key)));
+                return new Set([...(saved[mode] || []).filter(key => !oldKeys.has(key)),
+                    ...(completed?.[mode] || []), ...(added?.[mode] || []),
+                    ...(mode === 'study' ? recoveredStudy : mode === 'quiz' ? recoveredQuiz : [])]);
             });
-            const groupedKeys = new Set(groups.flatMap(group => [...group]));
-            const [missionRecord, missionReview, study, quiz, jub, variant] = groups.map(keys => keys.size);
-            const legacyStudy = new Set((record?.cards || []).filter(key => !groupedKeys.has(key))).size;
-            const byMode = [missionRecord + missionReview, study + legacyStudy, quiz, jub, variant];
-            return {date, tracked, byMode, count:tracked ? byMode.reduce((sum, count) => sum + count, 0) : null};
+            const [missionRecord, missionReview, study, quiz, jub, variant] = groups;
+            const mission = new Set([...missionRecord, ...missionReview]);
+            const sentences = new Set(groups.flatMap(group => [...group]));
+            for (const key of record?.cards || []) {
+                if (!sentences.has(key)) study.add(key);
+                sentences.add(key);
+            }
+            const byMode = [mission.size, study.size, quiz.size, jub.size, variant.size];
+            return {date, tracked, byMode, sentences, count: tracked ? sentences.size : null};
         });
     }
 
@@ -6305,6 +6472,7 @@ expressionSearchMore.addEventListener('click', () => {
         const data = dailyStudiedCards(missionState, today, savedJubs);
         const totals = data.filter(day => day.tracked);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
+        const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
         const labels = ['미션', '학습', '툭탁', '줍줍', '변형'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         document.getElementById('fsrs-daily-modes').textContent =
@@ -6312,7 +6480,7 @@ expressionSearchMore.addEventListener('click', () => {
         const max = Math.max(1, ...totals.map(day => day.count));
         const average = totals.length ? total / totals.length : 0;
         document.getElementById('fsrs-daily-average').textContent =
-            `주간 ${total}문장 / 하루평균 ${average.toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1})}문장`;
+            `주간 고유 ${weeklyUnique}문장 / 하루평균 ${average.toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1})}문장`;
         document.getElementById('fsrs-daily-chart').replaceChildren(...data.map(({date, count, byMode}) => {
             const bar = element('li');
             const label = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
@@ -6622,6 +6790,11 @@ expressionSearchMore.addEventListener('click', () => {
             closeStudySidebar();
             return;
         }
+        if (beginnerCourse) {
+            document.querySelectorAll('#nav-list details.beginner-study-section').forEach(section => { section.open = false; });
+            const recent = updateBeginnerRecentStudy();
+            if (recent) selectBeginnerStudyCourse(recent.startsWith('g') ? 'gabriel' : 'english');
+        }
         updateSidebarTop();
         sidebar.style.display = 'block';
         sidebar.classList.add('open');
@@ -6681,7 +6854,7 @@ expressionSearchMore.addEventListener('click', () => {
         document.body.classList.toggle('hide-details');
         const hidden = document.body.classList.contains('hide-details');
         document.getElementById('btn-detail-toggle').classList.toggle('active', !hidden);
-        document.querySelectorAll('.card.details-on, .card.details-off').forEach(card => {
+        mainStudyContainer.querySelectorAll(':is(.card, .beginner-dialogue-row):is(.details-on, .details-off)').forEach(card => {
             card.classList.remove('details-on', 'details-off');
         });
         if (!studyDisplayBeforeMission) localStorage.setItem(coursePreference('stackup_v2_hide_details'), hidden);
@@ -6698,7 +6871,7 @@ expressionSearchMore.addEventListener('click', () => {
         quizRoundCards = new Set();
         restoreStudyDisplayAfterMission();
         setTrackerStudyOrigin(null);
-        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz');
+        document.body.classList.remove('stack-home', 'mission-study', 'mission-quiz', 'beginner-progress-mission');
         currentAppMode = mode;
         quizMemoMode = false;
         isQuizMode = (mode === 'quiz');
@@ -6761,7 +6934,7 @@ expressionSearchMore.addEventListener('click', () => {
             if (lastStudyChapter && lastStudyType && studyCatalog[lastStudyChapter] && studyCatalog[lastStudyChapter][lastStudyType]) {
                 const group = document.getElementById('group-' + lastStudyChapter);
                 const selected = group?.querySelector('[data-part="' + lastStudyType + '"]');
-                if (selected) toggleAccordion(lastStudyChapter, true);
+                if (selected && !beginnerCourse) toggleAccordion(lastStudyChapter, true);
                 loadContent(lastStudyChapter, lastStudyType, selected);
             } else {
                 // 기록이 없으면 첫인사 화면 노출
@@ -6849,7 +7022,7 @@ function quizPromptMarkup(item, memo) {
     const showMemo = quizMemoMode && memo;
     const prompt = showMemo ? memo : item.trans;
     return dialogue && !showMemo
-                        ? `<div class="beginner-dialogue-prompt"><strong>❓ 대답해보기</strong>${
+                        ? `<div class="beginner-dialogue-prompt"><strong>💭 ${escapeCardText(item.dialogueSituation || '실전 대화')}</strong>${
                             courseDialogueRows(item, (line, index) =>
                                 `<div class="quiz-card-copy">${escapeCardText(index === 0 ? line.eng : line.kor)}</div>`)}</div>`
                         : `<div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>`;
@@ -6882,7 +7055,7 @@ function openCardMemo(card, studyButton = null, initialMemo) {
     const key = cardKey(card);
     memoEditor = { key, studyButton };
     document.getElementById('quiz-memo-script').textContent = sentenceText(card.data);
-    document.getElementById('quiz-memo-tip').innerHTML = courseTipMarkup(card.data);
+    document.getElementById('quiz-memo-tip').innerHTML = courseTipMarkup(card.data, card.wk);
     document.getElementById('quiz-memo-text').value = initialMemo ?? cardMemos[key] ?? '';
     document.getElementById('quiz-memo-error').textContent = '';
     document.getElementById('quiz-memo-dialog').showModal();
@@ -6949,6 +7122,18 @@ function studyDialogueMarkup(item, hasAudio) {
         </div>`) + '</div>';
 }
 
+function quizSentenceMarkup(item, hasAudio) {
+    if (!hasAudio || !item.chunks?.length) return escapeCardText(item.eng || sentenceText(item));
+    return item.chunks.map(chunk => {
+        const start = Number(chunk.s);
+        const end = Number(chunk.e);
+        const label = escapeCardText(chunk.text);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return label;
+        return `<button type="button" class="quiz-chunk-play"
+            onclick="event.stopPropagation(); playQuizSentence(${start}, ${end}, 0)">${label}</button>`;
+    }).join(' ');
+}
+
 function quizIpaMarkup(item, hasAudio) {
     const ipa = courseIpaText(item);
     if (!hasAudio) return ipa ? `<div class="ipa-text beginner-card-ipa">${escapeCardText(ipa)}</div>` : '';
@@ -6958,10 +7143,21 @@ function quizIpaMarkup(item, hasAudio) {
         onclick="event.stopPropagation(); playQuizSentence(${start}, ${end})">${escapeCardText(ipa || '원어민 음성 듣기')}</button>`;
 }
 
-function courseTipMarkup(item) {
-    return beginnerCourse && item.tip
-        ? '<p class="beginner-card-tip">💡 ' + escapeCardText(item.tip) + '</p>'
-        : '';
+function courseTipMarkup(item, chapter) {
+    if (!beginnerCourse || !item.tip) return '';
+    if (!/^g[0-9]+$/.test(chapter || '')) return '<p class="beginner-card-tip">💡 ' + escapeCardText(item.tip) + '</p>';
+    return `<div class="beginner-tip-disclosure">
+        <button type="button" aria-label="문장 힌트" aria-expanded="false" onclick="toggleCourseTip(event)">💡</button>
+        <span class="beginner-card-tip" hidden>${escapeCardText(item.tip)}</span>
+    </div>`;
+}
+
+function toggleCourseTip(event) {
+    event.stopPropagation();
+    const button = event.currentTarget;
+    const text = button.nextElementSibling;
+    text.hidden = !text.hidden;
+    button.setAttribute('aria-expanded', String(!text.hidden));
 }
 
 function courseIpaText(item) {
@@ -7001,94 +7197,81 @@ function loadContent(wk, type, el) {
     if(el) el.classList.add('active'); // 💡 el이 있을 때만 활성화 (자동 진입 대비)
     if (window.innerWidth <= 1024) closeStudySidebar();
         
-        const hasAudio = !!(data.audio && data.audio.trim() !== "");
+    const chapter = studyChapterContent(wk, type);
+    mainStudyContainer.replaceChildren(...chapter.childNodes);
+    if (beginnerCourse) {
+        document.getElementById('main-scroll-area').scrollTop = 0;
+        updateBeginnerRecentStudy();
+    }
+    stopAll();
+    setStudyAudio(data.audio);
+    updateStudyToolbar(wk, type, Boolean(data.audio?.trim()));
+    attachStudyTools(wk, type);
+}
 
-        const headingLabel = beginnerCourse ? StackUpBeginner.stepLabel(wk) : wk;
-        let html = `<h2 class="section-title" onclick="toggleAutoPlayAll()"><span>${escapeCardText(headingLabel)}</span>| ${escapeCardText(data.title || type)} ${hasAudio ? '' : '<span style="font-size:14px; color:#888; font-weight:normal;">(🔇 텍스트 전용 세션)</span>'}</h2>`;
+function setStudyAudio(audio) {
+    const source = audio?.trim();
+    if (source) {
+        if (player.getAttribute('src') !== source) {
+            player.src = source;
+            player.load();
+        }
+        player.playbackRate = studyPlaybackSpeed;
+        if (document.body.classList.contains('mission-study') && !isDesktopRecordingDevice()) {
+            void prepareMissionAudio(player.src);
+        }
+    } else if (player.hasAttribute('src')) {
+        player.removeAttribute('src');
+        player.load();
+    }
+}
+
+function studyChapterContent(wk, type, includeOverview = true) {
+    const data = studyCatalog[wk][type];
+    const hasAudio = !!(data.audio && data.audio.trim() !== "");
+
+    const headingLabel = beginnerCourse ? StackUpBeginner.stepLabel(wk) : wk;
+    const gabrielMission = !includeOverview && /^g[0-9]+$/.test(wk);
+    let html = gabrielMission ? `<h2 class="beginner-mission-day">Day ${wk.slice(1)}</h2>` :
+        `<h2 class="section-title" onclick="toggleAutoPlayAll()"><span>${escapeCardText(headingLabel)}</span>| ${escapeCardText(data.title || type)} ${hasAudio ? '' : '<span style="font-size:14px; color:#888; font-weight:normal;">(🔇 텍스트 전용 세션)</span>'}</h2>`;
+    
+    const items = partItems(wk, type);
+    const hasGroups = items && items.length > 0 && items.some(item => item.group !== undefined);
+
+    if (hasGroups) {
+        let groupedMap = {};
+        let currentGroup = "Expressions";
         
-        const items = partItems(wk, type);
-        const hasGroups = items && items.length > 0 && items.some(item => item.group !== undefined);
-
-        if (hasGroups) {
-            let groupedMap = {};
-            let currentGroup = "Expressions";
+        items.forEach((item, idx) => {
+            let gName = item.group || (item.type === "note" ? currentGroup : "Expressions");
+            currentGroup = gName;
             
-            items.forEach((item, idx) => {
-                let gName = item.group || (item.type === "note" ? currentGroup : "Expressions");
-                currentGroup = gName;
-                
-                if (!groupedMap[gName]) groupedMap[gName] = [];
-                groupedMap[gName].push({ item, idx });
-            });
+            if (!groupedMap[gName]) groupedMap[gName] = [];
+            groupedMap[gName].push({ item, idx });
+        });
 
-            Object.keys(groupedMap).forEach(groupName => {
-                let engTitle = groupName;
-                let korTitle = "";
-                if(groupName.includes("|")) {
-                    const parts = groupName.split("|");
-                    engTitle = parts[0].trim();
-                    korTitle = parts[1].trim();
-                } else if (groupName.includes(" - ")) {
-                    const parts = groupName.split(" - ");
-                    engTitle = parts[0].trim();
-                    korTitle = parts[1].trim();
-                }
-                
-                html += `
-                    <div style="display: flex; align-items: center; gap: 12px; margin: 35px 0 14px 0;">
-                        <span style="background: ${beginnerCourse ? 'var(--primary)' : '#5ba4ff'}; color: white; padding: 6px 16px; border-radius: 6px; font-size: 20px; font-weight: 800;">${escapeCardText(engTitle)}</span>
-                        ${korTitle ? `<span style="color: #5ba4ff; font-size: 18px; font-weight: 700;">${escapeCardText(korTitle)}</span>` : ''}
-                    </div>
-                `;
+        Object.keys(groupedMap).forEach(groupName => {
+            let engTitle = groupName;
+            let korTitle = "";
+            if(groupName.includes("|")) {
+                const parts = groupName.split("|");
+                engTitle = parts[0].trim();
+                korTitle = parts[1].trim();
+            } else if (groupName.includes(" - ")) {
+                const parts = groupName.split(" - ");
+                engTitle = parts[0].trim();
+                korTitle = parts[1].trim();
+            }
+            
+            if (!gabrielMission) html += `
+                <div style="display: flex; align-items: center; gap: 12px; margin: 35px 0 14px 0;">
+                    <span style="background: ${beginnerCourse ? 'var(--primary)' : '#5ba4ff'}; color: white; padding: 6px 16px; border-radius: 6px; font-size: 20px; font-weight: 800;">${escapeCardText(engTitle)}</span>
+                    ${korTitle ? `<span style="color: #5ba4ff; font-size: 18px; font-weight: 700;">${escapeCardText(korTitle)}</span>` : ''}
+                </div>
+            `;
 
-                groupedMap[groupName].forEach(obj => {
-                    const item = obj.item;
-                    const hasAudio = !!playableCourseAudio(data.audio, item);
-                    
-                    // 💡 [회색 톤 패치] 은은하고 깔끔한 차콜/회색 가이드 박스로 변경!
-                    if (item.type === "note") {
-                        html += `
-                            <div class="note-guide-box" style="background: #f1f3f5; border-left: 5px solid #868e96; padding: 14px 18px; margin: 10px 0 20px 0; border-radius: 6px; display: flex; align-items: flex-start; gap: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.03);">
-                                <span style="font-size: 18px; line-height: 1.4;">💡</span>
-                                <div style="font-size: 15px; color: #495057; line-height: 1.5; font-weight: 500;">${item.text}</div>
-                            </div>
-                        `;
-                        return;
-                    }
-
-                    const isJub = hasJubFromOriginal(wk, sentenceText(item));
-                    const jubBtn = `
-                    <button type="button" class="jub-side-btn ${isJub ? 'active' : ''}" aria-label="줍줍 장바구니" onclick="openJubEditor('${wk}','${type}',${obj.idx},this)">
-                        <span class="jub-icon">🧺</span>
-                        <span class="jub-text">줍줍</span>
-                    </button>`;
-                    
-                    const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : escapeCardText(sentenceText(item));
-                    const content = beginnerCourse && item.dialogue?.length ? `
-                        <div class="text-content">
-                            ${studyDialogueMarkup(item, hasAudio)}
-                            ${courseTipMarkup(item)}
-                        </div>` : `
-                        <div class="text-content">
-                            <div class="sentence-eng">${chunks}</div>
-                            ${studyIpaMarkup(item, hasAudio)}
-                            ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
-                            ${courseTipMarkup(item)}
-                        </div>`;
-                        
-                    html += `
-                    <div class="card-with-jub">
-                        <div class="card ${hasAudio ? '' : 'no-audio'}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''} style="${hasAudio ? '' : 'cursor:default;'}">
-                            <div class="card-main-row">${hasAudio ? '<div class="play-btn"></div>' : ''}${content}</div>
-                            ${studyContextMarkup(wk, type, item, obj.idx)}
-                        </div>
-                        ${jubBtn}
-                    </div>`;
-                });
-            });
-
-        } else {
-            items.forEach((item, idx) => {
+            groupedMap[groupName].forEach(obj => {
+                const item = obj.item;
                 const hasAudio = !!playableCourseAudio(data.audio, item);
                 
                 // 💡 [회색 톤 패치] 은은하고 깔끔한 차콜/회색 가이드 박스로 변경!
@@ -7103,70 +7286,108 @@ function loadContent(wk, type, el) {
                 }
 
                 const isJub = hasJubFromOriginal(wk, sentenceText(item));
-                const jubBtn = `
-                <button type="button" class="jub-side-btn ${isJub ? 'active' : ''}" aria-label="줍줍 장바구니" onclick="openJubEditor('${wk}','${type}',${idx},this)">
+                const jubBtn = includeOverview ? `
+                <button type="button" class="jub-side-btn ${isJub ? 'active' : ''}" aria-label="줍줍 장바구니" onclick="openJubEditor('${wk}','${type}',${obj.idx},this)">
                     <span class="jub-icon">🧺</span>
                     <span class="jub-text">줍줍</span>
-                </button>`;
-
+                </button>` : '';
+                
                 const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : escapeCardText(sentenceText(item));
-                const content = `
+                const content = beginnerCourse && item.dialogue?.length ? `
+                    <div class="text-content">
+                        ${studyDialogueMarkup(item, hasAudio)}
+                        ${wk.startsWith('g') ? '' : courseTipMarkup(item, wk)}
+                    </div>` : `
                     <div class="text-content">
                         <div class="sentence-eng">${chunks}</div>
                         ${studyIpaMarkup(item, hasAudio)}
                         ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
-                        ${courseTipMarkup(item)}
+                        ${wk.startsWith('g') ? '' : courseTipMarkup(item, wk)}
                     </div>`;
                     
-                if(type === 'realconvo') { 
-                    html += `
-                    <div class="chat-row ${hasAudio ? '' : 'no-audio'}" data-speaker="${item.speaker}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''}>
-                        <div class="chat-main-wrapper card-with-jub">
-                            <div class="badge badge-${item.speaker}">${item.speaker}</div>
-                            <div class="card" style="margin:0; ${hasAudio ? '' : 'cursor:default;'}"><div class="card-main-row">${content}</div>${studyContextMarkup(wk, type, item, idx)}</div>
-                            ${jubBtn}
-                        </div>
-                    </div>`; 
-                } else {
-                    html += `
-                    <div class="card-with-jub">
-                        <div class="card ${hasAudio ? '' : 'no-audio'}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''} style="${hasAudio ? '' : 'cursor:default;'}">
-                            <div class="card-main-row">${hasAudio ? '<div class="play-btn"></div>' : ''}${content}</div>
-                            ${studyContextMarkup(wk, type, item, idx)}
-                        </div>
-                        ${jubBtn}
-                    </div>`; 
-                }
+                html += `
+                <div class="card-with-jub">
+                    <div class="card ${hasAudio ? '' : 'no-audio'}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''} style="${hasAudio ? '' : 'cursor:default;'}">
+                        <div class="card-main-row">${hasAudio ? '<div class="play-btn"></div>' : ''}${content}</div>
+                        ${wk.startsWith('g') ? courseTipMarkup(item, wk) : ''}
+                        ${studyContextMarkup(wk, type, item, obj.idx)}
+                    </div>
+                    ${jubBtn}
+                </div>`;
             });
-        }
-        
-        const gabrielDay = beginnerCourse && /^g\d+$/.test(wk) && wk.slice(1);
-        if (gabrielDay) {
-            const pages = data.sourcePages?.map(page =>
-                `<img src="${escapeCardText(page.src)}" alt="가브리엘 교재 ${page.page}쪽" loading="lazy">`).join('') || '';
-            if (pages) html += `<details class="beginner-source-pages"><summary>교재 원문 보기</summary>${pages}</details>`;
-        }
-        mainStudyContainer.innerHTML = html;
-        if (gabrielDay) {
-            const overview = StackUpBeginnerCourses.patternOverview(data, gabrielDay);
-            const heading = mainStudyContainer.querySelector('h2');
-            if (heading) heading.after(overview);
-            else mainStudyContainer.prepend(overview);
-        }
+        });
 
-        if (hasAudio) {
-            player.src = data.audio; 
-            player.load(); 
-            player.playbackRate = studyPlaybackSpeed;
-            if (player.src && document.body.classList.contains('mission-study') && !isDesktopRecordingDevice()) void prepareMissionAudio(player.src);
-        } else {
-            player.removeAttribute('src');
-            player.load();
-        }
-        stopAll();
-        updateStudyToolbar(wk, type, hasAudio);
-        attachStudyTools(wk, type);
+    } else {
+        items.forEach((item, idx) => {
+            const hasAudio = !!playableCourseAudio(data.audio, item);
+            
+            // 💡 [회색 톤 패치] 은은하고 깔끔한 차콜/회색 가이드 박스로 변경!
+            if (item.type === "note") {
+                html += `
+                    <div class="note-guide-box" style="background: #f1f3f5; border-left: 5px solid #868e96; padding: 14px 18px; margin: 10px 0 20px 0; border-radius: 6px; display: flex; align-items: flex-start; gap: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.03);">
+                        <span style="font-size: 18px; line-height: 1.4;">💡</span>
+                        <div style="font-size: 15px; color: #495057; line-height: 1.5; font-weight: 500;">${item.text}</div>
+                    </div>
+                `;
+                return;
+            }
+
+            const isJub = hasJubFromOriginal(wk, sentenceText(item));
+            const jubBtn = includeOverview ? `
+            <button type="button" class="jub-side-btn ${isJub ? 'active' : ''}" aria-label="줍줍 장바구니" onclick="openJubEditor('${wk}','${type}',${idx},this)">
+                <span class="jub-icon">🧺</span>
+                <span class="jub-text">줍줍</span>
+            </button>` : '';
+
+            const chunks = item.chunks?.length ? item.chunks.map(c => `<span class="chunk" ${hasAudio ? `data-s="${c.s || 0}" data-e="${c.e || 0}"` : ''}>${escapeCardText(c.text)}</span>`).join(' ') : escapeCardText(sentenceText(item));
+            const content = `
+                <div class="text-content">
+                    <div class="sentence-eng">${chunks}</div>
+                    ${studyIpaMarkup(item, hasAudio)}
+                    ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
+                    ${wk.startsWith('g') ? '' : courseTipMarkup(item, wk)}
+                </div>`;
+                
+            if(type === 'realconvo') { 
+                html += `
+                <div class="chat-row ${hasAudio ? '' : 'no-audio'}" data-speaker="${item.speaker}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''}>
+                    <div class="chat-main-wrapper card-with-jub">
+                        <div class="badge badge-${item.speaker}">${item.speaker}</div>
+                        <div class="card" style="margin:0; ${hasAudio ? '' : 'cursor:default;'}"><div class="card-main-row">${content}</div>${studyContextMarkup(wk, type, item, idx)}</div>
+                        ${jubBtn}
+                    </div>
+                </div>`; 
+            } else {
+                html += `
+                <div class="card-with-jub">
+                    <div class="card ${hasAudio ? '' : 'no-audio'}" ${hasAudio ? `data-start="${item.start || 0}" data-end="${item.end || 0}"` : ''} style="${hasAudio ? '' : 'cursor:default;'}">
+                        <div class="card-main-row">${hasAudio ? '<div class="play-btn"></div>' : ''}${content}</div>
+                        ${wk.startsWith('g') ? courseTipMarkup(item, wk) : ''}
+                        ${studyContextMarkup(wk, type, item, idx)}
+                    </div>
+                    ${jubBtn}
+                </div>`; 
+            }
+        });
     }
+    
+    const gabrielDay = beginnerCourse && /^g\d+$/.test(wk) && wk.slice(1);
+    if (gabrielDay && includeOverview) {
+        const pages = data.sourcePages?.map(page =>
+            `<img src="${escapeCardText(page.src)}" alt="가브리엘 교재 ${page.page}쪽" loading="lazy">`).join('') || '';
+        if (pages) html += `<details class="beginner-source-pages"><summary>교재 원문 보기</summary>${pages}</details>`;
+    }
+    const section = element('section', 'study-chapter-content');
+    section.innerHTML = html;
+    if (gabrielDay && includeOverview) {
+        const overview = StackUpBeginnerCourses.patternOverview(data, gabrielDay);
+        const heading = section.querySelector('h2');
+        if (heading) heading.after(overview);
+        else section.prepend(overview);
+    }
+
+    return section;
+}
 
     // 화면의 버튼 상태(색상) & 4개의 그룹 체크박스를 동기화해주는 함수
     function syncTypeButtons() {
@@ -7600,7 +7821,7 @@ function renderQuizCard() {
     // 💡 세팅 화면을 나갔다 와도 기존 녹음 파일이 유지되도록 캐시에서 복구!
     const savedRecording = sessionRecordCache.get(progressKey);
     const savedStatus = cardStatus(qItem);
-    const englishFullText = escapeCardText(sentenceText(item));
+    const englishFullText = quizSentenceMarkup(item, Boolean(qItem.audio?.trim()));
     const dialogue = beginnerCourse && item.dialogue?.length;
     const jubReview = dailyReview?.kind === 'jubReview';
     const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionReviewRecord(missionState, dailyReview.date)?.done;
@@ -7617,11 +7838,13 @@ function renderQuizCard() {
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
 
     const memo = cardMemos[progressKey] || '';
+    const chapterTitle = beginnerCourse && studyCatalog[wk]?.mystory?.title;
+    const pattern = wk.startsWith('g') && chapterTitle;
     const jubCount = jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
     const hasAudio = !!qItem.audio?.trim();
     const dialogueAnswer = dialogue ? courseDialogueRows(item, line => `
         <div class="beginner-quiz-dialogue-line">
-            <div class="sentence-eng quiz-card-copy">${escapeCardText(line.eng)}</div>
+            <div class="sentence-eng quiz-card-copy">${quizSentenceMarkup(line, hasAudio)}</div>
             ${quizIpaMarkup(line, Boolean(playableCourseAudio(hasAudio, line)))}
         </div>`) : '';
     const closeLabel = quizOrigin?.view === 'beginner-review' ? '왕초보 홈으로 돌아가기'
@@ -7650,7 +7873,7 @@ function renderQuizCard() {
             <button class="quiz-bar-action-btn recording-active" id="stop-record-btn" onclick="stopRecording()" style="display:none;">⏹️ 녹음 중지</button>
         </div>`;
     let html = `
-        <div class="quiz-container${dailyReview ? ' daily-review' : ' stack-quiz-card'}${isAutoQuizMode ? ' auto-quiz-active' : ''}">
+        <div class="quiz-container stack-quiz-card${isAutoQuizMode ? ' auto-quiz-active' : ''}">
             <div class="quiz-card-meta-row">
                 <div class="quiz-card-counter-group">
                     <div class="quiz-type-badge">${beginnerCourse && studyCatalog[wk]
@@ -7683,17 +7906,17 @@ function renderQuizCard() {
                 </div>
             <div class="quiz-card-bottom-english-zone">
                 <div id="quiz-english-fields-box" style="display: none; width:100%;">
-                    ${!qItem.foreign ? `<div class="quiz-answer-tools">
-                        <button type="button" class="quiz-basket${jubCount ? ' active' : ''}" aria-label="줍줍 장바구니" aria-haspopup="dialog" onclick="event.stopPropagation(); openQuizJubEditor(this)">🧺 <span>${jubCount}</span></button>
+                    ${pattern || !qItem.foreign ? `<div class="quiz-answer-tools">
+                        ${pattern ? `<span class="beginner-quiz-chapter-title">${escapeCardText(pattern)}</span>` : ''}
+                        ${!qItem.foreign ? `<button type="button" class="quiz-basket${jubCount ? ' active' : ''}" aria-label="줍줍 장바구니" aria-haspopup="dialog" onclick="event.stopPropagation(); openQuizJubEditor(this)">🧺 <span>${jubCount}</span></button>` : ''}
                     </div>` : ''}
-                    ${beginnerCourse && studyCatalog[wk]?.mystory?.title
-                        ? `<p class="beginner-quiz-chapter-title">${escapeCardText(studyCatalog[wk].mystory.title)}</p>` : ''}
                     ${dialogue
                         ? `<div class="beginner-quiz-dialogue">${dialogueAnswer}</div>`
                         : `<div class="sentence-eng quiz-card-copy">${englishFullText}</div>${quizIpaMarkup(item, hasAudio)}`}
-                    ${courseTipMarkup(item)}
+                    ${chapterTitle && !pattern ? `<p class="beginner-quiz-chapter-title quiz-chapter-caption">${escapeCardText(chapterTitle)}</p>` : ''}
+                    ${courseTipMarkup(item, wk)}
                 </div>
-                <div id="quiz-tap-guide-lbl">${dailyReview ? '💡 카드를 터치하면 영어 정답과 발음기호가 나옵니다.' : '💡 터치해서 영어 정답 확인'}</div>
+                <div id="quiz-tap-guide-lbl">💡 터치해서 영어 정답 확인</div>
 
                 <div class="quiz-in-card-nav">
                     <button class="quiz-nav-arrow" aria-label="이전 카드" ${dailyReview && currentQuizIndex === 0 ? 'disabled' : ''} onclick="event.stopPropagation(); navigateQuiz(-1)">◀</button>
@@ -7706,7 +7929,7 @@ function renderQuizCard() {
             ${speedControls}
             ${audioControls}
             <div class="quiz-status-panel" style="width:100%; text-align:center;">
-                <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${pendingReview ? '저장 중…' : alreadyReviewed ? (editable ? '✓ 평가 완료 · 다른 등급을 눌러 수정' : '✓ 오늘 평가 완료') : '🎯 성취도 체크'}</h4>
+                <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">🎯 성취도 체크</h4>
                 <div class="status-choice-grp" id="status-choice-grp">
                     <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('술술', this)">술술</button>
                     <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('버벅', this)">버벅</button>
@@ -7760,29 +7983,23 @@ function renderQuizCard() {
         else { card.setAttribute('data-step', 'korean'); engFieldsBox.style.display = 'none'; guideLbl.style.display = 'block'; }
     }
 
-function playQuizSentence(s, e) {
-        if (activeCapture) return;
-        const sameSegment = !player.paused && e > s && stopTime === e;
+function playQuizSentence(start, end, leadIn = 0.15) {
+    if (activeCapture) return;
+    const sameSegment = !player.paused && end > start && stopTime === end;
+    stopAll();
+    if (sameSegment) return;
+
+    const request = ++playbackRequest;
+    player.currentTime = Math.max(0, start - leadIn);
+    stopTime = end > start ? end : 0;
+    if (stopTime) studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
+    player.play().catch(error => {
+        if (request !== playbackRequest || error.name === 'AbortError') return;
         stopAll();
-        if (sameSegment) return;
+        showAppNotice('원어민 음성을 재생하지 못했어요. 음원 파일을 확인해 주세요.');
+    });
+}
 
-        const executePlay = () => {
-            player.currentTime = Math.max(0, s - 0.15);
-            stopTime = e > s ? e : 0;
-            player.play().catch(() => { stopTime = 0; });
-        };
-
-        if (player.readyState >= 1) {
-            executePlay();
-        } else {
-            player.onloadedmetadata = () => {
-                executePlay();
-                player.onloadedmetadata = null;
-            };
-        }
-    }
-
-    
 async function finishQuizRound() {
     const completed = quizRoundCards;
     if (savingQuizRound === completed) return;
@@ -8544,10 +8761,14 @@ function navigateQuiz(dir, isAuto = false) {
     mainStudyContainer.addEventListener('click', event => {
         const recordingMission = document.body.classList.contains('mission-study');
         if (isQuizMode || (activeCapture && !recordingMission)) return;
+        const chapter = event.target.closest('[data-study-chapter]')?.dataset.studyChapter;
+        const switchAudio = () => {
+            if (chapter) setStudyAudio(studyCatalog[chapter][studySession.mission.part].audio);
+        };
         const contextButton = event.target.closest('[data-study-memo-index]');
         if (contextButton) {
             if (activeCapture) return;
-            const wk = lastStudyChapter;
+            const wk = chapter || lastStudyChapter;
             const type = lastStudyType;
             const data = partItems(wk, type)[Number(contextButton.dataset.studyMemoIndex)];
             if (data) openCardMemo({ wk, type, data }, contextButton);
@@ -8565,6 +8786,7 @@ function navigateQuiz(dir, isAuto = false) {
         if (row && chunkEnd > chunkStart) {
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
             stopAll(playbackOptions);
+            switchAudio();
             chunk.classList.add('active');
             playPart(chunkStart, chunkEnd, undefined, playbackOptions);
             return;
@@ -8573,23 +8795,26 @@ function navigateQuiz(dir, isAuto = false) {
         const speakerRange = ipaButton?.hasAttribute('data-speaker-start');
         const start = Number(speakerRange ? ipaButton.dataset.speakerStart : row?.dataset.start);
         const end = Number(speakerRange ? ipaButton.dataset.speakerEnd : row?.dataset.end);
-        if ((ipaButton || event.target.closest('.play-btn, .badge')) && end > start) {
+        const speaker = event.target.closest('.beginner-study-dialogue .beginner-dialogue-row');
+        const playTarget = event.target.closest('.play-btn, .badge');
+        if ((ipaButton || (playTarget && !speaker)) && end > start) {
             const shouldStop = !isAutoPlaying && (speakerRange
                 ? ipaButton.classList.contains('active-play') : row.classList.contains('playing'));
             if (isAutoPlaying) showAppNotice('듣기모드 OFF', { square: true });
             stopAll(playbackOptions);
             if (!shouldStop) {
+                switchAudio();
                 row.classList.add('playing', 'active-play');
                 if (speakerRange) ipaButton.classList.add('active-play');
                 scrollToActive(row);
-                if (speakerRange) void playStudyMediaSegment(start, end, 0, false, undefined, false);
+                if (speakerRange && !recordingMission) void playStudyMediaSegment(start, end, 0, false, undefined, false);
                 else playPart(start, end, undefined, playbackOptions);
             }
             return;
         }
 
-        const card = event.target.closest('.card');
-        if (!card) return;
+        const card = speaker || event.target.closest('.card');
+        if (!card || (!speaker && card.querySelector('.beginner-study-dialogue'))) return;
         const hidden = document.body.classList.contains('hide-details');
         card.classList.toggle(hidden ? 'details-on' : 'details-off');
         card.classList.remove(hidden ? 'details-off' : 'details-on');
@@ -8915,12 +9140,27 @@ function navigateQuiz(dir, isAuto = false) {
         });
     }
 
+    function updateBeginnerRecentStudy() {
+        const nav = document.getElementById('nav-list');
+        nav.querySelector('.beginner-recent-study')?.remove();
+        const key = localStorage.getItem(coursePreference('stackup_v2_last_study_ch')) || lastStudyChapter;
+        const item = document.getElementById('group-' + key)?.querySelector('button');
+        if (!item || item.disabled) return '';
+        const recent = missionButton('', 'beginner-recent-study sub-item beginner-study-unit', event => {
+            closeStudySidebar();
+            loadContent(key, 'mystory', event.currentTarget);
+        });
+        recent.append(element('strong', '', '최근 학습'), element('span', '', StackUpBeginnerCourses.keyLabel(key)),
+            element('span', 'beginner-study-unit-title', studyCatalog[key].mystory.title));
+        nav.prepend(recent);
+        return key;
+    }
+
     function buildBeginnerStudyNavigation(navList) {
         const sections = ['english', 'gabriel'].flatMap(course =>
             StackUpBeginnerCourses.quizAreas(course).map(area => {
                 const section = element('details', 'beginner-study-section');
                 section.dataset.course = course;
-                section.open = true;
                 const label = course === 'english' ? area.label.toUpperCase() : area.label + ' · ' + area.title;
                 section.append(element('summary', '', label));
                 if (!area.units.length) {
@@ -8931,8 +9171,10 @@ function navigateQuiz(dir, isAuto = false) {
                 for (const unit of area.units) {
                     const row = element('li');
                     row.id = 'group-' + unit.key;
-                    const item = missionButton('', 'sub-item beginner-study-unit', event =>
-                        loadContent(unit.key, 'mystory', event.currentTarget));
+                    const item = missionButton('', 'sub-item beginner-study-unit', event => {
+                        closeStudySidebar();
+                        loadContent(unit.key, 'mystory', event.currentTarget);
+                    });
                     item.dataset.part = 'mystory';
                     item.disabled = !Object.hasOwn(studyCatalog, unit.key);
                     item.append(element('strong', 'beginner-study-unit-number', unit.label.replace(/^Chapter /i, 'CH')),
@@ -8944,6 +9186,7 @@ function navigateQuiz(dir, isAuto = false) {
                 return section;
             }));
         navList.replaceChildren(...sections);
+        updateBeginnerRecentStudy();
         document.getElementById('beginner-study-course').hidden = false;
         selectBeginnerStudyCourse(lastStudyChapter?.startsWith('g') ? 'gabriel' : 'english');
     }
