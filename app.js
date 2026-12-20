@@ -7645,10 +7645,9 @@ function renderQuizCard() {
         </div>`;
     const audioControls = `
         <div class="quiz-audio-action-row">
-            ${!dailyReview ? playbackButton : ''}
+            ${playbackButton}
             <button class="quiz-bar-action-btn" id="start-record-btn" onclick="startRecording()" style="display: flex;">🎤 녹음 시작</button>
             <button class="quiz-bar-action-btn recording-active" id="stop-record-btn" onclick="stopRecording()" style="display:none;">⏹️ 녹음 중지</button>
-            ${dailyReview ? playbackButton : ''}
         </div>`;
     let html = `
         <div class="quiz-container${dailyReview ? ' daily-review' : ' stack-quiz-card'}${isAutoQuizMode ? ' auto-quiz-active' : ''}">
@@ -7703,13 +7702,16 @@ function renderQuizCard() {
             </div>
         </div>
 
-        ${dailyReview ? audioControls + speedControls : speedControls + audioControls}
-        <div class="quiz-status-panel" style="width:100%; text-align:center;">
-            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${pendingReview ? '저장 중…' : alreadyReviewed ? (editable ? '✓ 평가 완료 · 다른 등급을 눌러 수정' : '✓ 오늘 평가 완료') : dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
-            <div class="status-choice-grp" id="status-choice-grp">
-                <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('술술', this)">술술</button>
-                <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('버벅', this)">버벅</button>
-                <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('막힘', this)">막힘</button>
+        <div class="quiz-footer stack-quiz-card">
+            ${speedControls}
+            ${audioControls}
+            <div class="quiz-status-panel" style="width:100%; text-align:center;">
+                <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${pendingReview ? '저장 중…' : alreadyReviewed ? (editable ? '✓ 평가 완료 · 다른 등급을 눌러 수정' : '✓ 오늘 평가 완료') : '🎯 성취도 체크'}</h4>
+                <div class="status-choice-grp" id="status-choice-grp">
+                    <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('술술', this)">술술</button>
+                    <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('버벅', this)">버벅</button>
+                    <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('막힘', this)">막힘</button>
+                </div>
             </div>
         </div>
     </div>`;
@@ -7955,7 +7957,7 @@ function navigateQuiz(dir, isAuto = false) {
         const recording = activeCapture?.recorder?.state === 'recording' && activeCapture.started && !activeCapture.stopping;
         start.style.display = recording ? 'none' : 'flex';
         stop.style.display = recording ? 'flex' : 'none';
-        start.textContent = activeCapture ? (activeCapture.stopping ? '녹음 저장 중…' : '마이크 준비 중…') : dailyReview ? '🎙️ 녹음 시작' : '🎤 녹음 시작';
+        start.textContent = activeCapture ? (activeCapture.stopping ? '녹음 저장 중…' : '마이크 준비 중…') : '🎤 녹음 시작';
         start.disabled = !!activeCapture;
         play.disabled = !!activeCapture || !recordedAudioUrl;
     }
