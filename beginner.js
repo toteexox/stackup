@@ -33,7 +33,7 @@
         permissionWatch?.();
         clearAdmin();
         if (!user) rememberGrant(null);
-        if (!user || !allowedInApp()) { setAllowed(false); return; }
+        if (!user) { setAllowed(false); return; }
         let cached;
         try { cached = JSON.parse(localStorage.getItem(grantKey)); } catch {}
         const known = cached?.uid === user.uid;
@@ -300,7 +300,7 @@
             adminOwner = firebase.auth().currentUser?.uid;
             byId('beginner-admin-tools').hidden = false;
             const owner = adminOwner;
-            adminWatch = store().collection('beginnerAccess').onSnapshot({includeMetadataChanges: true}, snapshot => {
+            const watch = store().collection('beginnerAccess').onSnapshot({includeMetadataChanges: true}, snapshot => {
                 if (!currentAdmin() || adminOwner !== owner || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
                 adminGrants = new Set(snapshot.docs.map(doc => doc.id));
                 renderAdminMembers();
@@ -310,11 +310,37 @@
                 adminStatus.textContent = '왕초보 권한 목록을 불러오지 못했어요. Firestore 규칙을 확인해 주세요.';
                 renderAdminMembers();
             });
+            adminWatch = watch;
         },
         addAdminAccessButton(container, memberUid, name) {
-            if (!currentAdmin()) return;
+            if (testMode && adminAllowed) {
+                const key = testStorageKey('beginner-grants');
+                const read = () => new Set(JSON.parse(localStorage.getItem(key) || '[]'));
+                const toggle = button('', () => {
+                    if (!testMode || !adminAllowed) return;
+                    const ids = read();
+                    if (ids.has(memberUid)) ids.delete(memberUid);
+                    else ids.add(memberUid);
+                    localStorage.setItem(key, JSON.stringify([...ids]));
+                    renderAdminMembers();
+                }, 'study-action beginner-access-button');
+                const on = read().has(memberUid);
+                toggle.textContent = on ? '왕초보 ✓' : '왕초보 허용';
+                toggle.setAttribute('aria-pressed',String(on));
+                toggle.setAttribute('aria-label',name+' 왕초보 권한 테스트');
+                container.append(toggle);
+                return;
+            }
+            if (!currentAdmin()) {
+                if (adminAllowed) {
+                    const pending = button('왕초보 …', () => {}, 'study-action beginner-access-button');
+                    pending.disabled = true;
+                    container.append(pending);
+                }
+                return;
+            }
             const granted = adminGrants?.has(memberUid) === true;
-            const access = button(granted ? '왕초보 허용됨' : '왕초보 허용', async () => {
+            const access = button(!adminGrants ? '왕초보 …' : granted ? '왕초보 ✓' : '왕초보 허용', async () => {
                 if (!currentAdmin() || !adminGrants || accessPending.has(memberUid)) return;
                 const owner = adminOwner;
                 accessPending.add(memberUid);

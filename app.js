@@ -2253,6 +2253,15 @@ testMenu.addEventListener('keydown', event => {
 /* member-admin.js */
 let adminAllowed = false;
 let adminLoading = false;
+let memberPrefetch;
+const adminCardTotals = new WeakMap();
+function prepareMemberList() {
+    if (!adminAllowed || !currentUserUid || adminLoading || memberPrefetch || adminDialog.open) return;
+    const uid = currentUserUid;
+    const request = db.collection('studyUsers').get({source:'server'});
+    memberPrefetch = {uid, request, at:Date.now()};
+    request.catch(() => { if (memberPrefetch?.request === request) memberPrefetch = null; });
+}
 let members = [];
 let adminServerMembers = [];
 let adminMemberStatuses = new Map();
@@ -2288,6 +2297,7 @@ async function checkAdminAccess(uid) {
 
 function hideMemberAdmin() {
     adminAllowed = false;
+    memberPrefetch = null;
     document.getElementById('admin-open-test').hidden = true;
     const crown = document.getElementById('member-admin-button');
     crown.hidden = true;
@@ -2316,18 +2326,26 @@ function openMemberAdmin() {
     }
     document.getElementById('admin-test-note').hidden = !testMode;
     adminDialog.showModal();
-    void loadAdminMembers();
     window.StackUpBeginner?.loadAdminAccess();
+    if (!members.length) memberList.replaceChildren(element('p','admin-list-extra','회원 목록을 불러오는 중이에요…'));
+    else renderAdminMembers();
+    void loadAdminMembers(true);
 }
 
-async function loadAdminMembers() {
+async function loadAdminMembers(usePrefetch = false) {
     if (!adminAllowed || adminLoading || adminMemberAccessRunning) return;
     adminLoading = true;
     const uid = currentUserUid;
     try {
-        const result = await db.collection('studyUsers').get({ source: 'server' });
+        const ready = memberPrefetch;
+        memberPrefetch = null;
+        const result = await (usePrefetch && ready?.uid === uid && Date.now()-ready.at < 15000
+            ? ready.request : db.collection('studyUsers').get({ source: 'server' }));
         if (uid !== currentUserUid || !adminAllowed) return;
-        adminServerMembers = result.docs;
+        adminServerMembers = result.docs.map(doc => {
+            const data = doc.data();
+            return {id:doc.id,data:()=>data};
+        });
         adminMemberStatuses.clear();
         refreshAdminMemberList();
         if (testMode || !memberPasswordResetUrl()) return;
@@ -2349,6 +2367,7 @@ async function loadAdminMembers() {
         }
     } finally {
         adminLoading = false;
+        if (uid === currentUserUid && !members.length) memberList.replaceChildren(element('p','','표시할 회원이 없어요.'));
     }
 }
 
@@ -2384,8 +2403,9 @@ function refreshAdminMemberList() {
 function renderAdminMembers() {
     const search = document.getElementById('admin-filter').value.trim().toLowerCase();
     const now = simulatedNow();
-    const totalCards = new Set(Object.keys(studyCatalog).flatMap(chapter =>
-        makeChapterCards(chapter).map(cardKey))).size;
+    if (!adminCardTotals.has(studyCatalog)) adminCardTotals.set(studyCatalog,
+        new Set(Object.keys(studyCatalog).flatMap(chapter => makeChapterCards(chapter).map(cardKey))).size);
+    const totalCards = adminCardTotals.get(studyCatalog);
     const lastLoginFormat = new Intl.DateTimeFormat('ko-KR', {
         timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
     });
@@ -2430,12 +2450,11 @@ function renderAdminMembers() {
         const lastLogin = Date.parse(data.lastLoginAt);
         const loginTime = Number.isFinite(lastLogin) ? lastLoginFormat.format(lastLogin) + ' KST' : '기록 없음';
         const identity = element('div', 'admin-member-identity');
-        identity.append(memberLabel, element('span', 'admin-last-login', `최근 로그인: ${loginTime}`));
+        identity.append(element('span', 'admin-last-login', `최근 로그인: ${loginTime}`));
         detail.append(identity, metrics);
-        row.append(detail);
         const actions = element('div', 'admin-member-actions');
         window.StackUpBeginner?.addAdminAccessButton(actions, document.id, name);
-        actions.append(missionButton('선택초기화', 'study-action admin-reset-member',
+        actions.append(missionButton('초기화', 'study-action admin-reset-member',
             () => openAdminReset('member', document.id)));
         if (document.id !== currentUserUid && (testMode || memberPasswordResetUrl())) {
             const disabled = testMode ? data.loginDisabled === true : adminMemberStatuses.get(document.id);
@@ -2450,14 +2469,16 @@ function renderAdminMembers() {
             action.disabled = disabled === undefined || adminMemberAccessRunning;
             actions.append(action);
         }
-        row.append(actions);
+        const head = element('div','member-heading');
+        head.append(memberLabel,actions);
+        row.append(head,detail);
         if (Array.isArray(review?.keys)) {
             const done = review.keys.filter(key => review.done?.[key]).length;
             detail.append(element('p', '', `오늘 누적복습 ${done}/${review.keys.length}장`));
         }
         memberList.append(row);
     }
-    if (!memberList.childElementCount) memberList.append(element('p', '', '표시할 회원이 없어요.'));
+    if (!memberList.childElementCount) memberList.append(element('p', '', adminLoading && !members.length ? '회원 목록을 불러오는 중이에요…' : '표시할 회원이 없어요.'));
     syncAdminResetSelection();
 }
 
@@ -6091,6 +6112,7 @@ expressionSearchMore.addEventListener('click', () => {
             if (currentAppMode === 'home') showEntryScreen();
             else switchMainMode(currentAppMode); 
         } else {
+            prepareMemberList();
             updateMyPageStatisticsUI();
             document.getElementById('jub-collection').hidden = true;
             hideWritingWorkspace();
@@ -6442,10 +6464,10 @@ expressionSearchMore.addEventListener('click', () => {
                         const title = label + ' · ' + direction + ' ' + selected.length + '장';
                         const target = selected.length ? missionButton('', 'fsrs-regressed-button',
                             () => openFsrsCardList(title,selected)) : cell;
-                        target.append(element('span','ratio',selected.length+'/'+base+'장'),
+                        target.append(element('span','ratio',selected.length+'장'),
                             element('span','ratio','('+Math.round(selected.length/base*100)+'%)'));
                         if (target !== cell) {
-                            target.setAttribute('aria-label',title+' 목록 열기');
+                            target.setAttribute('aria-label',title+' (대상 '+base+'장) 목록 열기');
                             cell.append(target);
                         }
                     }
