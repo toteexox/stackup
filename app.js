@@ -839,7 +839,7 @@ function renderStackUpHome() {
         if (optionalReviewDay(today)) {
             const plan = progressReady ? cumulativeReviewPlan(today, priorCards(today)) : null;
             const left = plan?.keys.filter(key => !plan.existing?.done?.[key]).length || 0;
-            appendOptionalReview(board, left, plan?.existing?.completedAt,
+            appendOptionalReview(board, left, plan?.existing,
                 button => startDailyReview({date: today, optional: true}, button));
         }
         board.append(jubMission);
@@ -915,8 +915,15 @@ function beginnerReviewCards(date = kstDay(), state = missionState) {
     return beginnerDueCards([...priorCards(date).values()], date, state);
 }
 
-function appendOptionalReview(board, left, completedAt, start) {
-    const plan = missionReviewRecord(missionState, kstDay());
+function optionalReviewProgress(left, plan) {
+    const keys = new Set(plan?.keys || []);
+    const done = [...keys].filter(key => plan.done?.[key]).length;
+    const total = done + left;
+    return ['복습 대상 카드 ' + total + '장', ...(done ? [done + '/' + total + ' 복습 완료'] : [])];
+}
+
+function appendOptionalReview(board, left, plan, start) {
+    const completedAt = plan?.completedAt && !left;
     const resume = plan?.keys?.length && !completedAt;
     const button = missionButton('', 'home-mission optional-review-mission' + (completedAt ? ' done' : ''),
         event => start(event.currentTarget));
@@ -924,7 +931,8 @@ function appendOptionalReview(board, left, completedAt, start) {
     const details = element('div', 'home-mission-copy');
     details.append(element('span', 'home-mission-kicker', '주말 자율 학습'),
         element('strong', '', 'FSRS 복습'),
-        element('span', 'home-mission-detail', left ? '남은 ' + left + '장' : completedAt ? '복습 완료' : '오늘 복습할 카드가 없어요.'));
+        ...(progressReady ? optionalReviewProgress(left, plan) : ['복습 목록을 불러오는 중…'])
+            .map(line => element('span', 'home-mission-detail', line)));
     button.append(details, element('span', 'home-mission-state', left ? (resume ? '이어하기 ›' : '복습하기 ›') : ''));
     board.append(button);
 }
@@ -959,7 +967,7 @@ function renderBeginnerHome() {
         element('span', 'home-mission-detail', count ? (makeup ? '보충 ' : '오늘 ') + count + '장 · 남은 ' + left + '장' : '복습할 카드가 없어요.'));
     button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : count ? '완료' : ''));
     if (optionalReviewDay(date) && !makeup) {
-        appendOptionalReview(board, left, missionReviewRecord(missionState, date)?.completedAt, startBeginnerReview);
+        appendOptionalReview(board, left, missionReviewRecord(missionState, date), startBeginnerReview);
     } else board.append(button);
     if (missionCalendar.open && calendarKind === 'certification') renderMissionCalendar();
     const tracker = document.getElementById('tracker-chapters');
