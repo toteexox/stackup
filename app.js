@@ -350,7 +350,10 @@ async function updateMissionState(makePatch, { refreshHome = true } = {}) {
             const entries = [...(state.ratingHistory?.[day] || [])];
             const known = new Set(entries.map(item => item.key));
             for (const key of Object.keys(patch.cardStats)) {
-                if (!known.has(key)) entries.push({key, rating:data.cardStats?.[key] ?? null});
+                if (!known.has(key)) {
+                    const rating = data.cardStats?.[key] ?? null;
+                    entries.push({key, rating, ...(rating == null && {initial:patch.cardStats[key]})});
+                }
             }
             patch.stackUpHome = mergeMissionMaps(patch.stackUpHome || {}, {
                 ratingHistoryStart: state.ratingHistoryStart && state.ratingHistoryStart < day ? state.ratingHistoryStart : day,
@@ -4193,6 +4196,9 @@ function progressAfterReset(data, options) {
     }
     if (options.has('achievement')) {
         next.cardStats = {};
+        delete home.ratingHistory;
+        delete home.ratingHistoryStart;
+        delete home.reviewEditBases;
         delete home.memory;
         delete home.practiceReviews;
         delete home.beginnerLearned;
@@ -6374,20 +6380,23 @@ expressionSearchMore.addEventListener('click', () => {
         return changed;
     }
 
-    function fsrsReviewPending(date, state) {
-        if (beginnerCourse) return beginnerReviewCards(date, state).length > 0;
-        if (!SCHEDULE.has(date) || date < FIRST_REVIEW_MISSION) return false;
-        const review = state.days?.[date]?.review;
-        if (review?.completedAt) return false;
-        const plan = cumulativeReviewPlan(date, priorCards(date), state);
-        return plan.keys.some(key => !review?.done?.[key]);
+    function firstKnownRatings(state, today) {
+        const first = Object.create(null);
+        for (const day of Object.keys(state.ratingHistory || {}).sort()) {
+            if (day > today) break;
+            for (const {key,rating,initial} of state.ratingHistory[day] || []) {
+                const grade = initial ?? rating;
+                if (Object.hasOwn(RATINGS,grade)) first[key] ??= grade;
+            }
+        }
+        return first;
     }
 
     function renderFsrsDashboard() {
         const today = kstDay();
         const current = displayedHomeMission();
         const date = current && !current.makeup ? current.date : today;
-        const reviewPending = progressReady && fsrsReviewPending(date, missionState);
+
         const stats = fsrsDashboard(date, missionState, cardStats);
         const cards = priorCards(isoDay(utcDay(date) + DAY_MS));
         const list = document.getElementById('fsrs-rating-bar');
@@ -6407,15 +6416,9 @@ expressionSearchMore.addEventListener('click', () => {
         }));
         const reviewed = new Set(completedMissionStudyActivity(missionState, today, today).get(today)?.missionReview || []);
         const beforeToday = Object.fromEntries((missionState.ratingHistory?.[today] || []).map(item => [item.key,item.rating]));
-        const earliest = Object.create(null);
-        for (const day of Object.keys(missionState.ratingHistory || {}).sort()) {
-            if (day > today) break;
-            for (const {key,rating} of missionState.ratingHistory[day] || []) {
-                if (Object.hasOwn(RATINGS,rating)) earliest[key] ??= rating;
-            }
-        }
-        addComparison('오늘',beforeToday,0);
-        addComparison('현재까지 누적',earliest,0);
+        const earliest = firstKnownRatings(missionState,today);
+        addComparison('오늘',beforeToday,cardStats);
+        addComparison('현재까지 누적',earliest,cardStats);
         for (const offset of [0, 3, 7]) {
             const label = offset ? `${offset}일 전` : '현재';
             const day = isoDay(utcDay(today) - offset * DAY_MS);
@@ -6443,21 +6446,27 @@ expressionSearchMore.addEventListener('click', () => {
                 track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '비교 기록 없음'));
             }
             bars.push(bar);
-            if (offset) addComparison(label + ' 누적',ratings,offset);
+            if (offset) {
+                addComparison(label + ' 누적',earliest,ratings);
+                // Recommendations describe recent changes up to today.
+                if (ratings && !feedbackComparison) {
+                    const transitions = fsrsTransitions(cards,ratings,cardStats);
+                    if (transitions.some(t => t.base)) feedbackComparison = {label,transitions};
+                }
+            }
         }
-        function addComparison(label, baseline, offset) {
+        function addComparison(label, baseline, endpoint) {
             const row = element('tr');
             const heading = element('th','',label);
             heading.scope = 'row';
             row.append(heading);
-            const transitions = fsrsTransitions(cards,baseline || {},cardStats);
-            const pending = offset && reviewPending;
-            if (pending || !transitions.some(t => t.base)) {
-                const cell = element('td','fsrs-review-pending',pending ? '오늘의 누적 복습을 완료해 주세요.' : '비교할 기록이 없어요.');
+            const transitions = fsrsTransitions(cards,baseline,endpoint || {});
+            if (!transitions.some(t => t.base)) {
+                const cell = element('td','fsrs-review-pending','비교할 기록이 없어요.');
                 cell.colSpan = fsrsTransitionTypes.length;
                 row.append(cell);
             } else {
-                if (offset && !feedbackComparison) feedbackComparison = {label:offset+'일 전',transitions};
+
                 for (const {cards:selected,base,label:direction} of transitions) {
                     const cell = element('td','',base ? '' : '—');
                     if (base) {
@@ -6479,10 +6488,9 @@ expressionSearchMore.addEventListener('click', () => {
         list.replaceChildren(...bars);
         table.replaceChildren(...rows);
         const feedback = document.getElementById('fsrs-transition-feedback');
-        const historyAvailable = [3, 7].some(offset =>
-            missionState.ratingHistoryStart && missionState.ratingHistoryStart <= isoDay(utcDay(today) - offset * DAY_MS));
-        feedback.hidden = reviewPending && historyAvailable;
-        feedback.textContent = feedback.hidden ? '' : fsrsTransitionFeedback(feedbackComparison);
+        feedback.hidden = false;
+        feedback.textContent = feedbackComparison ? fsrsTransitionFeedback(feedbackComparison)
+            : '버벅·막힘 목록에서 한 문장을 골라 원어민 음성을 듣고, 답을 가린 채 말해 보세요.';
         const changedToday = fsrsTodayChanges(cards, missionState, cardStats, today);
         const missing = [...reviewed].some(key => !Object.hasOwn(beforeToday,key));
         document.getElementById('fsrs-today-changes').textContent =
@@ -6491,7 +6499,7 @@ expressionSearchMore.addEventListener('click', () => {
             changedToday == null ? '' : ' · 오늘 전체 학습 중 등급 변경 ' + changedToday + '장');
         const due = fsrsReevaluationDue(date, missionState);
         document.getElementById('fsrs-mission-summary').textContent =
-            `최초 평가완료 ${stats.first}장 · 재평가 완료 ${stats.repeated}장 · 재평가 대상 ${due}장`;
+            `누적 최초평가 ${stats.total}장 · 재평가 완료 ${stats.repeated}장 · 복습 대기 ${due}장`;
         renderDailyStudyChart(today);
     }
 

@@ -47,7 +47,7 @@
         #fsrs-regressed-list { display: grid; gap: .5rem; max-height: 48vh; overflow: auto; padding-left: 1.5rem; }
         #fsrs-regressed-list li { padding-right: .3rem; }
         #fsrs-regressed-list li button { margin-left: .5rem; }
-        #fsrs-mission-summary { font-weight: 700; }
+        #fsrs-mission-summary { font-weight: 700; word-break:keep-all; font-size:clamp(11px,3vw,14px); letter-spacing:-.025em; text-wrap:balance; }
         .fsrs-daily-summary { margin-top: .7rem; }
         .fsrs-daily-summary p { margin: .25rem 0; }
         #fsrs-daily-average { font-weight: 700; }
@@ -75,9 +75,9 @@
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
-    <script defer src="beginner.js?v=20261220-mobile4"></script>
+    <script defer src="beginner.js?v=20261220-growth5"></script>
     <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
-    <script defer src="app.js?v=20261220-mobile4"></script>
+    <script defer src="app.js?v=20261220-growth5"></script>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -330,6 +330,20 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
                     <section class="mypage-card mypage-chapters mypage-overall" aria-labelledby="overall-stats-title">
                         <h3 id="overall-stats-title">📊 나의 학습</h3>
                         <dl id="my-learning-summary" class="my-learning-summary"></dl>
+                        <section class="chapter-stat-item fsrs-panel" aria-labelledby="study-activity-title">
+                            <h4 id="study-activity-title">최근 7일 학습 트래커</h4>
+                            <div class="fsrs-daily-plot">
+                                <ol id="fsrs-daily-chart" aria-label="최근 7일간 날짜별 연습 문장 수"></ol>
+                                <svg class="fsrs-daily-trend" viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true">
+                                    <polyline id="fsrs-daily-trend" points=""></polyline>
+                                    <g id="fsrs-daily-points"></g>
+                                </svg>
+                            </div>
+                            <div class="fsrs-daily-summary">
+                                <p id="fsrs-daily-average"></p>
+                                <p id="fsrs-daily-modes"></p>
+                            </div>
+                        </section>
                         <section class="chapter-stat-item fsrs-panel" aria-labelledby="fsrs-title">
                             <h4 id="fsrs-title">누적 성취도 현황</h4>
                             <p id="fsrs-mission-summary"></p>
@@ -350,23 +364,7 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
                                 <tbody id="fsrs-comparison"></tbody>
                             </table>
                             
-                            <p class="comparison-note">오늘은 오늘 재평가한 카드의 변경 전 등급을, 현재까지 누적은 카드별로 남아 있는 가장 이른 이전 등급을 현재와 비교해요.</p>
-                            <p class="comparison-note">3일 전·7일 전 누적은 각 시점까지 평가한 카드의 당시 등급과 현재 등급을 비교해요. 열마다 대상이 겹칠 수 있어요.</p>
                             <p id="fsrs-transition-feedback" aria-live="polite"></p>
-                        </section>
-                        <section class="chapter-stat-item fsrs-panel" aria-labelledby="study-activity-title">
-                            <h4 id="study-activity-title">최근 7일 학습 트래커</h4>
-                            <div class="fsrs-daily-plot">
-                                <ol id="fsrs-daily-chart" aria-label="최근 7일간 날짜별 연습 문장 수"></ol>
-                                <svg class="fsrs-daily-trend" viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true">
-                                    <polyline id="fsrs-daily-trend" points=""></polyline>
-                                    <g id="fsrs-daily-points"></g>
-                                </svg>
-                            </div>
-                            <div class="fsrs-daily-summary">
-                                <p id="fsrs-daily-average"></p>
-                                <p id="fsrs-daily-modes"></p>
-                            </div>
                         </section>
                         <div id="overall-stats"></div>
                         <section class="chapter-stat-item writing-progress" aria-labelledby="writing-progress-title">
