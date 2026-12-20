@@ -931,9 +931,8 @@ function appendOptionalReview(board, left, plan, start) {
     const details = element('div', 'home-mission-copy');
     details.append(element('span', 'home-mission-kicker', '주말 자율 학습'),
         element('strong', '', 'FSRS 복습'),
-        ...(progressReady ? optionalReviewProgress(left, plan) : ['복습 목록을 불러오는 중…'])
-            .map(line => element('span', 'home-mission-detail', line)));
-    button.append(details, element('span', 'home-mission-state', left ? (resume ? '이어하기 ›' : '복습하기 ›') : ''));
+        element('span','home-mission-detail',progressReady ? optionalReviewProgress(left, plan).join(' · ') : '복습 목록을 불러오는 중…'));
+    button.append(details, element('span', 'home-mission-state' + (resume && left ? ' resume' : ''), left ? (resume ? '이어하기 ›' : '복습하기 ›') : ''));
     board.append(button);
 }
 
@@ -6415,7 +6414,11 @@ expressionSearchMore.addEventListener('click', () => {
             } else {
                 track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '비교 기록 없음'));
             }
-            if (offset || Object.keys(beforeToday).length) {
+            if (offset && (reviewPending || !ratings)) {
+                const note = element('td','fsrs-review-pending',reviewPending ? '오늘의 누적 복습을 완료해 주세요.' : '비교 기록이 없어요.');
+                note.colSpan = fsrsTransitionTypes.length;
+                row.append(note);
+            } else if (offset || Object.keys(beforeToday).length) {
                 if (!offset) heading.textContent = '오늘';
                 const transitions = !offset ? fsrsTransitions(cards, beforeToday, cardStats) :
                     ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
@@ -6431,18 +6434,18 @@ expressionSearchMore.addEventListener('click', () => {
                     }
                     row.append(cell);
                 });
-            } else if (reviewPending) {
-                const message = element('td', 'fsrs-review-pending', '오늘의 누적 복습을 완료해 주세요.');
-                message.colSpan = fsrsTransitionTypes.length;
-                row.append(message);
             } else {
-                row.append(...fsrsTransitionTypes.map(() => element('td', '', '—')));
+                heading.textContent = '오늘';
+                const note = element('td','','오늘 비교할 평가 기록이 없어요.');
+                note.colSpan = fsrsTransitionTypes.length;
+                row.append(note);
             }
             rows.push(row);
             bars.push(bar);
         }
         list.replaceChildren(...bars);
-        table.replaceChildren(...rows);
+        document.getElementById('fsrs-today-table').replaceChildren(rows[0]);
+        table.replaceChildren(...rows.slice(1));
         const feedback = document.getElementById('fsrs-transition-feedback');
         const historyAvailable = [3, 7].some(offset =>
             missionState.ratingHistoryStart && missionState.ratingHistoryStart <= isoDay(utcDay(today) - offset * DAY_MS));
