@@ -75,9 +75,9 @@
     <script defer src="data.js"></script>
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
-    <script defer src="beginner.js?v=20261219-weekend-audio"></script>
+    <script defer src="beginner.js?v=20261220-unified"></script>
     <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
-    <script defer src="app.js?v=20261220-report3"></script>
+    <script defer src="app.js?v=20261220-unified"></script>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -111,6 +111,13 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
 .fsrs-breakdown th:first-child{width:15%}
 .fsrs-breakdown :is(th,td){word-break:keep-all;padding:8px 1px}
 .fsrs-breakdown button.fsrs-regressed-button{max-width:100%;padding:4px 1px;font:inherit;white-space:normal;overflow-wrap:anywhere}
+</style><style>
+.fsrs-breakdown th:first-child{width:19%}
+#fsrs-comparison .ratio{display:block;white-space:nowrap;line-height:1.5;letter-spacing:-.03em}
+#fsrs-comparison .ratio+.ratio{font-size:.92em}
+#fsrs-comparison tr:nth-child(2){background:#f2f7ff}
+#fsrs-comparison th{word-break:keep-all}
+@media(max-width:370px){.fsrs-breakdown table{font-size:10px}}
 </style></head>
 
 <body class="lang-ko hide-details app-starting">
@@ -292,23 +299,8 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
                             <ul id="fsrs-rating-bar" aria-label="평가 비율 비교"></ul>
                             </section>
                         <section class="chapter-stat-item fsrs-panel fsrs-breakdown" aria-labelledby="today-rating-title">
-                            <h4 id="today-rating-title">오늘의 평가 변화</h4>
+                            <h4 id="today-rating-title">FSRS 평가 변화</h4>
                             <p id="fsrs-today-changes"></p>
-                            <p class="comparison-note">오늘 다시 평가한 카드의 첫 평가 직전 등급과 현재 등급을 비교해요. 오늘 처음 배운 카드는 제외해요.</p>
-                            <table aria-label="오늘의 평가 전환율">
-                                <thead><tr>
-                                    <th scope="col">비교 시점</th>
-                                    <th scope="col">막힘·버벅<br>→ 술술</th>
-                                    <th scope="col">버벅<br>→ 술술</th>
-                                    <th scope="col">술술<br>→ 버벅</th>
-                                    <th scope="col">술술·버벅<br>→ 막힘</th>
-                                </tr></thead>
-                                <tbody id="fsrs-today-table"></tbody>
-                            </table>
-                        </section>
-                        <section class="chapter-stat-item fsrs-panel fsrs-breakdown" aria-labelledby="period-rating-title">
-                            <h4 id="period-rating-title">기간별 성장 분석</h4>
-                            <p class="comparison-note">3일 전과 7일 전까지 평가한 카드를 각각 현재와 비교해요. 열마다 대상이 겹칠 수 있어요.</p>
                             <table aria-label="평가 전환율">
                                 <thead><tr>
                                     <th scope="col">비교 시점</th>
@@ -320,6 +312,8 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
                                 <tbody id="fsrs-comparison"></tbody>
                             </table>
                             
+                            <p class="comparison-note">오늘은 오늘 재평가한 카드의 변경 전 등급을, 현재까지 누적은 카드별로 남아 있는 가장 이른 이전 등급을 현재와 비교해요.</p>
+                            <p class="comparison-note">3일 전·7일 전 누적은 각 시점까지 평가한 카드의 당시 등급과 현재 등급을 비교해요. 열마다 대상이 겹칠 수 있어요.</p>
                             <p id="fsrs-transition-feedback" aria-live="polite"></p>
                         </section>
                         <section class="chapter-stat-item fsrs-panel" aria-labelledby="study-activity-title">

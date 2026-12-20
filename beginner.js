@@ -21,7 +21,33 @@
         (enabled ? location.assign : location.replace).call(location, destination);
     }
 
+    const grantKey = 'stackup.header.grant.v1';
+    function rememberGrant(uid, granted) {
+        try {
+            if (uid) localStorage.setItem(grantKey, JSON.stringify({uid,granted}));
+            else localStorage.removeItem(grantKey);
+        } catch {}
+    }
+    let permissionWatch;
+    function syncHeader(user) {
+        permissionWatch?.();
+        clearAdmin();
+        if (!user) rememberGrant(null);
+        if (!user || !allowedInApp()) { setAllowed(false); return; }
+        let cached;
+        try { cached = JSON.parse(localStorage.getItem(grantKey)); } catch {}
+        const known = cached?.uid === user.uid;
+        setAllowed(known && cached.granted);
+        if (!known) {
+            openButton.hidden = false;
+            openButton.style.visibility = 'hidden';
+            openButton.disabled = true;
+        }
+        permissionWatch = watchAccess(user.uid, setAllowed);
+    }
     function setAllowed(value) {
+        openButton.style.visibility = '';
+        openButton.disabled = !value;
         openButton.hidden = !value;
     }
 
@@ -107,7 +133,10 @@
 
     async function loadCatalog(owner) {
         const access = store().collection('beginnerAccess').doc(owner);
-        if (!(await access.get({source: 'server'})).exists) return null;
+        const grant = await access.get({source: 'server'});
+        if (firebase.auth().currentUser?.uid !== owner) return null;
+        rememberGrant(owner,grant.exists);
+        if (!grant.exists) return null;
         const courses = window.StackUpBeginnerCourses;
         const {steps: packagedSteps, gabriel, outlines} = courses.bundledContent();
         const bundledSteps = new Map(packagedSteps.map(content => [content.step, content]));
@@ -214,12 +243,15 @@
         return store().collection('beginnerAccess').doc(owner)
             .onSnapshot({includeMetadataChanges: true}, snapshot => {
                 if (firebase.auth().currentUser?.uid === owner &&
-                    !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) callback(snapshot.exists);
+                    !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+                    rememberGrant(owner,snapshot.exists);
+                    callback(snapshot.exists);
+                }
             }, () => { if (firebase.auth().currentUser?.uid === owner) callback(false); });
     }
 
     window.StackUpBeginner = {
-        course, loadCatalog, legacyProgressPatch, watchAccess, stepLabel,
+        course, loadCatalog, legacyProgressPatch, watchAccess, stepLabel, syncHeader,
         openReviewOnLoad: course && page.hash === '#beginner-review',
         exit: () => navigate(false)
     };
@@ -354,14 +386,4 @@
         }
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
-        if (course || !window.firebase?.apps.length || !allowedInApp()) return;
-        let permissionWatch;
-        firebase.auth().onAuthStateChanged(user => {
-            permissionWatch?.();
-            clearAdmin();
-            setAllowed(false);
-            if (user) permissionWatch = watchAccess(user.uid, setAllowed);
-        });
-    });
 })();

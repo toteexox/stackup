@@ -5659,6 +5659,7 @@ expressionSearchMore.addEventListener('click', () => {
         auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 
         auth.onAuthStateChanged(async (user) => {
+            if (!beginnerCourse) StackUpBeginner.syncHeader(user);
             if (user) {
                 if (beginnerCourse) await initializeBeginnerHome(user);
                 else await initializeSignedInHome(user);
@@ -6384,6 +6385,15 @@ expressionSearchMore.addEventListener('click', () => {
         }));
         const reviewed = new Set(completedMissionStudyActivity(missionState, today, today).get(today)?.missionReview || []);
         const beforeToday = Object.fromEntries((missionState.ratingHistory?.[today] || []).map(item => [item.key,item.rating]));
+        const earliest = Object.create(null);
+        for (const day of Object.keys(missionState.ratingHistory || {}).sort()) {
+            if (day > today) break;
+            for (const {key,rating} of missionState.ratingHistory[day] || []) {
+                if (Object.hasOwn(RATINGS,rating)) earliest[key] ??= rating;
+            }
+        }
+        addComparison('오늘',beforeToday,0);
+        addComparison('현재까지 누적',earliest,0);
         for (const offset of [0, 3, 7]) {
             const label = offset ? `${offset}일 전` : '현재';
             const day = isoDay(utcDay(today) - offset * DAY_MS);
@@ -6391,10 +6401,6 @@ expressionSearchMore.addEventListener('click', () => {
             const counts = ratings ? fsrsDashboard(date, missionState, ratings) : null;
             const bar = element('li');
             const track = element('span', 'fsrs-bar-track');
-            const row = element('tr');
-            const heading = element('th', '', label);
-            heading.scope = 'row';
-            row.append(heading);
             bar.append(element('span', '', label), track);
             if (counts?.total) {
                 track.setAttribute('aria-label', grades.map(grade => `${grade} ${counts.evaluated[grade]}장`).join(', '));
@@ -6414,38 +6420,42 @@ expressionSearchMore.addEventListener('click', () => {
             } else {
                 track.append(element('span', 'fsrs-bar-empty', counts ? '평가 없음' : '비교 기록 없음'));
             }
-            if (offset && (reviewPending || !ratings)) {
-                const note = element('td','fsrs-review-pending',reviewPending ? '오늘의 누적 복습을 완료해 주세요.' : '비교 기록이 없어요.');
-                note.colSpan = fsrsTransitionTypes.length;
-                row.append(note);
-            } else if (offset || Object.keys(beforeToday).length) {
-                if (!offset) heading.textContent = '오늘';
-                const transitions = !offset ? fsrsTransitions(cards, beforeToday, cardStats) :
-                    ratings && !reviewPending ? fsrsTransitions(cards, ratings, cardStats) : fsrsTransitionTypes;
-                if (offset && !feedbackComparison && transitions.some(item => item.base)) feedbackComparison = {label, transitions};
-                transitions.forEach(({cards:selected = [], base, label:direction}) => {
-                    const cell = element('td', '', base ? `0/${base}장 (0%)` : '—');
-                    if (selected.length) {
-                        const value = `${selected.length}/${base}장 (${Math.round(selected.length / base * 100)}%)`;
-                        const button = missionButton(value, 'fsrs-regressed-button',
-                            () => openFsrsCardList(`${offset ? label + " → 현재" : "오늘"} · ${direction} ${selected.length}장`, selected));
-                        button.setAttribute('aria-label', `${offset ? label + " → 현재" : "오늘"}, ${direction} ${value}, 문장 목록 열기`);
-                        cell.replaceChildren(button);
+            bars.push(bar);
+            if (offset) addComparison(label + ' 누적',ratings,offset);
+        }
+        function addComparison(label, baseline, offset) {
+            const row = element('tr');
+            const heading = element('th','',label);
+            heading.scope = 'row';
+            row.append(heading);
+            const transitions = fsrsTransitions(cards,baseline || {},cardStats);
+            const pending = offset && reviewPending;
+            if (pending || !transitions.some(t => t.base)) {
+                const cell = element('td','fsrs-review-pending',pending ? '오늘의 누적 복습을 완료해 주세요.' : '비교할 기록이 없어요.');
+                cell.colSpan = fsrsTransitionTypes.length;
+                row.append(cell);
+            } else {
+                if (offset && !feedbackComparison) feedbackComparison = {label:offset+'일 전',transitions};
+                for (const {cards:selected,base,label:direction} of transitions) {
+                    const cell = element('td','',base ? '' : '—');
+                    if (base) {
+                        const title = label + ' · ' + direction + ' ' + selected.length + '장';
+                        const target = selected.length ? missionButton('', 'fsrs-regressed-button',
+                            () => openFsrsCardList(title,selected)) : cell;
+                        target.append(element('span','ratio',selected.length+'/'+base+'장'),
+                            element('span','ratio','('+Math.round(selected.length/base*100)+'%)'));
+                        if (target !== cell) {
+                            target.setAttribute('aria-label',title+' 목록 열기');
+                            cell.append(target);
+                        }
                     }
                     row.append(cell);
-                });
-            } else {
-                heading.textContent = '오늘';
-                const note = element('td','','오늘 비교할 평가 기록이 없어요.');
-                note.colSpan = fsrsTransitionTypes.length;
-                row.append(note);
+                }
             }
             rows.push(row);
-            bars.push(bar);
         }
         list.replaceChildren(...bars);
-        document.getElementById('fsrs-today-table').replaceChildren(rows[0]);
-        table.replaceChildren(...rows.slice(1));
+        table.replaceChildren(...rows);
         const feedback = document.getElementById('fsrs-transition-feedback');
         const historyAvailable = [3, 7].some(offset =>
             missionState.ratingHistoryStart && missionState.ratingHistoryStart <= isoDay(utcDay(today) - offset * DAY_MS));
