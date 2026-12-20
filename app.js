@@ -1037,6 +1037,7 @@ async function startBeginnerReview(button, date = kstDay(), makeup = false) {
         }
         switchMainMode('quiz', false, undefined, 'review');
         quizOrigin = {view: 'beginner-review'};
+        quizMemoMode = false;
         dailyReview = {date, makeup, optional, ratings: {}};
         isRandomQuiz = false;
         document.body.classList.add('mission-quiz');
@@ -1947,6 +1948,7 @@ async function startDailyReview(mission, button) {
         }
         switchMainMode('quiz');
         document.body.classList.add('mission-quiz');
+        quizMemoMode = false;
         dailyReview = { date: mission.date, makeup: mission.makeup, optional: mission.optional, ratings: {},
             ...(review.completedAt ? { practiceOnly: true, done: {} } : {}) };
         quizPool = available.map(key => cards.get(key));
@@ -2118,6 +2120,7 @@ async function startJubDailyReview(date, button) {
 
     switchMainMode('quiz');
     document.body.classList.add('mission-quiz');
+    quizMemoMode = false;
     dailyReview = { date, kind: 'jubReview', settings, done: {}, ratings: {}, practiceOnly };
     quizPool = shuffleJubPuzzle(keys).map(key => cards.get(key));
     currentQuizIndex = 0;
@@ -3449,7 +3452,7 @@ function openJubEditor(chapter, part, index, sourceButton) {
 
 function openQuizJubEditor(sourceButton) {
     const card = quizPool[currentQuizIndex];
-    if (!card || card.foreign || dailyReview || activeCapture) return;
+    if (!card || card.foreign || activeCapture) return;
     if (isAutoQuizMode) {
         endAutoQuiz();
         stopAll();
@@ -6574,7 +6577,7 @@ expressionSearchMore.addEventListener('click', () => {
             return metric;
         }));
         document.getElementById('overall-stats').replaceChildren(
-            statsRow('전체 문장 (줍줍 포함)', overall, () => startGlobalQuizByStatus(), startGlobalQuizByStatus)
+            statsRow('전체문장 성취도 현황', overall, () => startGlobalQuizByStatus(), startGlobalQuizByStatus)
         );
         document.getElementById('chapter-stats-list').replaceChildren(
             statsRow('🧺 줍줍문장 모음', cardProgress(jubs), startDirectJubJubQuiz, startJubJubQuizByStatus, true),
@@ -6841,8 +6844,19 @@ function runAutoQuizSequence() {
     }, thinkSeconds * 1000);
 }
 
+function quizPromptMarkup(item, memo) {
+    const dialogue = beginnerCourse && item.dialogue?.length;
+    const showMemo = quizMemoMode && memo;
+    const prompt = showMemo ? memo : item.trans;
+    return dialogue && !showMemo
+                        ? `<div class="beginner-dialogue-prompt"><strong>❓ 대답해보기</strong>${
+                            courseDialogueRows(item, (line, index) =>
+                                `<div class="quiz-card-copy">${escapeCardText(index === 0 ? line.eng : line.kor)}</div>`)}</div>`
+                        : `<div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>`;
+}
+
 function setQuizMemoMode(enabled) {
-    if (dailyReview || activeCapture || quizMemoMode === enabled) return;
+    if (activeCapture || quizMemoMode === enabled) return;
     quizMemoMode = enabled;
     const toggle = document.querySelector('.quiz-script-switch');
     toggle.classList.toggle('memo-mode', enabled);
@@ -6850,12 +6864,12 @@ function setQuizMemoMode(enabled) {
     document.getElementById('quiz-mode-memo').setAttribute('aria-pressed', enabled);
     const card = quizPool[currentQuizIndex];
     const memo = enabled && cardMemos[cardKey(card)];
-    document.querySelector('#quiz-card-element .trans-text').textContent = memo || card.data.trans;
+    document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(card.data, memo);
 }
 
 function openQuizMemo() {
     const card = quizPool[currentQuizIndex];
-    if (dailyReview || activeCapture || !card) return;
+    if (activeCapture || !card) return;
     if (isAutoQuizMode) {
         endAutoQuiz();
         stopAll();
@@ -6895,7 +6909,11 @@ async function saveCardMemo(event) {
         document.getElementById('quiz-memo-dialog').close();
         if (!studyButton && quizPool[currentQuizIndex] && cardKey(quizPool[currentQuizIndex]) === key &&
             quizPlayArea.style.display === 'block') {
-            renderQuizCard();
+            const edit = document.getElementById('quiz-memo-edit');
+            edit.classList.toggle('has-memo', Boolean(memo));
+            edit.title = memo ? '메모 수정' : '메모 쓰기';
+            edit.setAttribute('aria-label', edit.title);
+            document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(quizPool[currentQuizIndex].data, memo);
             document.getElementById('quiz-memo-edit')?.focus();
         }
     } catch (error) {
@@ -7599,8 +7617,7 @@ function renderQuizCard() {
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
 
     const memo = cardMemos[progressKey] || '';
-    const prompt = !dailyReview && quizMemoMode && memo ? memo : item.trans;
-    const jubCount = dailyReview ? 0 : jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
+    const jubCount = jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
     const hasAudio = !!qItem.audio?.trim();
     const dialogueAnswer = dialogue ? courseDialogueRows(item, line => `
         <div class="beginner-quiz-dialogue-line">
@@ -7644,7 +7661,7 @@ function renderQuizCard() {
                 ${dailyReview ? '<button class="quiz-close" type="button" onclick="closeDailyReview()" aria-label="홈으로 돌아가기">×</button>'
                     : `<button class="quiz-close" type="button" onclick="closeQuizCard()" aria-label="${closeLabel}">×</button>`}
             </div>
-            ${!dailyReview ? `<div class="quiz-card-meta-row quiz-tools-row">
+            <div class="quiz-card-meta-row quiz-tools-row">
                 <div class="quiz-status-badge" id="quiz-status-badge"></div>
                 <div class="quiz-card-tools">
                     <div class="quiz-script-switch${quizMemoMode ? ' memo-mode' : ''}" role="group" aria-label="카드 보기">
@@ -7652,26 +7669,22 @@ function renderQuizCard() {
                         <button id="quiz-mode-script" type="button" aria-pressed="${!quizMemoMode}" onclick="setQuizMemoMode(false)">스크립트</button>
                         <button id="quiz-mode-memo" type="button" aria-pressed="${quizMemoMode}" onclick="setQuizMemoMode(true)">📝 메모</button>
                     </div>
-                    <button id="quiz-random-toggle" class="quiz-icon-tool quiz-random-tool" type="button" title="랜덤 셔플" aria-label="랜덤" aria-pressed="${isRandomQuiz}" onclick="toggleRandomQuiz()">
+                    ${!dailyReview ? `<button id="quiz-random-toggle" class="quiz-icon-tool quiz-random-tool" type="button" title="랜덤 셔플" aria-label="랜덤" aria-pressed="${isRandomQuiz}" onclick="toggleRandomQuiz()">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c4 0 7 12 11 12h4m-4-4 4 4-4 4M3 18h3c4 0 7-12 11-12h4m-4-4 4 4-4 4"/></svg>
                     </button>
                     <button class="quiz-icon-tool quiz-auto-tool" type="button" title="자동학습 모드" aria-label="${isAutoQuizMode ? '자동 중지' : '자동 모드'}" aria-pressed="${isAutoQuizMode}" onclick="toggleAutoQuizMode()">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M1 11v4m22-4v4m-15-3h.1m7.9 0h.1M9 16h6"/></svg>
-                    </button>
+                    </button>` : ''}
                 </div>
-            </div>` : '<div class="quiz-card-meta-row"><div class="quiz-status-badge" id="quiz-status-badge"></div></div>'}
+            </div>
             <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
-                    ${!dailyReview ? `<button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>` : ''}
-                    ${dialogue && !(!dailyReview && quizMemoMode && memo)
-                        ? `<div class="beginner-dialogue-prompt"><strong>❓ 대답해보기</strong>${
-                            courseDialogueRows(item, (line, index) =>
-                                `<div class="quiz-card-copy">${escapeCardText(index === 0 ? line.eng : line.kor)}</div>`)}</div>`
-                        : `<div class="trans-text quiz-card-copy">${escapeCardText(prompt)}</div>`}
+                    <button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>
+                    <div class="quiz-prompt">${quizPromptMarkup(item,memo)}</div>
                 </div>
             <div class="quiz-card-bottom-english-zone">
                 <div id="quiz-english-fields-box" style="display: none; width:100%;">
-                    ${!dailyReview && !qItem.foreign ? `<div class="quiz-answer-tools">
+                    ${!qItem.foreign ? `<div class="quiz-answer-tools">
                         <button type="button" class="quiz-basket${jubCount ? ' active' : ''}" aria-label="줍줍 장바구니" aria-haspopup="dialog" onclick="event.stopPropagation(); openQuizJubEditor(this)">🧺 <span>${jubCount}</span></button>
                     </div>` : ''}
                     ${beginnerCourse && studyCatalog[wk]?.mystory?.title
