@@ -6790,16 +6790,12 @@ expressionSearchMore.addEventListener('click', () => {
             closeStudySidebar();
             return;
         }
-        if (beginnerCourse) {
-            document.querySelectorAll('#nav-list details.beginner-study-section').forEach(section => { section.open = false; });
-            const recent = updateBeginnerRecentStudy();
-            if (recent) selectBeginnerStudyCourse(recent.startsWith('g') ? 'gabriel' : 'english');
-        }
         updateSidebarTop();
         sidebar.style.display = 'block';
         sidebar.classList.add('open');
         sidebar.scrollTop = 0;
         document.getElementById('study-menu-toggle').setAttribute('aria-expanded', 'true');
+        if (beginnerCourse) selectBeginnerStudyCourse(lastBeginnerStudyCourse());
     }
 
     function updateSidebarTop() {
@@ -7193,7 +7189,11 @@ function loadContent(wk, type, el) {
     localStorage.setItem(coursePreference('stackup_v2_last_study_type'), type);
     lastStudyChapter = wk;
     lastStudyType = type;
-    if (beginnerCourse) selectBeginnerStudyCourse(wk.startsWith('g') ? 'gabriel' : 'english');
+    if (beginnerCourse) {
+        const course = wk.startsWith('g') ? 'gabriel' : 'english';
+        localStorage.setItem(coursePreference('stackup_v2_last_study_ch_' + course), wk);
+        selectBeginnerStudyCourse(course);
+    }
 
     document.querySelectorAll('.sub-item').forEach(s => s.classList.remove('active')); 
     if(el) el.classList.add('active'); // 💡 el이 있을 때만 활성화 (자동 진입 대비)
@@ -7201,10 +7201,7 @@ function loadContent(wk, type, el) {
         
     const chapter = studyChapterContent(wk, type);
     mainStudyContainer.replaceChildren(...chapter.childNodes);
-    if (beginnerCourse) {
-        document.getElementById('main-scroll-area').scrollTop = 0;
-        updateBeginnerRecentStudy();
-    }
+    if (beginnerCourse) document.getElementById('main-scroll-area').scrollTop = 0;
     stopAll();
     setStudyAudio(data.audio);
     updateStudyToolbar(wk, type, Boolean(data.audio?.trim()));
@@ -7373,19 +7370,33 @@ function studyChapterContent(wk, type, includeOverview = true) {
         });
     }
     
-    const gabrielDay = beginnerCourse && /^g\d+$/.test(wk) && wk.slice(1);
-    if (gabrielDay && includeOverview) {
-        const pages = data.sourcePages?.map(page =>
-            `<img src="${escapeCardText(page.src)}" alt="가브리엘 교재 ${page.page}쪽" loading="lazy">`).join('') || '';
-        if (pages) html += `<details class="beginner-source-pages"><summary>교재 원문 보기</summary>${pages}</details>`;
-    }
     const section = element('section', 'study-chapter-content');
     section.innerHTML = html;
-    if (gabrielDay && includeOverview) {
-        const overview = StackUpBeginnerCourses.patternOverview(data, gabrielDay);
-        const heading = section.querySelector('h2');
-        if (heading) heading.after(overview);
-        else section.prepend(overview);
+    if (beginnerCourse && includeOverview) {
+        const gabrielDay = /^g\d+$/.test(wk) && wk.slice(1);
+        let insertionPoint = section.querySelector('h2');
+        if (gabrielDay) {
+            const overview = StackUpBeginnerCourses.patternOverview(data, gabrielDay);
+            if (insertionPoint) insertionPoint.after(overview);
+            else section.prepend(overview);
+            insertionPoint = overview;
+        }
+
+        const pages = gabrielDay ? data.sourcePages : StackUpBeginnerCourses.englishlistSourcePages(wk);
+        if (pages?.length) {
+            const textbook = element('details', 'beginner-source-pages');
+            textbook.append(element('summary', '', '교재 원문 보기'));
+            for (const page of pages) {
+                const img = element('img');
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                img.alt = (gabrielDay ? '가브리엘' : '잉글리스트') + ' 교재 ' + page.page + '쪽';
+                img.src = page.src;
+                textbook.append(img);
+            }
+            if (insertionPoint) insertionPoint.after(textbook);
+            else section.prepend(textbook);
+        }
     }
 
     return section;
@@ -9133,6 +9144,14 @@ function navigateQuiz(dir, isAuto = false) {
         if (!beginnerCourse) buildStudyNavigation();
     };
 
+    function lastBeginnerStudyKey() {
+        return localStorage.getItem(coursePreference('stackup_v2_last_study_ch')) || lastStudyChapter;
+    }
+
+    function lastBeginnerStudyCourse() {
+        return lastBeginnerStudyKey()?.startsWith('g') ? 'gabriel' : 'english';
+    }
+
     function selectBeginnerStudyCourse(course) {
         document.querySelectorAll('#beginner-study-course button').forEach(button => {
             button.setAttribute('aria-pressed', String(button.dataset.course === course));
@@ -9140,22 +9159,14 @@ function navigateQuiz(dir, isAuto = false) {
         document.querySelectorAll('#nav-list .beginner-study-section').forEach(section => {
             section.hidden = section.dataset.course !== course;
         });
-    }
 
-    function updateBeginnerRecentStudy() {
-        const nav = document.getElementById('nav-list');
-        nav.querySelector('.beginner-recent-study')?.remove();
-        const key = localStorage.getItem(coursePreference('stackup_v2_last_study_ch')) || lastStudyChapter;
-        const item = document.getElementById('group-' + key)?.querySelector('button');
-        if (!item || item.disabled) return '';
-        const recent = missionButton('', 'beginner-recent-study sub-item beginner-study-unit', event => {
-            closeStudySidebar();
-            loadContent(key, 'mystory', event.currentTarget);
-        });
-        recent.append(element('strong', '', '최근 학습'), element('span', '', StackUpBeginnerCourses.keyLabel(key)),
-            element('span', 'beginner-study-unit-title', studyCatalog[key].mystory.title));
-        nav.prepend(recent);
-        return key;
+        const remembered = localStorage.getItem(coursePreference('stackup_v2_last_study_ch_' + course));
+        const key = lastBeginnerStudyCourse() === course ? lastBeginnerStudyKey() : remembered;
+        const row = key && document.getElementById('group-' + key);
+        const section = row?.closest('.beginner-study-section');
+        if (section?.dataset.course !== course || row.querySelector('button')?.disabled) return;
+        section.open = true;
+        if (sidebar.classList.contains('open')) row.scrollIntoView({block: 'nearest'});
     }
 
     function buildBeginnerStudyNavigation(navList) {
@@ -9188,9 +9199,8 @@ function navigateQuiz(dir, isAuto = false) {
                 return section;
             }));
         navList.replaceChildren(...sections);
-        updateBeginnerRecentStudy();
         document.getElementById('beginner-study-course').hidden = false;
-        selectBeginnerStudyCourse(lastStudyChapter?.startsWith('g') ? 'gabriel' : 'english');
+        selectBeginnerStudyCourse(lastBeginnerStudyCourse());
     }
 
     function buildStudyNavigation() {
