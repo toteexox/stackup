@@ -77,7 +77,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261219-weekend-audio"></script>
     <script defer src="beginner-courses.js?v=20261219-weekend-audio"></script>
-    <script defer src="app.js?v=20261219-intervals3"></script>
+    <script defer src="app.js?v=20261220-edit2"></script>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -88,6 +88,15 @@ table.review-interval-table :is(td,th){padding:7px 1px;word-break:keep-all}
 .review-interval-table:not(.factors) tbody td:nth-child(2){background:#eaf2ff;font-weight:700}
 table.factors th{width:28%;color:#204982}
 table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wrap:anywhere;padding:8px 4px}
+</style><style>
+#quiz-card-element .quiz-card-copy,#quiz-card-element .ipa-text,#quiz-card-element #quiz-english-fields-box {
+ text-align:left!important;word-break:keep-all!important;overflow-wrap:anywhere;white-space:pre-line;line-break:strict;text-wrap:pretty;
+}
+#quiz-card-element .quiz-card-copy {width:100%;box-sizing:border-box;min-width:0}
+#quiz-card-element .quiz-ipa-play {border-radius:12px;padding:5px 8px;max-width:100%;box-sizing:border-box}
+</style><style>
+#expression-search-title{word-break:keep-all;overflow-wrap:anywhere;line-height:1.35}
+#expression-search-dialog .fsrs-one{margin-left:8px;padding:5px 10px;font-size:12px;min-height:32px}
 </style></head>
 
 <body class="lang-ko hide-details app-starting">
@@ -579,14 +588,7 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
     </form>
 </dialog>
 
-<dialog id="fsrs-regressed-dialog" class="quiz-tool-dialog" aria-labelledby="fsrs-regressed-title">
-    <h2 id="fsrs-regressed-title"></h2>
-    <ol id="fsrs-regressed-list"></ol>
-    <div class="study-actions">
-        <button type="button" id="fsrs-regressed-start" class="study-action">전체 툭탁 연습</button>
-        <form method="dialog"><button type="submit" class="study-action">닫기</button></form>
-    </div>
-</dialog>
+
 
 <dialog id="quiz-memo-dialog" class="quiz-tool-dialog" aria-labelledby="quiz-memo-title">
     <form onsubmit="saveCardMemo(event)">

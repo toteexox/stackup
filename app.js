@@ -916,6 +916,8 @@ function beginnerReviewCards(date = kstDay(), state = missionState) {
 }
 
 function appendOptionalReview(board, left, completedAt, start) {
+    const plan = missionReviewRecord(missionState, kstDay());
+    const resume = plan?.keys?.length && !completedAt;
     const button = missionButton('', 'home-mission optional-review-mission' + (completedAt ? ' done' : ''),
         event => start(event.currentTarget));
     button.disabled = !progressReady || !left;
@@ -923,7 +925,7 @@ function appendOptionalReview(board, left, completedAt, start) {
     details.append(element('span', 'home-mission-kicker', '주말 자율 학습'),
         element('strong', '', 'FSRS 복습'),
         element('span', 'home-mission-detail', left ? '남은 ' + left + '장' : completedAt ? '복습 완료' : '오늘 복습할 카드가 없어요.'));
-    button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : ''));
+    button.append(details, element('span', 'home-mission-state', left ? (resume ? '이어하기 ›' : '복습하기 ›') : ''));
     board.append(button);
 }
 
@@ -2010,7 +2012,23 @@ async function scoreDailyReview(session, card, status) {
             throw new Error('이 날짜의 복습을 다시 열어 주세요.');
         }
         const review = missionReviewRecord(previous, session.date);
-        if (!review || review.completedAt || !review.keys.includes(key) || review.done?.[key]) return null;
+        if (!review || !review.keys.includes(key)) return null;
+        // Keep only one day's correction inputs. Recompute from the pre-rating state.
+        const bases = (previous.reviewEditBases || []).filter(b => b.day === kstDay(now));
+        if (review.done?.[key]) {
+            const base = bases.find(b => b.key === key && b.date === session.date);
+            const saved = previous.memory?.[key];
+            if (!base || saved?.last_review !== base.time || previous.practiceReviews?.[key]?.memory?.last_review >= base.time ||
+                (session.ratings[key] && session.ratings[key] !== review.ratings?.[key])) {
+                throw new Error('기록이 변경됐어요. 복습을 다시 열어 주세요.');
+            }
+            const correction = {ratings:{[key]:status}};
+            const memory = StackUpFsrs.rate(base.before, status, base.time, base.retention);
+            return {cardStats:{[key]:status}, stackUpHome:{memory:{[key]:memory},
+                ...(beginnerCourse ? {beginnerReviewPlans:{[session.date]:correction}} :
+                    {days:{[session.date]:{review:correction}}})}};
+        }
+        if (review.completedAt) return null;
         const memorized = reviewMemoryForDate(previous, kstDay(now))[key] ||
             scheduledReviewInputs(session.date, new Map([[key, card]]), previous).memory[key];
         // The test clock can be moved back after a later review has already been saved.
@@ -2022,6 +2040,10 @@ async function scoreDailyReview(session, card, status) {
             : { days: { [session.date]: { review: reviewPatch } } };
         if (!hasLaterReview) {
             const memory = StackUpFsrs.rate(memorized, status, now, getReviewSettings(review.settings, true).retention / 100);
+            homePatch.reviewEditBases = [...bases.filter(b => b.key !== key), {
+                key, date:session.date, day:kstDay(now), time:now, before:memorized || null,
+                retention:getReviewSettings(review.settings, true).retention / 100
+            }];
             homePatch.memory = { [key]: memory };
             if (previous.practiceReviews?.[key]?.memory.last_review <= now) homePatch.practiceReviews = { [key]: null };
         }
@@ -2048,9 +2070,9 @@ async function scoreDailyReview(session, card, status) {
             stackUpHome: homePatch
         };
     }, {refreshHome: false});
-    if (dailyReview !== session || cardKey(quizPool[currentQuizIndex]) !== key) return;
+    if (dailyReview !== session) return;
     session.ratings[key] = missionReviewRecord(missionState, session.date)?.ratings?.[key] || status;
-    renderQuizCard();
+    if (cardKey(quizPool[currentQuizIndex]) === key) renderQuizCard();
 }
 
 function jubReviewPlan(date) {
@@ -2099,12 +2121,20 @@ async function scoreJubDailyReview(session, card, status) {
     const key = cardKey(card);
     const evaluationKey = cardEvaluationKey(card);
     const now = simulatedNow();
+    const editing = session.done[key];
+    session.editBases ||= new Map();
+    let snapshot;
     if (!session.practiceOnly) await updateMissionState(previous => {
-        const memorized = reviewMemoryForDate(previous, session.date)[evaluationKey];
+        snapshot = null;
+        const base = session.editBases.get(key);
+        const memorized = base ? base.before : reviewMemoryForDate(previous, session.date)[evaluationKey];
         const practice = previous.practiceReviews?.[evaluationKey];
+        if (base && (previous.memory?.[evaluationKey]?.last_review !== base.time || practice?.memory?.last_review >= base.time))
+            throw new Error('더 최근의 평가가 있어요.');
         if (practice?.memory.last_review > now ||
             (Number.isFinite(memorized?.last_review) && kstDay(memorized.last_review) >= session.date)) return null;
-        const memory = StackUpFsrs.rate(memorized, status, now, session.settings.retention / 100);
+        snapshot = base || {before:memorized,time:now};
+        const memory = StackUpFsrs.rate(memorized, status, snapshot.time, session.settings.retention / 100);
         return {
             ...(evaluationKey !== key && { cardStats: { [evaluationKey]: status } }),
             stackUpHome: {
@@ -2114,8 +2144,10 @@ async function scoreJubDailyReview(session, card, status) {
         };
     });
     if (dailyReview !== session) return;
+    if (snapshot) session.editBases.set(key,snapshot);
     session.done[key] = true;
     session.ratings[key] = status;
+    if (editing) { renderQuizCard(); return; }
     const next = quizPool.findIndex(item => !session.done[cardKey(item)]);
     currentQuizIndex = next < 0 ? quizPool.length - 1 : next;
     stopAll();
@@ -2123,6 +2155,11 @@ async function scoreJubDailyReview(session, card, status) {
 }
 
 function closeDailyReview() {
+    const session = dailyReview;
+    if (session?.pendingRatings?.size) {
+        session.ratingQueue.then(() => { if (dailyReview === session) closeDailyReview(); });
+        return;
+    }
     if (document.getElementById('status-choice-grp')?.dataset.saving || dailyReview?.finishing) return;
     if (dailyReview?.kind === 'jubReview' && quizPool.length && quizPool.every(card => dailyReview.done[cardKey(card)])) {
         void completeJubReview();
@@ -5358,6 +5395,7 @@ function hideWritingWorkspace() {
     writingWorkspace?.hide();
     writingHost.hidden = true;
 }
+let fsrsListCards = [];
 const learningListNames = { originals: '줍줍 문장', variants: '변형 문장', memos: '상황 메모' };
 
 function normalizeExpressionSearch(text) {
@@ -5472,6 +5510,8 @@ function getExpressionSearchCatalog(includeStackUp = false) {
 }
 
 function getLearningListEntries(kind) {
+    if (kind === 'fsrs') return fsrsListCards.map(card =>
+        expressionSearchEntry(card, card.typeBadge || PART_LABELS[card.type] || '복습'));
     const collected = savedJubs.filter(jub => jub?.ch && jub.eng);
     if (kind === 'originals' || kind === 'variants') {
         const isVariant = kind === 'variants';
@@ -5524,6 +5564,10 @@ function appendExpressionSearchResults() {
             const badge = element('span', 'expression-list-rating', rating);
             badge.dataset.status = rating;
             text.append(badge);
+            if (learningListKind === 'fsrs') {
+                const one = missionButton('한 문장 연습','study-action fsrs-one',()=>studyExpressionSearch(card));
+                text.append(one);
+            }
         }
         result.append(text);
         expressionSearchResults.append(result);
@@ -5531,8 +5575,8 @@ function appendExpressionSearchResults() {
     expressionSearchMore.hidden = end >= expressionSearchMatches.length;
 }
 
-function studyExpressionSearch() {
-    const cards = expressionSearchMatches.filter(entry => entry.card && entry.english && entry.korean).map(entry => entry.card);
+function studyExpressionSearch(single = null) {
+    const cards = single ? [single] : expressionSearchMatches.filter(entry => entry.card && entry.english && entry.korean).map(entry => entry.card);
     if (!cards.length) return;
     if (!progressReady) {
         expressionSearchStatus.textContent = '학습 기록을 불러오는 중이에요.';
@@ -6373,8 +6417,8 @@ expressionSearchMore.addEventListener('click', () => {
                     if (selected.length) {
                         const value = `${selected.length}/${base}장 (${Math.round(selected.length / base * 100)}%)`;
                         const button = missionButton(value, 'fsrs-regressed-button',
-                            () => openFsrsCardList(`${label} → 현재 · ${direction} ${selected.length}장`, selected));
-                        button.setAttribute('aria-label', `${label} → 현재, ${direction} ${value}, 문장 목록 열기`);
+                            () => openFsrsCardList(`${offset ? label + " → 현재" : "오늘"} · ${direction} ${selected.length}장`, selected));
+                        button.setAttribute('aria-label', `${offset ? label + " → 현재" : "오늘"}, ${direction} ${value}, 문장 목록 열기`);
                         cell.replaceChildren(button);
                     }
                     row.append(cell);
@@ -6409,25 +6453,9 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function openFsrsCardList(title, cards) {
-        const dialog = document.getElementById('fsrs-regressed-dialog');
-        document.getElementById('fsrs-regressed-title').textContent = title;
-        const start = selected => {
-            const origin = {view:'mypage', previousMode:currentAppMode,
-                scrollTop:document.getElementById('main-scroll-area').scrollTop};
-            dialog.close();
-            switchMainMode('quiz');
-            quizOrigin = origin;
-            quizRoundCards = new Set();
-            showQuizCards(selected);
-        };
-        document.getElementById('fsrs-regressed-list').replaceChildren(...cards.map(card => {
-            const row = element('li');
-            const sentence = sentenceText(card.data);
-            row.append(element('span', '', sentence), missionButton('연습', 'study-action', () => start([card])));
-            return row;
-        }));
-        document.getElementById('fsrs-regressed-start').onclick = () => start(cards);
-        dialog.showModal();
+        learningListNames.fsrs = title;
+        fsrsListCards = cards;
+        openLearningList('fsrs');
     }
 
     function updateMyPageStatisticsUI() {
@@ -7509,6 +7537,8 @@ function renderQuizCard() {
     const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionReviewRecord(missionState, dailyReview.date)?.done;
     const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
     const alreadyReviewed = Boolean(reviewDone?.[progressKey] || pendingReview);
+    const editable = !pendingReview && (!alreadyReviewed || dailyReview.practiceOnly || jubReview ||
+        missionState.reviewEditBases?.some(b => b.key === progressKey && b.date === dailyReview.date));
     const missionRating = pendingReview?.status || (alreadyReviewed
         ? dailyReview?.ratings?.[progressKey] || missionReviewRecord(missionState, dailyReview.date)?.ratings?.[progressKey]
         : null);
@@ -7611,11 +7641,11 @@ function renderQuizCard() {
 
         ${dailyReview ? audioControls + speedControls : speedControls + audioControls}
         <div class="quiz-status-panel" style="width:100%; text-align:center;">
-            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${alreadyReviewed ? '✓ 오늘 평가 완료' : dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
+            <h4 style="text-align: left; font-size: 14px; color: var(--gray-text); margin: 0 0 12px 0; font-weight: 700;">${pendingReview ? '저장 중…' : alreadyReviewed ? (editable ? '✓ 평가 완료 · 다른 등급을 눌러 수정' : '✓ 오늘 평가 완료') : dailyReview ? '🎯 성취도 현황 선택' : '🎯 성취도 체크'}</h4>
             <div class="status-choice-grp" id="status-choice-grp">
-                <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('술술', this)">술술</button>
-                <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('버벅', this)">버벅</button>
-                <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${alreadyReviewed ? 'disabled' : ''} onclick="submitStatusClick('막힘', this)">막힘</button>
+                <button class="status-badge-btn tg${activeRating === '술술' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '술술'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('술술', this)">술술</button>
+                <button class="status-badge-btn bb${activeRating === '버벅' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '버벅'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('버벅', this)">버벅</button>
+                <button class="status-badge-btn bg${activeRating === '막힘' ? '' : ' disabled-gray'}" aria-pressed="${activeRating === '막힘'}" ${editable ? '' : 'disabled'} onclick="submitStatusClick('막힘', this)">막힘</button>
             </div>
         </div>
     </div>`;
@@ -7640,6 +7670,7 @@ function renderQuizCard() {
     }
 
 
+    if (alreadyReviewed && document.getElementById("quiz-card-element")?.dataset.step === "korean") toggleQuizCardFields();
     player.playbackRate = currentSpeed;
 
     // 💡 카드가 새로 렌더링될 때 자동 모드면 시퀀스 재시작
