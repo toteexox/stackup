@@ -6033,7 +6033,7 @@ expressionSearchMore.addEventListener('click', () => {
 
 
     let isAutoQuizMode = false;
-    let autoStepTimer1, autoStepTimer2;
+    let autoStepTimer1, autoStepTimer2, quizAudioEnded;
 
     let isRandomQuiz = false;
 
@@ -6043,6 +6043,188 @@ expressionSearchMore.addEventListener('click', () => {
     let quizMemoMode = false;
     let memoEditor = null;
     let autoQuizPace = 1.5;
+    let autoQuizRepeat = [1, 2, 3].includes(Number(localStorage.getItem(coursePreference('stackup_v2_quiz_repeat'))))
+        ? Number(localStorage.getItem(coursePreference('stackup_v2_quiz_repeat'))) : 1;
+    // Native media playback remains on one source through listening and response pauses.
+    const sequencePlayer = document.getElementById('continuous-audio-player');
+    const sequenceRate = 22050;
+    let continuousPlayback = null;
+    let audioPreparation = null;
+
+    function prepareContinuousAudio(form, sources) {
+        audioPreparation?.abort.abort();
+        const Decoder = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const abort = new AbortController();
+        const state = {form, abort, buffers: null};
+        audioPreparation = state;
+        const button = form.querySelector('button[type="submit"]');
+        const status = form.querySelector('.continuous-audio-status');
+        button.disabled = false;
+        status.textContent = '';
+        const paths = [...new Set(sources.filter(Boolean))];
+        if (!paths.length) return;
+        const fallbackMessage = '일반 재생으로 시작할 수 있어요. 화면을 끄면 재생이 멈출 수 있어요.';
+        if (!Decoder) {
+            status.textContent = fallbackMessage;
+            return;
+        }
+        let decoder;
+        try { decoder = new Decoder(1, 1, sequenceRate); }
+        catch {
+            status.textContent = fallbackMessage;
+            return;
+        }
+        const buffers = new Map();
+        let bytes = 0;
+        button.disabled = true;
+        status.textContent = '음원 준비 중…';
+        (async () => {
+            for (const path of paths) {
+                const response = await fetch(path, {signal:abort.signal});
+                if (!response.ok) throw new Error('Audio is unavailable');
+                const decoded = await decoder.decodeAudioData(await response.arrayBuffer());
+                if (abort.signal.aborted) return;
+                bytes += decoded.length * 2;
+                if (bytes > 64 * 1024 * 1024) throw new Error('Audio range is too large');
+                const pcm = new Int16Array(decoded.length);
+                const left = decoded.getChannelData(0);
+                const right = decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : left;
+                for (let i = 0; i < pcm.length; i++) {
+                    pcm[i] = Math.round(Math.min(1, Math.max(-1, (left[i] + right[i]) * 0.5)) * 32767);
+                }
+                buffers.set(path, pcm);
+            }
+            state.buffers = buffers;
+            status.textContent = '';
+        })().catch(() => {
+            if (!abort.signal.aborted) status.textContent = fallbackMessage;
+        }).finally(() => {
+            if (audioPreparation === state && !abort.signal.aborted) button.disabled = false;
+        });
+    }
+
+    for (const dialogId of ['study-listen-dialog', 'quiz-auto-dialog']) {
+        const dialog = document.getElementById(dialogId);
+        dialog.addEventListener('close', () => {
+            if (!dialog.open && audioPreparation?.form.closest('dialog') === dialog) {
+                audioPreparation.abort.abort();
+                audioPreparation = null;
+            }
+        });
+    }
+
+    function makeContinuousTrack(buffers) {
+        if (!buffers) return null;
+        const parts = [];
+        const silent = new Map();
+        let samples = 0;
+        function append(pcm) {
+            samples += pcm.length;
+            if (samples * 2 > 80 * 1024 * 1024) throw new Error('Playback sequence is too long');
+            parts.push(pcm);
+        }
+        return {
+            get position() { return samples / sequenceRate; },
+            silence(duration) {
+                const length = Math.max(0, Math.round(duration * sequenceRate));
+                if (!length) return;
+                if (!silent.has(length)) silent.set(length, new Int16Array(length));
+                append(silent.get(length));
+            },
+            audio(path, start, end) {
+                const pcm = buffers.get(path);
+                const from = Math.max(0, Math.round(start * sequenceRate));
+                const to = Math.min(pcm?.length || 0, Math.round(end * sequenceRate));
+                if (to <= from) throw new Error('Invalid audio range');
+                append(pcm.subarray(from, to));
+            },
+            blob() {
+                const header = new DataView(new ArrayBuffer(44));
+                for (const [offset, label] of [[0, 'RIFF'], [8, 'WAVEfmt '], [36, 'data']]) {
+                    for (let i = 0; i < label.length; i++) header.setUint8(offset + i, label.charCodeAt(i));
+                }
+                for (const [offset, value] of [[4, 36 + samples * 2], [16, 16], [24, sequenceRate], [28, sequenceRate * 2], [40, samples * 2]]) {
+                    header.setUint32(offset, value, true);
+                }
+                for (const [offset, value] of [[20, 1], [22, 1], [32, 2], [34, 16]]) header.setUint16(offset, value, true);
+                return new Blob([header.buffer, ...parts], {type: 'audio/wav'});
+            }
+        };
+    }
+
+    function startContinuousPlayback(kind, blob, entries, speed, initial = 0) {
+        const url = URL.createObjectURL(blob);
+        const state = {kind, url, entries, active: initial, speed, pendingPosition: entries[initial].at};
+        continuousPlayback = state;
+        sequencePlayer.src = url;
+        sequencePlayer.playbackRate = speed;
+        sequencePlayer.play().catch(() => {
+            if (continuousPlayback !== state) return;
+            endAutoQuiz();
+            stopAll();
+            if (kind === 'quiz') renderQuizCard();
+            showAppNotice('재생을 시작하지 못했어요. 다시 시도해 주세요.');
+        });
+    }
+
+    function stopContinuousPlayback() {
+        if (!continuousPlayback) return;
+        const {url} = continuousPlayback;
+        continuousPlayback = null;
+        sequencePlayer.pause();
+        sequencePlayer.removeAttribute('src');
+        sequencePlayer.load();
+        URL.revokeObjectURL(url);
+    }
+
+    sequencePlayer.addEventListener('loadedmetadata', () => {
+        if (!continuousPlayback) return;
+        const position = continuousPlayback.pendingPosition;
+        sequencePlayer.playbackRate = continuousPlayback.speed;
+        continuousPlayback.pendingPosition = null;
+        if (position > 0) sequencePlayer.currentTime = position;
+    });
+    sequencePlayer.addEventListener('timeupdate', syncContinuousPlayback);
+    sequencePlayer.addEventListener('seeked', syncContinuousPlayback);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) syncContinuousPlayback();
+    });
+    sequencePlayer.addEventListener('ended', () => {
+        if (!sequencePlayer.ended) return;
+        const state = continuousPlayback;
+        if (state?.kind === 'quiz') {
+            for (const entry of state.entries.slice(state.active)) markContinuousQuizCard(entry);
+            void finishQuizRound();
+        } else if (state?.kind === 'study') stopAll();
+    });
+
+    function markContinuousQuizCard(entry) {
+        const card = quizPool[entry.index];
+        if (card) quizRoundCards.add(partRoundKey(card) + '_' + cardKey(card));
+    }
+
+    function syncContinuousPlayback() {
+        const state = continuousPlayback;
+        if (!state || state.pendingPosition !== null || sequencePlayer.seeking) return;
+        const position = sequencePlayer.currentTime;
+        const index = Math.max(0, state.entries.findLastIndex(entry => entry.at <= position));
+        const entry = state.entries[index];
+        if (state.kind === 'study') {
+            state.active = index;
+            highlightStudySentence(entry.index);
+            return;
+        }
+        if (index !== state.active || currentQuizIndex !== entry.index) {
+            if (index > state.active) state.entries.slice(state.active, index).forEach(markContinuousQuizCard);
+            state.active = index;
+            currentQuizIndex = entry.index;
+            if (isRandomQuiz) currentRandomStep = index;
+            renderQuizCard();
+        }
+        const card = document.getElementById('quiz-card-element');
+        if (card?.dataset.step === 'korean' && position >= entry.reveal) toggleQuizCardFields();
+    }
+
     const MAX_RECORDING_MS = 5 * 60 * 1000;
     let activeCapture = null;
     let quizMic = null;
@@ -6981,36 +7163,103 @@ function toggleAutoQuizMode() {
         renderQuizCard();
         return;
     }
-    document.getElementById('quiz-auto-dialog').showModal();
+    const dialog = document.getElementById('quiz-auto-dialog');
+    const form = dialog.querySelector('form');
+    form.elements['quiz-auto-repeat'].value = String(autoQuizRepeat);
+    dialog.showModal();
+    prepareContinuousAudio(form, quizPool.map(card => quizAutoHasAudio(card) ? card.audio : ''));
+}
+
+function quizAutoHasAudio({audio, data}) {
+    return Boolean(audio && Number.isFinite(data.start) && Number.isFinite(data.end) && data.end > data.start);
+}
+
+function quizAutoTiming(card) {
+    const duration = quizAutoHasAudio(card)
+        ? card.data.end - card.data.start : Math.max(2, sentenceText(card.data).trim().split(/\s+/).length / 2.5);
+    return {duration, think: Math.min(24, Math.max(5, duration * autoQuizPace + 2))};
 }
 
 function startQuizAutoStudy(event) {
     event.preventDefault();
     if (dailyReview || activeCapture || !quizPool.length) return;
-    autoQuizPace = Number(document.querySelector('input[name="quiz-auto-pace"]:checked').value);
-    document.getElementById('quiz-auto-dialog').close();
+    const form = event.currentTarget;
+    autoQuizPace = Number(form.elements['quiz-auto-pace'].value) || 1.5;
+    autoQuizRepeat = Number(form.elements['quiz-auto-repeat'].value) || 1;
+    localStorage.setItem(coursePreference('stackup_v2_quiz_repeat'), autoQuizRepeat);
+    const buffers = audioPreparation?.form === form ? audioPreparation.buffers : null;
+    form.closest('dialog').close();
     stopAll();
     isAutoQuizMode = true;
-    if (quizPool[currentQuizIndex]?.audio) player.play().then(() => player.pause()).catch(() => {});
+    if (buffers && startContinuousQuiz(buffers)) {
+        renderQuizCard();
+        return;
+    }
+    if (quizAutoHasAudio(quizPool[currentQuizIndex])) {
+        const request = ++playbackRequest;
+        player.play().then(() => {
+            if (request === playbackRequest) player.pause();
+        }).catch(() => {});
+    }
     renderQuizCard();
+}
+
+function startContinuousQuiz(buffers) {
+    const speed = Number(localStorage.getItem(coursePreference('stackup_v2_speed'))) || 1;
+    const order = isRandomQuiz ? shuffledQuizIndices : quizPool.map((_, index) => index);
+    const track = makeContinuousTrack(buffers);
+    try {
+        const entries = order.map(index => {
+            const card = quizPool[index];
+            const {duration, think} = quizAutoTiming(card);
+            const at = track.position;
+            track.silence(think * speed);
+            const reveal = track.position;
+            if (quizAutoHasAudio(card)) {
+                for (let i = 0; i < autoQuizRepeat; i++) {
+                    track.audio(card.audio, Math.max(0, card.data.start - 0.15), card.data.end);
+                    track.silence(3 * speed);
+                }
+            } else track.silence(duration + 3 * speed);
+            return {at, index, reveal};
+        });
+        startContinuousPlayback('quiz', track.blob(), entries, speed, Math.max(0, order.indexOf(currentQuizIndex)));
+        return true;
+    } catch {
+        showAppNotice('일반 자동모드로 재생해요. 화면을 끄면 멈출 수 있어요.');
+        return false;
+    }
 }
 
 function runAutoQuizSequence() {
     const card = quizPool[currentQuizIndex];
     if (!isAutoQuizMode || !card) return;
-    const item = card.data;
-    const audioDuration = card.audio && item.end > item.start
-        ? item.end - item.start : Math.max(2, sentenceText(item).trim().split(/\s+/).length / 2.5);
-    const thinkSeconds = Math.min(24, Math.max(5, audioDuration * autoQuizPace + 2));
+    const {think, duration} = quizAutoTiming(card);
+    const current = () => isAutoQuizMode && quizPool[currentQuizIndex] === card;
     autoStepTimer1 = setTimeout(() => {
-        if (!isAutoQuizMode || quizPool[currentQuizIndex] !== card) return;
+        if (!current()) return;
         const cardEl = document.getElementById('quiz-card-element');
         if (cardEl?.dataset.step === 'korean') toggleQuizCardFields();
-        if (card.audio) playQuizSentence(item.start || 0, item.end || 0);
-        autoStepTimer2 = setTimeout(() => {
-            if (isAutoQuizMode && quizPool[currentQuizIndex] === card) navigateQuiz(1, true);
-        }, 3000 + audioDuration * 1000 / Math.max(0.3, player.playbackRate));
-    }, thinkSeconds * 1000);
+        if (!quizAutoHasAudio(card)) {
+            autoStepTimer2 = setTimeout(() => {
+                if (current()) navigateQuiz(1, true);
+            }, 3000 + duration * 1000 / Math.max(0.3, player.playbackRate));
+            return;
+        }
+        let count = 0;
+        const repeat = () => {
+            if (!current()) return;
+            count++;
+            playQuizSentence(card.data.start, card.data.end, 0.15, () => {
+                autoStepTimer2 = setTimeout(() => {
+                    if (!current()) return;
+                    if (count < autoQuizRepeat) repeat();
+                    else navigateQuiz(1, true);
+                }, 3000);
+            });
+        };
+        repeat();
+    }, think * 1000);
 }
 
 function quizPromptMarkup(card, memo) {
@@ -7127,8 +7376,9 @@ function quizSentenceMarkup(item, hasAudio) {
         const end = Number(chunk.e);
         const label = escapeCardText(chunk.text);
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return label;
-        return `<button type="button" class="quiz-chunk-play"
-            onclick="event.stopPropagation(); playQuizSentence(${start}, ${end}, 0)">${label}</button>`;
+        return `<span class="quiz-chunk-play" role="button" tabindex="0"
+            onclick="event.stopPropagation(); playQuizSentence(${start}, ${end}, 0)"
+            onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">${label}</span>`;
     }).join(' ');
 }
 
@@ -7960,15 +8210,17 @@ function renderQuizCard() {
 
 
 
-    const currentSrc = decodeURI(player.src);
-    if (qItem.audio && qItem.audio.trim() !== "") {
-        if (!currentSrc.endsWith(qItem.audio)) {
-            player.src = qItem.audio;
+    if (continuousPlayback?.kind !== 'quiz') {
+        const currentSrc = decodeURI(player.src);
+        if (qItem.audio && qItem.audio.trim() !== "") {
+            if (!currentSrc.endsWith(qItem.audio)) {
+                player.src = qItem.audio;
+                player.load();
+            }
+        } else {
+            player.removeAttribute('src');
             player.load();
         }
-    } else {
-        player.removeAttribute('src');
-        player.load();
     }
 
 
@@ -7977,7 +8229,7 @@ function renderQuizCard() {
 
     // 💡 카드가 새로 렌더링될 때 자동 모드면 시퀀스 재시작
     syncMicButtons();
-    if (isAutoQuizMode) {
+    if (isAutoQuizMode && continuousPlayback?.kind !== 'quiz') {
         clearTimeout(autoStepTimer1);
         clearTimeout(autoStepTimer2);
         runAutoQuizSequence();
@@ -7996,19 +8248,27 @@ function renderQuizCard() {
         else { card.setAttribute('data-step', 'korean'); engFieldsBox.style.display = 'none'; guideLbl.style.display = 'block'; }
     }
 
-function playQuizSentence(start, end, leadIn = 0.15) {
+function playQuizSentence(start, end, leadIn = 0.15, onEnded = null) {
     if (activeCapture) return;
+    if (isAutoQuizMode && !onEnded) {
+        endAutoQuiz();
+        renderQuizCard();
+        toggleQuizCardFields();
+    }
     const sameSegment = !player.paused && end > start && stopTime === end;
     stopAll();
     if (sameSegment) return;
 
+    quizAudioEnded = onEnded;
     const request = ++playbackRequest;
     player.currentTime = Math.max(0, start - leadIn);
     stopTime = end > start ? end : 0;
     if (stopTime) studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
     player.play().catch(error => {
         if (request !== playbackRequest || error.name === 'AbortError') return;
+        if (onEnded) endAutoQuiz();
         stopAll();
+        if (onEnded) renderQuizCard();
         showAppNotice('원어민 음성을 재생하지 못했어요. 음원 파일을 확인해 주세요.');
     });
 }
@@ -8107,6 +8367,14 @@ function requestRatingBeforeNext(card) {
 function navigateQuiz(dir, isAuto = false) {
     const qItem = quizPool[currentQuizIndex];
     if (!qItem || activeCapture || savingQuizRound === quizRoundCards || document.getElementById('status-choice-grp')?.dataset.saving) return;
+    if (continuousPlayback?.kind === 'quiz') {
+        const {active, entries} = continuousPlayback;
+        const destination = active + dir;
+        if (dir > 0) markContinuousQuizCard(entries[active]);
+        if (destination >= entries.length) { void finishQuizRound(); return; }
+        if (destination >= 0) sequencePlayer.currentTime = entries[destination].at;
+        return;
+    }
     if (dailyReview) {
         if (dailyReview.finishing || dailyReview.waitingForRatings) return;
         const done = dailyReview.done || missionReviewRecord(missionState, dailyReview.date)?.done;
@@ -8174,6 +8442,8 @@ function navigateQuiz(dir, isAuto = false) {
 
     function endAutoQuiz() {
         isAutoQuizMode = false;
+        quizAudioEnded = null;
+        if (continuousPlayback?.kind === 'quiz') stopContinuousPlayback();
         clearTimeout(autoStepTimer1);
         clearTimeout(autoStepTimer2);
     }
@@ -8866,6 +9136,10 @@ function navigateQuiz(dir, isAuto = false) {
 
     function setStudySpeed(speed) {
         studyPlaybackSpeed = speed;
+        if (continuousPlayback?.kind === 'study') {
+            continuousPlayback.speed = speed;
+            sequencePlayer.playbackRate = speed;
+        }
         player.playbackRate = speed;
         localStorage.setItem(coursePreference('stackup_v2_study_speed'), speed);
         const referenceSpeed = activeCapture?.reference?.speed;
@@ -8885,7 +9159,11 @@ function navigateQuiz(dir, isAuto = false) {
         settings.mode.value = isShadowing ? 'shadow' : 'listen';
         settings.repeat.value = String(studyRepeatLimit);
         settings.speed.value = studyPlaybackSpeed.toFixed(1);
+        const form = dialog.querySelector('form');
+        const prepare = () => prepareContinuousAudio(form, settings.mode.value === 'listen' ? [player.getAttribute('src')] : []);
+        form.onchange = event => { if (event.target.name === 'mode') prepare(); };
         dialog.showModal();
+        prepare();
     }
 
     function startConfiguredStudyPlayback(event) {
@@ -8893,7 +9171,9 @@ function navigateQuiz(dir, isAuto = false) {
         if (activeCapture || isQuizMode || statusIcon.disabled || document.body.classList.contains('mission-study')) return;
         const rows = studyAudioRows();
         if (!rows.length) return;
-        const settings = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        const settings = new FormData(form);
+        const buffers = audioPreparation?.form === form ? audioPreparation.buffers : null;
         isShadowing = settings.get('mode') === 'shadow';
         studyRepeatLimit = Number(settings.get('repeat'));
         setStudySpeed(Number(settings.get('speed')));
@@ -8909,12 +9189,49 @@ function navigateQuiz(dir, isAuto = false) {
         studyPlaybackRows = rows;
         if (!isShadowing) {
             studyPlaybackRows.sort((a, b) => Number(a.dataset.start) - Number(b.dataset.start));
+            if (buffers && startContinuousStudy(buffers)) return;
             studyListeningRange = {
                 end: Math.max(...studyPlaybackRows.map(row => Number(row.dataset.end))),
                 bySentence: lastStudyType === 'useful_mystory' || lastStudyType === 'useful_realconvo'
             };
         }
         playStudySentence(0);
+    }
+
+    function startContinuousStudy(buffers) {
+        const track = makeContinuousTrack(buffers);
+        const path = player.getAttribute('src');
+        const rows = studyPlaybackRows;
+        const first = Number(rows[0].dataset.start);
+        const last = Math.max(...rows.map(row => Number(row.dataset.end)));
+        const bySentence = lastStudyType === 'useful_mystory' || lastStudyType === 'useful_realconvo';
+        const entries = [];
+        try {
+            for (let pass = 0; pass < studyRepeatLimit; pass++) {
+                if (!bySentence) {
+                    const offset = track.position;
+                    const start = Math.max(0, first - 0.17 * studyPlaybackSpeed);
+                    for (const [index, row] of rows.entries()) {
+                        entries.push({at:offset + (index ? Number(row.dataset.start) - start : 0), index});
+                    }
+                    track.audio(path, start, last);
+                } else {
+                    for (const [index, row] of rows.entries()) {
+                        const start = Number(row.dataset.start);
+                        const end = Number(row.dataset.end);
+                        entries.push({at: track.position, index});
+                        track.audio(path, Math.max(0, start - 1), end - Math.min(0.5, (end - start) / 4));
+                        if (index + 1 < rows.length || pass + 1 < studyRepeatLimit) track.silence(studyPlaybackSpeed);
+                    }
+                }
+            }
+            startContinuousPlayback('study', track.blob(), entries, studyPlaybackSpeed);
+            highlightStudySentence(0);
+            return true;
+        } catch {
+            showAppNotice('일반 리스닝으로 재생해요. 화면을 끄면 멈출 수 있어요.');
+            return false;
+        }
     }
 
     function syncStudySentenceNav() {
@@ -8950,6 +9267,12 @@ function navigateQuiz(dir, isAuto = false) {
     function moveStudySentence(offset) {
         const index = studyPlaybackIndex + offset;
         if (!isAutoPlaying || studyPlaybackIndex < 0 || index < 0 || index >= studyPlaybackRows.length) return;
+        if (continuousPlayback?.kind === 'study') {
+            const {entries,active} = continuousPlayback;
+            const passStart = active - entries[active].index;
+            sequencePlayer.currentTime = entries[passStart + index].at;
+            return;
+        }
         if (studyListeningRange) {
             playStudySentence(index, 0.5);
             return;
@@ -8959,7 +9282,8 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function finishListeningPassIfNeeded() {
-        if (player.seeking || (player.currentTime < studyListeningRange.end && !player.ended)) return false;
+        const ended = player.ended && player.currentTime >= player.duration - 0.05;
+        if (player.seeking || (player.currentTime < studyListeningRange.end && !ended)) return false;
 
         currentRepeat++;
         if (currentRepeat < studyRepeatLimit) playStudySentence(0);
@@ -8968,7 +9292,8 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function finishUsefulListeningSentence() {
-        if (stopTime <= 0 || (player.currentTime < stopTime && !player.ended)) return;
+        const ended = player.ended && player.currentTime >= player.duration - 0.05;
+        if (stopTime <= 0 || (player.currentTime < stopTime && !ended)) return;
         player.pause();
         stopTime = 0;
         const next = studyPlaybackIndex + 1;
@@ -9028,11 +9353,15 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function stopAll({keepRecording = false} = {}) {
+        if (continuousPlayback?.kind === 'quiz') endAutoQuiz();
+        else stopContinuousPlayback();
+        quizAudioEnded = null;
         if (activeCapture?.reference) {
             activeCapture.reference.stop();
             activeCapture.reference = null;
         }
         player.onloadedmetadata = null;
+        player.loop = false;
         player.pause(); isAutoPlaying = false; stopTime = 0; clearTimeout(window.shadowTimer);
         currentRepeat = 0;
         studyListeningRange = null;
@@ -9088,7 +9417,12 @@ function navigateQuiz(dir, isAuto = false) {
             
             // 💡 오디오가 끝나면 버튼 글씨 복구
 
-            if (isQuizMode) return;
+            if (isQuizMode) {
+                const completed = quizAudioEnded;
+                quizAudioEnded = null;
+                completed?.();
+                return;
+            }
             const active = studyPlaybackRows[studyPlaybackIndex];
             if (isAutoPlaying && active) handleRepeatProcess(active);
             else mainStudyContainer.querySelectorAll('.playing, .chunk.active, .study-ipa-play.active-play')
@@ -9117,6 +9451,10 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function setSpeed(s, btn) {
+        if (continuousPlayback?.kind === 'quiz') {
+            showAppNotice('자동모드를 멈추고 배속을 바꿔 주세요.');
+            return;
+        }
         player.playbackRate = s;
         document.getElementById('record-player').playbackRate = s;
         document.querySelectorAll('#quiz-play-area .btn-grp .btn').forEach(b => { if(b.innerText.includes('x')) b.classList.remove('active'); });

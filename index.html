@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Stack Up</title>
 
-    <link rel="icon" href="stackup.png" type="image/png">
-    <link rel="apple-touch-icon" href="stackup.png">
+    <!-- Both course views share the same browser and home-screen icon. -->
+    <link rel="icon" href="./stackup.png?v=20261222" type="image/png">
+    <link rel="apple-touch-icon" href="./stackup.png?v=20261222">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="theme-color" content="#edf4ff">
@@ -76,8 +77,8 @@
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
-    <script defer src="beginner-courses.js?v=20261221-gabriel-days19-27"></script>
-    <script defer src="app.js?v=20261221-study-navigation1"></script>
+    <script defer src="beginner-courses.js?v=20261221-gabriel-audio-ipa"></script>
+    <script defer src="app.js?v=20261222-auto-playback1"></script>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -106,7 +107,16 @@ table.factors td{text-align:left;white-space:normal;line-height:1.55;overflow-wr
     justify-content:flex-start !important;
     padding-top:7px !important;
 }
-#quiz-english-fields-box .sentence-eng {margin-top:0}
+#quiz-card-element #quiz-english-fields-box .sentence-eng {
+    margin-top:0;
+    width:100%!important;
+    max-width:100%;
+    white-space:normal!important;
+    word-break:normal!important;
+    overflow-wrap:break-word;
+    text-wrap:pretty;
+}
+.continuous-audio-status:empty {display:none}
 #quiz-card-element .quiz-ipa-play {max-width:100%;box-sizing:border-box}
 #quiz-play-area #quiz-card-element {
     height:auto !important;
@@ -375,7 +385,8 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
             <button type="button" class="study-action" id="study-sentence-next" onclick="moveStudySentence(1)">다음 문장 →</button>
         </div>
         <div id="app-notice" class="app-notice" role="status" aria-atomic="true"></div>
-        <audio id="player"></audio> 
+        <audio id="player"></audio>
+        <audio id="continuous-audio-player" preload="metadata"></audio>
         <audio id="record-player" style="display:none;"></audio> 
         
         <main class="scroll-area" id="main-scroll-area">
@@ -633,6 +644,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                 <label><input type="radio" name="speed" value="1.0" checked><span>x1.0</span></label>
             </div>
         </fieldset>
+        <p class="continuous-audio-status" role="status"></p>
         <button type="submit" class="study-listen-start">설정 완료 및 재생 시작</button>
     </form>
 </dialog>
@@ -777,6 +789,15 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
             <label><input type="radio" name="quiz-auto-pace" value="1.5" checked><span class="auto-speed-choice">🌿<br><b>NORMAL</b></span></label>
             <label><input type="radio" name="quiz-auto-pace" value="1"><span class="auto-speed-choice">⚡<br><b>FAST</b></span></label>
         </div>
+        <fieldset class="study-listen-options repeat">
+            <legend>원어민 음성 재생 횟수</legend>
+            <div>
+                <label><input type="radio" name="quiz-auto-repeat" value="1" checked><span>1회</span></label>
+                <label><input type="radio" name="quiz-auto-repeat" value="2"><span>2회</span></label>
+                <label><input type="radio" name="quiz-auto-repeat" value="3"><span>3회</span></label>
+            </div>
+        </fieldset>
+        <p class="continuous-audio-status" role="status"></p>
         <div class="study-actions">
             <button type="button" class="study-action" onclick="this.closest('dialog').close()">취소</button>
             <button type="submit" class="study-action mission-share-button">▶ START</button>
