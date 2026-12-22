@@ -7430,6 +7430,355 @@ function studyContextMarkup(wk, type, item, index) {
         <p class="study-context-memo">${escapeCardText(memo)}</p>`;
 }
 
+function studyWritingQuestions(items) {
+    return items.flatMap(item => {
+        if (item.type === 'note') return [];
+        const lines = item.dialogue?.length
+            ? item.dialogue.map(line => ({speaker: line.speaker, korean: line.kor, english: line.eng}))
+            : [{speaker: item.speaker, korean: item.trans, english: sentenceText(item)}];
+        return lines.every(line => line.korean?.trim() && line.english?.trim()) ? [lines] : [];
+    });
+}
+
+const studyWritingShortForms = new Map(Object.entries({
+    "ain't": ['am not', 'is not', 'are not', 'has not', 'have not'],
+    "can't": ['can not', 'cannot'], cannot: ['can not'], "won't": ['will not'], "shan't": ['shall not'],
+    "let's": ['let us'], "y'all": ['you all'], "c'mon": ['come on'],
+    gonna: ['going to'], wanna: ['want to'], gotta: ['got to'], hafta: ['have to'],
+    kinda: ['kind of'], sorta: ['sort of'], outta: ['out of'], gimme: ['give me'], lemme: ['let me']
+}));
+const studyWritingContractionEndings = {
+    m: ['am'], re: ['are'], ve: ['have'], ll: ['will'], s: ['is', 'has'], d: ['would', 'had']
+};
+const studyWritingNegativeStems = new Set([
+    'am', 'are', 'is', 'was', 'were', 'do', 'does', 'did', 'have', 'has', 'had', 'could',
+    'should', 'would', 'must', 'might', 'need', 'dare', 'ought'
+]);
+
+function studyWritingExpansions(word) {
+    const fixed = studyWritingShortForms.get(word);
+    if (fixed) return fixed;
+    if (word.endsWith("n't")) {
+        const stem = word.slice(0, -3);
+        return studyWritingNegativeStems.has(stem) ? [stem + ' not'] : [];
+    }
+
+    const suffix = word.match(/^(.+)'(m|re|ve|ll|s|d)$/);
+    if (!suffix) return [];
+    const [, stem, end] = suffix;
+    if (end === 've' && stem.endsWith("'d")) {
+        const subject = stem.slice(0, -2);
+        return [stem + ' have', subject + ' would have', subject + " would've"];
+    }
+    const stems = [stem, ...studyWritingExpansions(stem)];
+    return stems.flatMap(base => studyWritingContractionEndings[end].map(verb => base + ' ' + verb));
+}
+
+function studyWritingTokens(text) {
+    const tokens = Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['‘’＇-][\p{L}\p{M}\p{N}]+)*/gu), match => {
+        const word = match[0].normalize('NFKC').toLowerCase().replace(/[‘’]/g, "'");
+        const forms = studyWritingExpansions(word).map(form => form.split(' '));
+        return {word, forms, start: match.index, end: match.index + match[0].length};
+    });
+    tokens.forEach((token, index) => {
+        if (['gonna', 'wanna'].includes(token.word) &&
+            /^(a|an|the|my|your|his|her|its|our|their)$/.test(tokens[index + 1]?.word || '')) {
+            // In “going to the store,” to introduces a destination rather than a verb.
+            token.forms = [];
+        }
+    });
+    return tokens;
+}
+
+function studyWritingMatchAdvance(input, i, book, j, width) {
+    const attempt = input[i];
+    const original = book[j];
+    if (!attempt || !original) return 0;
+    if (attempt.word === original.word) return width + 1;
+    const fullBook = attempt.forms.find(form => form.every((word, offset) => word === book[j + offset]?.word));
+    if (fullBook) return width + fullBook.length;
+    const fullInput = original.forms.find(form => form.every((word, offset) => word === input[i + offset]?.word));
+    if (fullInput) return fullInput.length * width + 1;
+    return 0;
+}
+
+function compareStudyWritingAnswer(text, english) {
+    const input = studyWritingTokens(text);
+    const book = studyWritingTokens(english);
+    const width = book.length + 1;
+    const distance = new Uint16Array((input.length + 1) * width);
+    const steps = new Int32Array(distance.length);
+    const groupEdits = new Map();
+
+    // Align words from the end so short and full forms can count as one match.
+    for (let i = input.length; i >= 0; i--) {
+        for (let j = book.length; j >= 0; j--) {
+            const at = i * width + j;
+            if (at === distance.length - 1) continue;
+            const match = studyWritingMatchAdvance(input, i, book, j, width);
+            let best = match ? distance[at + match] : Infinity;
+            let step = match;
+            if (i < input.length && j < book.length && distance[at + width + 1] + 1 < best) {
+                best = distance[at + width + 1] + 1;
+                step = -(width + 1);
+            }
+            if (i < input.length && distance[at + width] + 1 < best) {
+                best = distance[at + width] + 1;
+                step = -width;
+            }
+            if (j < book.length && distance[at + 1] + 1 < best) {
+                best = distance[at + 1] + 1;
+                step = -1;
+            }
+            if (best > 0 && input[i] && book[j]) {
+                for (const form of book[j].forms) {
+                    if (form.length < 2) continue;
+                    const typed = input.slice(i, i + form.length);
+                    const wrong = typed.filter((token, offset) => token.word !== form[offset]);
+                    if (typed.length === form.length && wrong.length < form.length) {
+                        const advance = form.length * width + 1;
+                        const cost = distance[at + advance] + wrong.length;
+                        if (cost < best) {
+                            best = cost;
+                            step = advance;
+                            groupEdits.set(at, wrong);
+                        }
+                    }
+                    // A correct first word can be followed by an omitted part of the contraction.
+                    const prefix = form.findIndex((word, offset) => word !== typed[offset]?.word);
+                    if (prefix > 0) {
+                        const advance = prefix * width + 1;
+                        const cost = distance[at + advance] + form.length - prefix;
+                        if (cost < best || (cost === best && step < 0)) {
+                            best = cost;
+                            step = advance;
+                            const position = input[i + prefix]?.start ?? text.length;
+                            groupEdits.set(at, [{start: position, end: position, missing: true}]);
+                        }
+                    }
+                }
+                for (const form of input[i].forms) {
+                    if (form.length < 2 || j + form.length > book.length) continue;
+                    const mistakes = form.filter((word, offset) => word !== book[j + offset].word).length;
+                    if (mistakes === 0 || mistakes === form.length) continue;
+                    const advance = width + form.length;
+                    const cost = distance[at + advance] + mistakes;
+                    if (cost < best || (cost === best && step < 0)) {
+                        best = cost;
+                        step = advance;
+                        groupEdits.set(at, [input[i]]);
+                    }
+                }
+            }
+            distance[at] = best;
+            steps[at] = step;
+        }
+    }
+
+    const edits = [];
+    for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
+        if (groupEdits.has(at)) {
+            edits.push(...groupEdits.get(at));
+            continue;
+        }
+        if (steps[at] > 0) continue;
+        const token = input[Math.floor(at / width)];
+        if (steps[at] === -1 && at % width < book.length) {
+            const position = token?.start ?? text.length;
+            if (!edits.at(-1)?.missing || edits.at(-1).start !== position) {
+                edits.push({start: position, end: position, missing: true});
+            }
+        } else edits.push(token);
+    }
+    return {filled: input.length > 0, edits};
+}
+
+function syncStudyWritingUnderlines(input) {
+    const overlay = input.nextElementSibling;
+    overlay.style.width = input.clientWidth + 'px';
+    overlay.style.height = input.clientHeight + 'px';
+    overlay.scrollTop = input.scrollTop;
+    overlay.scrollLeft = input.scrollLeft;
+}
+
+function renderStudyWritingUnderlines(input, edits) {
+    const overlay = input.nextElementSibling;
+    if (!edits.length) {
+        overlay.replaceChildren();
+        return;
+    }
+    const text = input.value;
+    const parts = [];
+    let cursor = 0;
+    for (const {start, end, missing} of edits) {
+        parts.push(document.createTextNode(text.slice(cursor, start)));
+        parts.push(element('span', missing ? 'study-writing-missing' : 'study-writing-error', text.slice(start, end)));
+        cursor = end;
+    }
+    // Keep the final blank line in the overlay when the input ends with a newline.
+    parts.push(document.createTextNode(text.slice(cursor) + '\u200b'));
+    overlay.replaceChildren(...parts);
+    syncStudyWritingUnderlines(input);
+}
+
+const studyWritingDialog = document.getElementById('study-writing-dialog');
+const studyWritingResize = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(entries => entries.forEach(({target}) => syncStudyWritingUnderlines(target))) : null;
+let studyWritingSession = null;
+
+function openStudyWriting(questions) {
+    if (currentAppMode !== 'study' || activeCapture || studyWritingDialog.open) return;
+    stopAll();
+    studyWritingSession = {questions, index: 0, drafts: [], grades: []};
+    renderStudyWritingQuestion();
+    studyWritingDialog.showModal();
+}
+
+function renderStudyWritingQuestion() {
+    const {questions, index, drafts} = studyWritingSession;
+    const fields = document.getElementById('study-writing-fields');
+    studyWritingResize?.disconnect();
+    fields.replaceChildren(...questions[index].map(({speaker, korean}, lineIndex) => {
+        const field = element('div', 'study-writing-field');
+        const editor = element('div', 'study-writing-editor');
+        const input = element('textarea');
+        input.id = 'study-writing-input-' + lineIndex;
+        input.rows = 2;
+        input.maxLength = 1200;
+        input.lang = 'en';
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.setAttribute('autocorrect', 'off');
+        input.setAttribute('autocapitalize', 'off');
+        input.placeholder = '영어로 써 보세요';
+        input.value = drafts[index]?.[lineIndex] ?? '';
+        const label = element('label', '', speaker ? speaker + ' · ' + korean : korean);
+        label.htmlFor = input.id;
+        const overlay = element('div', 'study-writing-underlines');
+        overlay.setAttribute('aria-hidden', 'true');
+        editor.append(input, overlay);
+        input.addEventListener('scroll', () => syncStudyWritingUnderlines(input));
+        studyWritingResize?.observe(input);
+        field.append(label, editor, element('p', 'study-writing-feedback'));
+        return field;
+    }));
+    document.getElementById('study-writing-exercise').hidden = false;
+    document.getElementById('study-writing-results').hidden = true;
+    document.getElementById('study-writing-progress').textContent = (index + 1) + ' / ' + questions.length;
+    document.getElementById('study-writing-prev').disabled = index === 0;
+    document.getElementById('study-writing-next').textContent = index === questions.length - 1 ? '결과 보기' : '다음 ›';
+    const answer = document.getElementById('study-writing-answer');
+    answer.hidden = true;
+    answer.replaceChildren();
+    const reveal = document.getElementById('study-writing-reveal');
+    reveal.textContent = '정답 보기';
+    reveal.setAttribute('aria-expanded', 'false');
+    document.getElementById('study-writing-status').textContent = '';
+    document.getElementById('study-writing-content').scrollTop = 0;
+}
+
+studyWritingDialog.addEventListener('close', () => {
+    if (studyWritingDialog.open) return;
+    studyWritingSession = null;
+    studyWritingResize?.disconnect();
+    document.getElementById('study-writing-fields').replaceChildren();
+    document.getElementById('study-writing-answer').replaceChildren();
+});
+
+studyWritingDialog.addEventListener('input', event => {
+    if (event.target.tagName !== 'TEXTAREA' || !studyWritingSession) return;
+    delete studyWritingSession.grades[studyWritingSession.index];
+    renderStudyWritingUnderlines(event.target, []);
+    event.target.removeAttribute('aria-invalid');
+    event.target.closest('.study-writing-field').querySelector('.study-writing-feedback').textContent = '';
+    document.getElementById('study-writing-status').textContent = '';
+});
+
+function moveStudyWriting(offset) {
+    if (!studyWritingSession) return;
+    const {questions, index, drafts} = studyWritingSession;
+    const next = index + offset;
+    if (next < 0 || next > questions.length) return;
+    drafts[index] = Array.from(studyWritingDialog.querySelectorAll('textarea'), input => input.value);
+    if (next === questions.length) {
+        showStudyWritingResults();
+        return;
+    }
+    studyWritingSession.index = next;
+    renderStudyWritingQuestion();
+}
+
+function checkStudyWriting(event) {
+    event.preventDefault();
+    if (!studyWritingSession) return;
+    const {questions, index, grades} = studyWritingSession;
+    const lines = questions[index];
+    let filled = 0;
+    let matches = 0;
+    let missing = false;
+    studyWritingDialog.querySelectorAll('.study-writing-field').forEach((field, lineIndex) => {
+        const input = field.querySelector('textarea');
+        const feedback = field.querySelector('.study-writing-feedback');
+        const result = compareStudyWritingAnswer(input.value, lines[lineIndex].english);
+        if (result.filled) filled++;
+        if (result.filled && !result.edits.length) matches++;
+        const edits = result.filled ? result.edits : [];
+        missing ||= edits.some(edit => edit.missing);
+        input.setAttribute('aria-invalid', String(edits.length > 0));
+        renderStudyWritingUnderlines(input, edits);
+        feedback.textContent = lines.length > 1 && !result.filled ? '입력해 주세요.' : '';
+    });
+    let message = filled < lines.length ? '빈칸에 영어 문장을 써 주세요.'
+        : matches === lines.length ? '맞았어요!' : '빨간 밑줄을 확인하고 수정한 뒤 다시 채점해 보세요.';
+    if (missing) message += ' 짧은 빨간 표시는 단어가 빠진 자리예요.';
+    document.getElementById('study-writing-status').textContent = message;
+    if (filled === lines.length) grades[index] = matches === lines.length;
+    setStudyWritingAnswerVisible(false);
+}
+
+function showStudyWritingResults() {
+    const {grades, questions} = studyWritingSession;
+    const correct = grades.filter(grade => grade === true).length;
+    const graded = grades.filter(grade => typeof grade === 'boolean').length;
+    const results = document.getElementById('study-writing-results');
+    document.getElementById('study-writing-exercise').hidden = true;
+    document.getElementById('study-writing-score').textContent = Math.round(correct / questions.length * 100) + '점';
+    const count = correct + ' / ' + questions.length + '문제 정답';
+    document.getElementById('study-writing-score-detail').textContent =
+        graded === questions.length ? count : count + ' · 미채점 ' + (questions.length - graded) + '문제';
+    results.hidden = false;
+    document.getElementById('study-writing-results-title').focus();
+}
+
+function returnToStudyWriting() {
+    if (!studyWritingSession) return;
+    renderStudyWritingQuestion();
+    document.getElementById('study-writing-progress').focus();
+}
+
+function toggleStudyWritingAnswer() {
+    setStudyWritingAnswerVisible(document.getElementById('study-writing-answer').hidden);
+}
+
+function setStudyWritingAnswerVisible(show) {
+    if (!studyWritingSession) return;
+    const {questions, index} = studyWritingSession;
+    const answer = document.getElementById('study-writing-answer');
+    if (show) {
+        const heading = element('strong', 'study-writing-answer-label', '교재 원문');
+        const lines = questions[index].map(({speaker, english}) => {
+            const line = element('p', '', speaker ? speaker + ' · ' + english : english);
+            line.lang = 'en';
+            return line;
+        });
+        answer.replaceChildren(heading, ...lines);
+    } else answer.replaceChildren();
+    answer.hidden = !show;
+    const reveal = document.getElementById('study-writing-reveal');
+    reveal.setAttribute('aria-expanded', String(show));
+    reveal.textContent = show ? '정답 숨기기' : '정답 보기';
+}
+
 function loadContent(wk, type, el) {
     if (isQuizMode) return; 
     const data = studyCatalog[wk]?.[type]; if (!data) return;
@@ -7622,9 +7971,21 @@ function studyChapterContent(wk, type, includeOverview = true) {
     
     const section = element('section', 'study-chapter-content');
     section.innerHTML = html;
+    if (includeOverview && !document.body.classList.contains('mission-study')) {
+        const questions = studyWritingQuestions(items);
+        if (questions.length) {
+            const title = section.querySelector('h2');
+            const heading = element('div', 'study-chapter-heading');
+            const button = missionButton('📝', 'study-writing-open', () => openStudyWriting(questions));
+            button.title = '직접 작문해보기';
+            button.setAttribute('aria-label', '직접 작문해보기');
+            title.replaceWith(heading);
+            heading.append(title, button);
+        }
+    }
     if (beginnerCourse && includeOverview) {
         const gabrielDay = /^g\d+$/.test(wk) && wk.slice(1);
-        let insertionPoint = section.querySelector('h2');
+        let insertionPoint = section.querySelector('.study-chapter-heading, h2');
         if (gabrielDay) {
             const overview = StackUpBeginnerCourses.patternOverview(data, gabrielDay);
             if (insertionPoint) insertionPoint.after(overview);

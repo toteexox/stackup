@@ -78,7 +78,72 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
     <script defer src="beginner-courses.js?v=20261221-gabriel-audio-ipa"></script>
-    <script defer src="app.js?v=20261222-auto-playback1"></script>
+    <script defer src="app.js?v=20261222-study-writing3"></script>
+    <style>
+        .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+        .study-chapter-heading > h2 { flex:1; min-width:0; }
+        .study-writing-open {
+            flex:none; display:grid; place-items:center; width:44px; height:44px;
+            border:1px solid #8192a340; border-radius:12px; background:#8192a312;
+            font:inherit; font-size:1.15rem; cursor:pointer;
+        }
+        #study-writing-dialog {
+            --study-writing-top:max(env(safe-area-inset-top), clamp(1.25rem, 12dvh, 5rem));
+            --study-writing-height:calc(100dvh - var(--study-writing-top) - max(.65rem, env(safe-area-inset-bottom)));
+            position:fixed; inset:var(--study-writing-top) 0 auto; margin:0 auto;
+            box-sizing:border-box; width:min(34rem, calc(100% - 1.5rem)); max-height:var(--study-writing-height);
+            padding:0; border-width:1px; overflow:hidden;
+        }
+        #study-writing-dialog::backdrop { background:#263449d9; backdrop-filter:blur(8px); }
+        #study-writing-dialog form, #study-writing-exercise {
+            display:flex; flex-direction:column; gap:.8rem; min-height:0;
+        }
+        #study-writing-dialog form {
+            box-sizing:border-box; max-height:calc(var(--study-writing-height) - 2px);
+            padding:clamp(.9rem, 4vw, 1.2rem); margin:0;
+        }
+        #study-writing-fields, #study-writing-results, #study-writing-content { display:grid; gap:.8rem; }
+        #study-writing-content, #study-writing-results { min-height:0; overflow:auto; }
+        #study-writing-exercise[hidden], #study-writing-results[hidden] { display:none; }
+        .study-writing-heading, .study-writing-nav { flex:none; display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+        .study-writing-heading h2, #study-writing-progress { margin:0; }
+        #study-writing-progress { font-variant-numeric:tabular-nums; }
+        .study-writing-field { display:grid; gap:.45rem; }
+        .study-writing-field label { font-weight:700; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
+        .study-writing-editor { position:relative; border:1px solid #8192a380; border-radius:10px; }
+        .study-writing-editor:focus-within { outline:2px solid #4a6d99; outline-offset:-2px; }
+        #study-writing-dialog :is(textarea, .study-writing-underlines) {
+            box-sizing:border-box; display:block; margin:0; padding:.65rem .75rem;
+            border:0; font:inherit; font-size:16px; line-height:1.5; letter-spacing:normal;
+            white-space:pre-wrap; overflow-wrap:break-word; word-break:normal;
+            tab-size:4; font-kerning:none; font-variant-ligatures:none;
+        }
+        #study-writing-dialog textarea {
+            position:relative; z-index:1; width:100%; min-height:4.5rem; resize:vertical;
+            border-radius:inherit; background:transparent; outline:none;
+        }
+        .study-writing-underlines {
+            position:absolute; inset:0 auto auto 0; color:transparent; overflow:hidden;
+            pointer-events:none; user-select:none;
+        }
+        .study-writing-error {
+            text-decoration:underline 2px #b31b26; text-underline-offset:.15em; text-decoration-skip-ink:none;
+        }
+        .study-writing-missing { position:relative; }
+        .study-writing-missing::after {
+            content:""; position:absolute; left:-.15em; bottom:.03em;
+            width:.3em; border-bottom:2px solid #b31b26;
+        }
+        .study-writing-feedback, #study-writing-status { margin:0; }
+        .study-writing-feedback:empty, #study-writing-status:empty, #study-writing-answer[hidden] { display:none; }
+        #study-writing-answer { padding:.65rem .8rem; border-radius:10px; background:#8192a314; }
+        .study-writing-answer-label { display:block; margin-bottom:.35rem; font-size:.85em; }
+        #study-writing-answer p { margin:0; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+        #study-writing-answer p + p { margin-top:.45rem; }
+        #study-writing-results { text-align:center; padding:.8rem 0; }
+        #study-writing-results :is(h3,p) { margin:0; }
+        #study-writing-score { font-size:clamp(2rem, 8vw, 3rem); font-weight:800; }
+    </style>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
 table.review-interval-table{table-layout:fixed;font-size:clamp(11px,3.3vw,13px)}
@@ -610,6 +675,40 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
         <ul id="expression-search-results" aria-label="검색 결과"></ul>
         <button type="button" id="expression-search-more" class="study-action" hidden>결과 더 보기</button>
     </div>
+</dialog>
+
+<dialog id="study-writing-dialog" class="quiz-tool-dialog" aria-labelledby="study-writing-title">
+    <form onsubmit="checkStudyWriting(event)">
+        <div class="study-writing-heading">
+            <h2 id="study-writing-title" tabindex="-1" autofocus>직접 작문해보기</h2>
+            <button type="button" class="jub-editor-close" onclick="this.closest('dialog').close()" aria-label="닫기">×</button>
+        </div>
+        <div id="study-writing-exercise">
+            <div class="study-writing-nav">
+                <button type="button" id="study-writing-prev" class="study-action" onclick="moveStudyWriting(-1)">‹ 이전</button>
+                <p id="study-writing-progress" tabindex="-1" role="status"></p>
+                <button type="button" id="study-writing-next" class="study-action" onclick="moveStudyWriting(1)">다음 ›</button>
+            </div>
+            <div id="study-writing-content">
+                <div id="study-writing-fields"></div>
+                <div class="study-actions">
+                    <button type="submit" class="study-action mission-share-button">채점하기</button>
+                    <button type="button" id="study-writing-reveal" class="study-action" aria-expanded="false"
+                        aria-controls="study-writing-answer" onclick="toggleStudyWritingAnswer()">정답 보기</button>
+                </div>
+                <p id="study-writing-status" role="status"></p>
+                <div id="study-writing-answer" aria-live="polite" hidden></div>
+            </div>
+        </div>
+        <section id="study-writing-results" aria-labelledby="study-writing-results-title" hidden>
+            <h3 id="study-writing-results-title" tabindex="-1">작문 결과</h3>
+            <p id="study-writing-score"></p>
+            <p id="study-writing-score-detail"></p>
+            <div class="study-actions">
+                <button type="button" class="study-action" onclick="returnToStudyWriting()">문제로 돌아가기</button>
+            </div>
+        </section>
+    </form>
 </dialog>
 
 <dialog id="study-listen-dialog" aria-labelledby="study-listen-title">
