@@ -78,22 +78,28 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
     <script defer src="beginner-courses.js?v=20261221-gabriel-audio-ipa"></script>
-    <script defer src="app.js?v=20261222-study-writing3"></script>
+    <script defer src="app.js?v=20261222-study-writing4"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
         .study-writing-open {
-            flex:none; display:grid; place-items:center; width:44px; height:44px;
+            flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0;
             border:1px solid #8192a340; border-radius:12px; background:#8192a312;
-            font:inherit; font-size:1.15rem; cursor:pointer;
+            font:inherit; font-size:28px; line-height:1; cursor:pointer;
         }
         #study-writing-dialog {
-            --study-writing-top:max(env(safe-area-inset-top), clamp(1.25rem, 12dvh, 5rem));
-            --study-writing-height:calc(100dvh - var(--study-writing-top) - max(.65rem, env(safe-area-inset-bottom)));
-            position:fixed; inset:var(--study-writing-top) 0 auto; margin:0 auto;
+            --study-writing-viewport-top:0px;
+            --study-writing-viewport-height:100dvh;
+            --study-writing-preferred-top:clamp(1.25rem, 12svh, 5rem);
+            --study-writing-top:max(env(safe-area-inset-top), min(var(--study-writing-preferred-top),
+                max(.65rem, calc(var(--study-writing-viewport-height) - 16rem))));
+            --study-writing-height:calc(var(--study-writing-viewport-height) - var(--study-writing-top)
+                - max(.65rem, env(safe-area-inset-bottom)));
+            position:fixed; inset:calc(var(--study-writing-viewport-top) + var(--study-writing-top)) 0 auto; margin:0 auto;
             box-sizing:border-box; width:min(34rem, calc(100% - 1.5rem)); max-height:var(--study-writing-height);
             padding:0; border-width:1px; overflow:hidden;
         }
+        #study-writing-dialog :is(h2, h3, p)[tabindex="-1"]:focus { outline:none; }
         #study-writing-dialog::backdrop { background:#263449d9; backdrop-filter:blur(8px); }
         #study-writing-dialog form, #study-writing-exercise {
             display:flex; flex-direction:column; gap:.8rem; min-height:0;
@@ -103,7 +109,7 @@
             padding:clamp(.9rem, 4vw, 1.2rem); margin:0;
         }
         #study-writing-fields, #study-writing-results, #study-writing-content { display:grid; gap:.8rem; }
-        #study-writing-content, #study-writing-results { min-height:0; overflow:auto; }
+        #study-writing-content, #study-writing-results { min-height:0; overflow:auto; overscroll-behavior:contain; }
         #study-writing-exercise[hidden], #study-writing-results[hidden] { display:none; }
         .study-writing-heading, .study-writing-nav { flex:none; display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
         .study-writing-heading h2, #study-writing-progress { margin:0; }

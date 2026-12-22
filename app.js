@@ -7624,7 +7624,18 @@ function renderStudyWritingUnderlines(input, edits) {
 const studyWritingDialog = document.getElementById('study-writing-dialog');
 const studyWritingResize = typeof ResizeObserver === 'function'
     ? new ResizeObserver(entries => entries.forEach(({target}) => syncStudyWritingUnderlines(target))) : null;
+const studyWritingViewport = window.visualViewport;
 let studyWritingSession = null;
+
+function syncStudyWritingViewport() {
+    if (!studyWritingDialog.open || !studyWritingViewport) return;
+    // The keyboard can move the visible viewport within the fixed-position viewport.
+    studyWritingDialog.style.setProperty('--study-writing-viewport-top', Math.max(0, studyWritingViewport.offsetTop) + 'px');
+    studyWritingDialog.style.setProperty('--study-writing-viewport-height', studyWritingViewport.height + 'px');
+}
+
+studyWritingViewport?.addEventListener('resize', syncStudyWritingViewport);
+studyWritingViewport?.addEventListener('scroll', syncStudyWritingViewport);
 
 function openStudyWriting(questions) {
     if (currentAppMode !== 'study' || activeCapture || studyWritingDialog.open) return;
@@ -7632,6 +7643,7 @@ function openStudyWriting(questions) {
     studyWritingSession = {questions, index: 0, drafts: [], grades: []};
     renderStudyWritingQuestion();
     studyWritingDialog.showModal();
+    syncStudyWritingViewport();
 }
 
 function renderStudyWritingQuestion() {
