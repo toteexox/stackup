@@ -7640,7 +7640,8 @@ studyWritingViewport?.addEventListener('scroll', syncStudyWritingViewport);
 function openStudyWriting(questions, chapter, part) {
     if (currentAppMode !== 'study' || activeCapture || studyWritingDialog.open) return;
     stopAll();
-    studyWritingSession = {questions, index: 0, drafts: [], grades: [], chapter, part, uid: currentUserUid};
+    const attempts = questions.map(() => ({errors: 0, lastAnswer: null, graded: false, correct: false}));
+    studyWritingSession = {questions, index: 0, drafts: [], attempts, chapter, part, uid: currentUserUid};
     renderStudyWritingQuestion();
     studyWritingDialog.showModal();
     syncStudyWritingViewport();
@@ -7701,7 +7702,7 @@ studyWritingDialog.addEventListener('close', () => {
 
 studyWritingDialog.addEventListener('input', event => {
     if (event.target.tagName !== 'TEXTAREA' || !studyWritingSession) return;
-    delete studyWritingSession.grades[studyWritingSession.index];
+    studyWritingSession.attempts[studyWritingSession.index].graded = false;
     renderStudyWritingUnderlines(event.target, []);
     event.target.removeAttribute('aria-invalid');
     const field = event.target.closest('.study-writing-field');
@@ -7728,7 +7729,7 @@ function moveStudyWriting(offset) {
 function checkStudyWriting(event) {
     event.preventDefault();
     if (!studyWritingSession) return;
-    const {questions, index, grades} = studyWritingSession;
+    const {questions, index, attempts} = studyWritingSession;
     const lines = questions[index];
     let filled = 0;
     let matches = 0;
@@ -7755,20 +7756,38 @@ function checkStudyWriting(event) {
         return feedback;
     });
     document.getElementById('study-writing-feedback').replaceChildren(...messages);
-    if (filled === lines.length) grades[index] = matches === lines.length;
+    const attempt = attempts[index];
+    attempt.graded = filled === lines.length;
+    if (attempt.graded) {
+        const answer = JSON.stringify(fields.map(field =>
+            studyWritingTokens(field.querySelector('textarea').value).map(token => token.word)));
+        attempt.correct = matches === lines.length;
+        if (!attempt.correct && answer !== attempt.lastAnswer) attempt.errors++;
+        attempt.lastAnswer = answer;
+    }
     setStudyWritingAnswerVisible(false);
 }
 
 function showStudyWritingResults() {
-    const {grades, questions} = studyWritingSession;
-    const correct = grades.filter(grade => grade === true).length;
-    const graded = grades.filter(grade => typeof grade === 'boolean').length;
+    const {attempts} = studyWritingSession;
+    const total = attempts.length;
+    const graded = attempts.filter(attempt => attempt.graded);
+    const correct = graded.filter(attempt => attempt.correct);
+    const first = correct.filter(attempt => attempt.errors === 0).length;
+    const once = correct.filter(attempt => attempt.errors === 1).length;
+    const twice = correct.filter(attempt => attempt.errors === 2).length;
+    const score = (first * 100 + once * 50 + twice * 20) / total;
+    const zero = graded.length - first - once - twice;
     const results = document.getElementById('study-writing-results');
     document.getElementById('study-writing-exercise').hidden = true;
-    document.getElementById('study-writing-score').textContent = Math.round(correct / questions.length * 100) + '점';
-    const count = correct + ' / ' + questions.length + '문제 정답';
+    document.getElementById('study-writing-score').textContent = Math.round(score * 10) / 10 + '점';
+    const count = '첫 시도 정답 ' + first + ' / ' + total;
     document.getElementById('study-writing-score-detail').textContent =
-        graded === questions.length ? count : count + ' · 미채점 ' + (questions.length - graded) + '문제';
+        graded.length === total ? count : count + ' · 미채점 ' + (total - graded.length) + '문제';
+    document.getElementById('study-writing-partial').textContent =
+        '오답 1회 후 정답 ' + once + '문제 (배점의 50%)\n' +
+        '오답 2회 후 정답 ' + twice + '문제 (배점의 20%)\n' +
+        '오답 3회 이상 또는 최종 오답 ' + zero + '문제 (0점)';
     results.hidden = false;
     document.getElementById('study-writing-results-title').focus({preventScroll:true});
     void saveStudyWritingRound();
@@ -7776,7 +7795,7 @@ function showStudyWritingResults() {
 
 function updateStudyWritingRoundStatus(session) {
     const status = document.getElementById('study-writing-round-status');
-    const complete = session.grades.filter(grade => typeof grade === 'boolean').length === session.questions.length;
+    const complete = session.attempts.every(attempt => attempt.graded);
     status.textContent = {
         saving: '회독을 저장하고 있어요.',
         saved: ROUND_RECORDED_MESSAGE,

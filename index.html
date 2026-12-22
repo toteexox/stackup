@@ -78,7 +78,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
     <script defer src="beginner-courses.js?v=20261221-gabriel-audio-ipa"></script>
-    <script defer src="app.js?v=20261222-study-writing7"></script>
+    <script defer src="app.js?v=20261222-study-writing8"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -165,6 +165,8 @@
         #study-writing-results { text-align:center; padding:.8rem 0; }
         #study-writing-results :is(h3,p) { margin:0; }
         #study-writing-score { font-size:clamp(2rem, 8vw, 3rem); font-weight:800; }
+        #study-writing-score-detail { font-weight:700; }
+        #study-writing-partial { font-size:.875rem; word-break:keep-all; white-space:pre-line; line-height:1.65; }
     </style>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
@@ -736,6 +738,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
             <h3 id="study-writing-results-title" tabindex="-1">작문 결과</h3>
             <p id="study-writing-score"></p>
             <p id="study-writing-score-detail"></p>
+            <p id="study-writing-partial"></p>
             <p id="study-writing-round-status" role="status"></p>
             <div class="study-actions">
                 <button type="button" id="study-writing-round-retry" class="study-action" onclick="saveStudyWritingRound()" hidden>다시 저장</button>
