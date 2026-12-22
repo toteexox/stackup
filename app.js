@@ -7637,10 +7637,10 @@ function syncStudyWritingViewport() {
 studyWritingViewport?.addEventListener('resize', syncStudyWritingViewport);
 studyWritingViewport?.addEventListener('scroll', syncStudyWritingViewport);
 
-function openStudyWriting(questions) {
+function openStudyWriting(questions, chapter, part) {
     if (currentAppMode !== 'study' || activeCapture || studyWritingDialog.open) return;
     stopAll();
-    studyWritingSession = {questions, index: 0, drafts: [], grades: []};
+    studyWritingSession = {questions, index: 0, drafts: [], grades: [], chapter, part, uid: currentUserUid};
     renderStudyWritingQuestion();
     studyWritingDialog.showModal();
     syncStudyWritingViewport();
@@ -7649,6 +7649,8 @@ function openStudyWriting(questions) {
 function renderStudyWritingQuestion() {
     const {questions, index, drafts} = studyWritingSession;
     const fields = document.getElementById('study-writing-fields');
+    const feedbackArea = document.getElementById('study-writing-feedback');
+    feedbackArea.replaceChildren();
     studyWritingResize?.disconnect();
     fields.replaceChildren(...questions[index].map(({speaker, korean}, lineIndex) => {
         const field = element('div', 'study-writing-field');
@@ -7671,7 +7673,7 @@ function renderStudyWritingQuestion() {
         editor.append(input, overlay);
         input.addEventListener('scroll', () => syncStudyWritingUnderlines(input));
         studyWritingResize?.observe(input);
-        field.append(label, editor, element('p', 'study-writing-feedback'));
+        field.append(label, editor);
         return field;
     }));
     document.getElementById('study-writing-exercise').hidden = false;
@@ -7685,7 +7687,6 @@ function renderStudyWritingQuestion() {
     const reveal = document.getElementById('study-writing-reveal');
     reveal.textContent = '정답 보기';
     reveal.setAttribute('aria-expanded', 'false');
-    document.getElementById('study-writing-status').textContent = '';
     document.getElementById('study-writing-content').scrollTop = 0;
 }
 
@@ -7694,6 +7695,7 @@ studyWritingDialog.addEventListener('close', () => {
     studyWritingSession = null;
     studyWritingResize?.disconnect();
     document.getElementById('study-writing-fields').replaceChildren();
+    document.getElementById('study-writing-feedback').replaceChildren();
     document.getElementById('study-writing-answer').replaceChildren();
 });
 
@@ -7702,8 +7704,11 @@ studyWritingDialog.addEventListener('input', event => {
     delete studyWritingSession.grades[studyWritingSession.index];
     renderStudyWritingUnderlines(event.target, []);
     event.target.removeAttribute('aria-invalid');
-    event.target.closest('.study-writing-field').querySelector('.study-writing-feedback').textContent = '';
-    document.getElementById('study-writing-status').textContent = '';
+    const field = event.target.closest('.study-writing-field');
+    field.removeAttribute('data-grade');
+    const feedbackId = event.target.getAttribute('aria-describedby');
+    if (feedbackId) document.getElementById(feedbackId)?.remove();
+    event.target.removeAttribute('aria-describedby');
 });
 
 function moveStudyWriting(offset) {
@@ -7727,23 +7732,29 @@ function checkStudyWriting(event) {
     const lines = questions[index];
     let filled = 0;
     let matches = 0;
-    let missing = false;
-    studyWritingDialog.querySelectorAll('.study-writing-field').forEach((field, lineIndex) => {
+    const fields = [...studyWritingDialog.querySelectorAll('.study-writing-field')];
+    const messages = fields.map((field, lineIndex) => {
         const input = field.querySelector('textarea');
-        const feedback = field.querySelector('.study-writing-feedback');
-        const result = compareStudyWritingAnswer(input.value, lines[lineIndex].english);
+        const {english, speaker} = lines[lineIndex];
+        const result = compareStudyWritingAnswer(input.value, english);
         if (result.filled) filled++;
-        if (result.filled && !result.edits.length) matches++;
+        const correct = result.filled && !result.edits.length;
+        if (correct) matches++;
         const edits = result.filled ? result.edits : [];
-        missing ||= edits.some(edit => edit.missing);
+        const grade = correct ? 'correct' : (result.filled ? 'incorrect' : 'empty');
+        field.setAttribute('data-grade', grade);
         input.setAttribute('aria-invalid', String(edits.length > 0));
         renderStudyWritingUnderlines(input, edits);
-        feedback.textContent = lines.length > 1 && !result.filled ? '입력해 주세요.' : '';
+        let message = !result.filled ? '빈칸에 영어 문장을 써 주세요.'
+            : correct ? '맞았어요!' : '빨간 표시를 확인하고 수정한 뒤 다시 채점해 보세요.';
+        if (edits.some(edit => edit.missing)) message += '\n연한 빨간 음영은 단어가 빠진 자리예요.';
+        const feedback = element('p', 'study-writing-feedback', lines.length > 1 && speaker ? speaker + ' · ' + message : message);
+        feedback.id = 'study-writing-feedback-' + lineIndex;
+        input.setAttribute('aria-describedby', feedback.id);
+        feedback.setAttribute('data-grade', grade);
+        return feedback;
     });
-    let message = filled < lines.length ? '빈칸에 영어 문장을 써 주세요.'
-        : matches === lines.length ? '맞았어요!' : '빨간 밑줄을 확인하고 수정한 뒤 다시 채점해 보세요.';
-    if (missing) message += ' 짧은 빨간 표시는 단어가 빠진 자리예요.';
-    document.getElementById('study-writing-status').textContent = message;
+    document.getElementById('study-writing-feedback').replaceChildren(...messages);
     if (filled === lines.length) grades[index] = matches === lines.length;
     setStudyWritingAnswerVisible(false);
 }
@@ -7759,7 +7770,40 @@ function showStudyWritingResults() {
     document.getElementById('study-writing-score-detail').textContent =
         graded === questions.length ? count : count + ' · 미채점 ' + (questions.length - graded) + '문제';
     results.hidden = false;
-    document.getElementById('study-writing-results-title').focus();
+    document.getElementById('study-writing-results-title').focus({preventScroll:true});
+    void saveStudyWritingRound();
+}
+
+function updateStudyWritingRoundStatus(session) {
+    const status = document.getElementById('study-writing-round-status');
+    const complete = session.grades.filter(grade => typeof grade === 'boolean').length === session.questions.length;
+    status.textContent = {
+        saving: '회독을 저장하고 있어요.',
+        saved: ROUND_RECORDED_MESSAGE,
+        failed: complete ? '회독을 저장하지 못했어요.' : ''
+    }[session.roundState] || '모든 문제를 채점하면 1회독이 추가돼요.';
+    document.getElementById('study-writing-round-retry').hidden = session.roundState !== 'failed' || !complete;
+    return complete;
+}
+
+async function saveStudyWritingRound() {
+    const session = studyWritingSession;
+    if (!session) return;
+    const complete = updateStudyWritingRoundStatus(session);
+    if (!complete || session.roundState === 'saving' || session.roundState === 'saved' || session.uid !== currentUserUid) return;
+
+    session.roundState = 'saving';
+    updateStudyWritingRoundStatus(session);
+    try {
+        const key = partRoundKey({wk: session.chapter, type: session.part});
+        await updateMissionState(state => ({
+            stackUpHome: {rounds: {[key]: nextPartRound(state, key)}}
+        }), {refreshHome:false});
+        session.roundState = 'saved';
+    } catch {
+        session.roundState = 'failed';
+    }
+    if (studyWritingSession === session) updateStudyWritingRoundStatus(session);
 }
 
 function returnToStudyWriting() {
@@ -7988,7 +8032,7 @@ function studyChapterContent(wk, type, includeOverview = true) {
         if (questions.length) {
             const title = section.querySelector('h2');
             const heading = element('div', 'study-chapter-heading');
-            const button = missionButton('📝', 'study-writing-open', () => openStudyWriting(questions));
+            const button = missionButton('📝', 'study-writing-open', () => openStudyWriting(questions, wk, type));
             button.title = '직접 작문해보기';
             button.setAttribute('aria-label', '직접 작문해보기');
             title.replaceWith(heading);
