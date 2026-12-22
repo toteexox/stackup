@@ -78,7 +78,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
     <script defer src="beginner-courses.js?v=20261221-gabriel-audio-ipa"></script>
-    <script defer src="app.js?v=20261222-study-writing8"></script>
+    <script defer src="app.js?v=20261223-writing20"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -167,6 +167,81 @@
         #study-writing-score { font-size:clamp(2rem, 8vw, 3rem); font-weight:800; }
         #study-writing-score-detail { font-weight:700; }
         #study-writing-partial { font-size:.875rem; word-break:keep-all; white-space:pre-line; line-height:1.65; }
+        #study-writing-history { margin:.45rem 0 0; max-height:24rem; overflow:auto; container-type:inline-size; }
+        #study-writing-history .practice-grid thead th { position:sticky; top:0; background:#eff3f8; z-index:1; }
+        #study-writing-history .practice-grid tbody th { word-break:keep-all; line-height:1.35; color:#31455a; }
+        #study-writing-history .practice-grid .wr-blue { --ink:#285fa6; }
+        #study-writing-history .practice-grid button:disabled { color:#8996a5; }
+        #study-writing-history .practice-grid button:not(:disabled) { cursor:pointer; }
+        #writing-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; font-size:.8rem; margin:.8rem 0; }
+        .writing-bar { position:relative; display:flex; flex-direction:column-reverse; height:124px; background:#f2f5f8; margin:.35rem auto; width:92%; max-width:62px; border-radius:7px; overflow:hidden; }
+        .writing-key { display:flex; flex-wrap:wrap; gap:.7rem; font-size:.8rem; }
+        .writing-key i { display:inline-block; width:.65rem; height:.65rem; border-radius:3px; margin-right:.25rem; }
+        .writing-first { background:#386eaf; }
+        .writing-wrong { background:#ffc0b6; }
+        #writing-week { container-type:inline-size; font-variant-numeric:tabular-nums; overflow-x:auto; grid-template-columns:repeat(7,minmax(35px,1fr)); }
+        #writing-week b { position:absolute; inset-inline:0; transform:translateY(50%); font-size:clamp(.59rem,2.9cqi,.83rem); letter-spacing:-.035em; line-height:1.45; pointer-events:none; }
+        #writing-week .rate-first { color:white; background:#386eaf; }
+        #writing-week .rate-wrong { color:#742724; background:#ffc0b6; }
+        #writing-week .writing-bar span { flex:none; }
+        #writing-note { margin:.45rem 0 .9rem; color:#52647b; font-size:.8rem; word-break:keep-all; line-height:1.55; }
+        .wr-blue { color:#285fa6; }
+        .wr-red { color:#ad3942; }
+        #writing-totals { margin:1rem 0 0; }
+        .achievement-toggle > summary { display:flex; align-items:center; justify-content:flex-start; gap:.5rem; min-height:44px; list-style:none; font-weight:750; color:#334961; cursor:pointer; }
+        .achievement-toggle > summary::-webkit-details-marker { display:none; }
+        .achievement-toggle > summary::before { content:"▶"; font-size:.78em; color:#435970; }
+        .achievement-toggle[open] > summary::before { content:"▼"; }
+        #chapter-achievements { padding:0; margin:.8rem 0 0; border:0; border-top:1px solid #dae5f0; box-shadow:none; }
+        #chapter-stats-list { display:block; overflow-x:auto; margin:0; padding:0; }
+        #sentence-overview { container-type:inline-size; min-width:0; font-variant-numeric:tabular-nums; }
+        .cg-1 { --fill:#26865b; --ink:#176741; --label:#fff; }
+        .cg-2 { --fill:#f1ba45; --ink:#885703; --label:#493102; }
+        .cg-3 { --fill:#cf4b52; --ink:#b12b36; --label:#fff; }
+        .cg-4 { --fill:#ced5df; --ink:#535f71; --label:#334155; }
+        .achievement-plot { display:grid; grid-template-columns:auto minmax(0,1fr); gap:.4rem; margin:1rem 0 .7rem; --plot-height:190px; }
+        .achievement-axis { height:var(--plot-height); display:flex; flex-direction:column; justify-content:space-between; font-size:.67rem; line-height:1; text-align:right; color:#536781; }
+        #chapter-bars { display:grid; gap:clamp(2px,.85cqi,12px); background:repeating-linear-gradient(to top,#dfe7f0 0 1px,transparent 1px 25%) top/100% var(--plot-height) no-repeat; }
+        #chapter-bars .achievement-column { display:block; background:transparent; width:100%; padding:0; min-width:0; border:0; border-radius:0; font:inherit; color:#53647b; }
+        .achievement-stack { display:flex; flex-direction:column-reverse; height:var(--plot-height); border-radius:5px; overflow:hidden; background:#f4f7fa; }
+        .achievement-stack > span { display:grid; place-items:center; background:var(--fill); color:var(--label); flex:none; font-size:clamp(.63rem,1.56cqi,.84rem); letter-spacing:-.035em; }
+        .achievement-x { display:block; font-size:clamp(.65rem,2.3cqi,.85rem); margin-top:.42rem; font-weight:650; }
+        #chapter-bars [aria-pressed=true] .achievement-x { color:#174f91; text-decoration:underline; text-underline-offset:3px; }
+        #chapter-rates { display:grid; grid-template-columns:auto repeat(4,1fr); align-items:center; text-align:center; gap:.22rem; font-size:clamp(.68rem,3.25cqi,.9rem); color:#2d425d; }
+        #chapter-rates span { color:var(--ink); }
+        #chapter-rates span::before { content:""; display:inline-block; width:.6em; height:.6em; margin-right:.22em; background:var(--fill); border-radius:50%; }
+        #chapter-rates b { margin-left:.35em; }
+        .chapter-summary-table { width:100%; min-width:268px; table-layout:fixed; border-collapse:collapse; font-size:clamp(.66rem,3cqi,.9rem); }
+        .chapter-summary-table :is(td,th) { padding:.25rem .1rem; text-align:center; vertical-align:middle; border-bottom:1px solid #e7edf4; }
+        .chapter-summary-table thead th { padding:.55rem 0; color:var(--ink,#394b62); }
+        .chapter-summary-table thead th:first-child { width:17%; }
+        .chapter-summary-table thead th:nth-child(2) { width:24%; }
+        .chapter-summary-table button { display:grid; align-content:center; gap:2px; width:100%; min-height:46px; padding:0; text-align:center; border:0; border-radius:7px; font:inherit; font-weight:700; background:#f2f4f6; color:var(--ink,#25384e); }
+        .chapter-summary-table .cg-all { background:transparent; }
+        .chapter-summary-table .cg-rate { background:#e6effd; color:#1b5595; }
+        .chapter-summary-table button:disabled { opacity:1; cursor:default; }
+        .chapter-summary-table button:not(:disabled):hover { box-shadow:inset 0 0 0 1px #90b8ed; }
+        .chapter-summary-table small { font-size:.85em; font-weight:500; }
+        @container (max-width:650px) {
+            .achievement-stack b { display:none; }
+            #chapter-rates b { display:block; margin:.15rem 0 0; }
+            .achievement-plot { --plot-height:155px; gap:.2rem; }
+        }
+        #fsrs-group h5 { font-size:.93rem; margin:.85rem 0 .4rem; color:#344966; }
+        #fsrs-group .fsrs-breakdown { margin-top:1rem; padding-top:.25rem; border-top:1px solid #dae5f0; }
+        .fsrs-table-scroll { overflow-x:auto; }
+        #writing-achievements { border-top:1px solid #dfe7f0; }
+        .wr-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:.88rem; font-variant-numeric:tabular-nums; }
+        .wr-table caption { text-align:left; font-weight:700; padding:.4rem 0 .65rem; font-size:.95rem; }
+        .wr-table caption span { display:inline-block; white-space:nowrap; }
+        .wr-table caption span+span::before { content:"·"; padding:0 .45rem; color:#64748b; }
+        .wr-table :is(th,td) { padding:.55rem .1rem; text-align:center; white-space:nowrap; border-bottom:1px solid #8297ac30; }
+        .wr-table td { font-weight:700; }
+        .wr-table thead { background:#eff3f8; color:#43536b; }
+        @media(max-width:520px) {
+            .wr-table caption { font-size:.8rem; line-height:1.6; }
+            .wr-table :is(th,td) { padding:.48rem 0; font-size:clamp(.68rem,3.25vw,.8rem); }
+        }
     </style>
 <style>
 .review-interval-table caption{text-align:left;color:#435979;font-weight:600;margin-bottom:6px}
@@ -305,14 +380,11 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
  .optional-review-mission{text-align:left}
 }
 .fsrs-panel .comparison-note{color:#52647b;font-size:13px;word-break:keep-all}
-.fsrs-breakdown table{table-layout:fixed;font-size:clamp(11px,3.2vw,14px)}
-.fsrs-breakdown th:first-child{width:15%}
-.fsrs-breakdown :is(th,td){word-break:keep-all;padding:8px 1px}
-.fsrs-breakdown button.fsrs-regressed-button{max-width:100%;padding:4px 1px;font:inherit;white-space:normal;overflow-wrap:anywhere}
-</style><style>
-.fsrs-breakdown th:first-child{width:19%}
-#fsrs-comparison .ratio{display:block;white-space:nowrap;line-height:1.5;letter-spacing:-.03em}
-#fsrs-comparison .ratio+.ratio{font-size:.92em}
+.fsrs-breakdown table{table-layout:auto;font-size:clamp(11px,3.2vw,14px)}
+.fsrs-breakdown :is(th,td){word-break:keep-all;padding:8px 3px}
+#fsrs-comparison td {white-space:nowrap;letter-spacing:-.03em}
+#fsrs-comparison button.fsrs-regressed-button, #fsrs-legend button.fsrs-regressed-button {white-space:nowrap;display:inline-block;width:auto;max-width:none;min-width:0;padding:4px 0;font:inherit;letter-spacing:inherit;border:0;background:transparent!important;box-shadow:none!important;}
+#fsrs-comparison .fsrs-review-pending {white-space:normal}
 #fsrs-comparison tr:nth-child(2){background:#f2f7ff}
 #fsrs-comparison th{word-break:keep-all}
 @media(max-width:370px){.fsrs-breakdown table{font-size:10px}}
@@ -543,16 +615,27 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                                 <p id="fsrs-daily-modes" title="같은 문장을 여러 모드에서 연습하면 각 모드에 표시돼요. 막대와 주간 고유 문장 수는 중복을 제외해요."></p>
                             </div>
                         </section>
-                        <section class="chapter-stat-item fsrs-panel" aria-labelledby="fsrs-title">
-                            <h4 id="fsrs-title">누적 성취도 현황</h4>
+                        <section class="chapter-stat-item" aria-labelledby="study-writing-history-title">
+                            <h4 id="study-writing-history-title">📝 최근 7일 작문 현황</h4>
+                            <div id="writing-week"></div>
+                            <div class="writing-key"><span>문장 수 · 첫 채점 기준</span><span><i class="writing-first"></i>정답률</span><span><i class="writing-wrong"></i>오답률</span></div>
+                            <div id="writing-totals"></div>
+                            <p id="writing-note">해당 챕터의 작문 연습을 다시 완료하면 정답률이 업데이트됩니다.</p>
+                            <details class="achievement-toggle" id="writing-achievements">
+                                <summary>작문 성취도 현황</summary>
+                                <div id="study-writing-history"></div>
+                            </details>
+                        </section>
+                        <section class="chapter-stat-item fsrs-panel" id="fsrs-group" aria-labelledby="fsrs-group-title">
+                            <h4 id="fsrs-group-title">누적복습(FSRS)</h4>
+                            <h5 id="fsrs-title">누적 성취도 현황</h5>
                             <p id="fsrs-mission-summary"></p>
                             <div class="fsrs-legend" id="fsrs-legend" aria-label="현재 평가별 문장 목록"></div>
                             <ul id="fsrs-rating-bar" aria-label="평가 비율 비교"></ul>
-                            </section>
-                        <section class="chapter-stat-item fsrs-panel fsrs-breakdown" aria-labelledby="today-rating-title">
-                            <h4 id="today-rating-title">FSRS 평가 변화</h4>
+                            <div class="fsrs-breakdown">
+                            <h5 id="today-rating-title">평가 변화</h5>
                             <p id="fsrs-today-changes"></p>
-                            <table aria-label="평가 전환율">
+                            <div class="fsrs-table-scroll"><table aria-label="평가 전환율">
                                 <thead><tr>
                                     <th scope="col">비교 시점</th>
                                     <th scope="col">막힘·버벅<br>→ 술술</th>
@@ -561,20 +644,27 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                                     <th scope="col">술술·버벅<br>→ 막힘</th>
                                 </tr></thead>
                                 <tbody id="fsrs-comparison"></tbody>
-                            </table>
-                            
+                            </table></div>
                             <p id="fsrs-transition-feedback" aria-live="polite"></p>
+                            </div>
                         </section>
-                        <div id="overall-stats"></div>
+                        <section class="chapter-stat-item" id="sentence-overview" aria-labelledby="sentence-overview-title">
+                            <h4 id="sentence-overview-title">전체 문장 성취도 현황</h4>
+                            <div class="achievement-plot">
+                                <div class="achievement-axis" aria-hidden="true"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
+                                <div id="chapter-bars" role="group" aria-label="챕터별 평가 비율"></div>
+                            </div>
+                            <div id="chapter-rates" aria-live="polite"></div>
+                            <details class="achievement-toggle" id="chapter-achievements">
+                                <summary id="chapter-stats-title">챕터별 세부 현황</summary>
+                                <div id="chapter-stats-list"></div>
+                            </details>
+                        </section>
                         <section class="chapter-stat-item writing-progress" aria-labelledby="writing-progress-title">
-                            <h4 id="writing-progress-title">작문 현황<span id="writing-progress-summary"></span></h4>
+                            <h4 id="writing-progress-title">Let's have a talk! <span id="writing-progress-summary"></span></h4>
                             <p id="writing-progress-status" role="status"></p>
                             <ul id="writing-progress-list" aria-label="챕터별 작문 진행률"></ul>
                         </section>
-                    </section>
-                    <section class="mypage-card mypage-chapters" aria-labelledby="chapter-stats-title">
-                        <h3 id="chapter-stats-title">📈 세부 성취도 현황</h3>
-                        <div id="chapter-stats-list"></div>
                     </section>
                 </div>
 
@@ -710,7 +800,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
 <dialog id="study-writing-dialog" class="quiz-tool-dialog" aria-labelledby="study-writing-title">
     <form onsubmit="checkStudyWriting(event)">
         <div class="study-writing-heading">
-            <h2 id="study-writing-title" tabindex="-1" autofocus>직접 작문해보기</h2>
+            <div><h2 id="study-writing-title" tabindex="-1" autofocus>직접 작문해보기</h2><small id="writing-sync" role="status" style="display:block;min-height:1.25em;color:#46648b"></small></div>
             <button type="button" class="jub-editor-close" onclick="this.closest('dialog').close()" aria-label="닫기">×</button>
         </div>
         <div id="study-writing-exercise">
@@ -1313,6 +1403,40 @@ dialog::backdrop{background:#15314490}
 .question-number { flex:none; min-width:35px; padding:5px 7px; border-radius:7px; background:#dceaf3; font-size:.8rem; font-weight:800; text-align:center; }
 .question-bubble { margin-left:0; flex:1; }
 .question-bubble::before { top:10px; bottom:auto; }
+#answer-audio, #answer-redo {
+    display:grid; place-items:center; height:32.5px; color:#182e52;
+    background:transparent!important; box-shadow:none; border:0;
+}
+#answer-redo {
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+    width:auto; white-space:nowrap; font:600 .664rem/1 system-ui,sans-serif;
+    background:transparent!important; box-shadow:none!important; -webkit-tap-highlight-color:transparent;
+}
+#answer-redo > span { display:inline-flex; align-items:center; height:1.24rem; }
+#answer-redo > .redo-arrow { font:normal 1.24rem/1 system-ui,sans-serif; transform:translateY(-.1em); }
+#answer-redo-menu[hidden] { display:none; }
+#answer-audio { position:relative; overflow:visible; }
+@media (prefers-reduced-motion: no-preference) {
+    #answer-audio[aria-pressed="true"]::before {
+        content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+        animation:answer-wave 1.25s ease-out infinite;
+    }
+}
+@keyframes answer-wave {
+    0%, 10% { box-shadow:0 0 0 0 rgba(51,154,240,.4); }
+    80%, 100% { box-shadow:0 0 0 7px rgba(51,154,240,0); }
+}
+#answer-audio > span { display:block; line-height:1; transform-origin:center; }
+#answer-audio[aria-pressed="true"] > span { animation:answer-heartbeat 1.25s ease-in-out infinite; }
+@keyframes answer-heartbeat {
+    0%, 30%, 65%, 100% { transform:scale(1); }
+    15% { transform:scale(1.22); }
+    45% { transform:scale(1.14); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #answer-audio[aria-pressed="true"] > span { animation:none; transform:scale(1.14); }
+}
+.answer-heading .menu-tip { right:auto; left:50%; transform:translateX(-50%); }
 .answer-heading { display:flex; align-items:center; gap:2px; min-width:0; }
 #answer-label { font-size:1rem; font-weight:800; }
 .answer-heading .icon-menu button { width:32.5px; }
@@ -1500,6 +1624,14 @@ button[aria-pressed="true"]:not(.pin):hover,.primary:hover:not(:disabled) { back
       <div class="icon-menu">
        <button type="button" id="answer-toggle" aria-label="가리고 말해보기" aria-expanded="true" aria-controls="english"><span aria-hidden="true">🫣</span></button>
        <span class="menu-tip" id="answer-toggle-tip" aria-hidden="true">가리고 말해보기</span>
+      </div>
+      <div class="icon-menu">
+       <button type="button" id="answer-audio" aria-pressed="false" aria-label="내 답변 녹음하기"><span aria-hidden="true">🎙️</span></button>
+       <span class="menu-tip" aria-hidden="true">내 답변 녹음하기</span>
+      </div>
+      <div class="icon-menu" id="answer-redo-menu" hidden>
+       <button type="button" id="answer-redo" aria-label="재녹음"><span class="redo-arrow" aria-hidden="true">⟳</span><span>재녹음</span></button>
+       <span class="menu-tip" aria-hidden="true">다시 녹음하기</span>
       </div>
      </div>
      <div class="answer-menus">

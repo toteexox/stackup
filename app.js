@@ -4780,7 +4780,90 @@ const initStackUpWriting = (() => {
         let chapter = '01';
         let cloud, stopWatching;
         const unsaved = new Map();
+        let audioKey='', clip=null, objectURL='', generation=0, playTicket=0;
+        const player=new Audio();
+        player.preload='auto';
+        player.onplaying=player.onpause=syncAudio;
+        player.onended=()=>{ if(player.ended) pauseAnswer(); };
+        const elAudio=id=>root.getElementById(id);
+        function syncAudio(){
+            const main=elAudio('answer-audio'), retry=elAudio('answer-redo');
+            if (!main || !retry) return;
+            const recording=!!activeCapture?.answer;
+            const playing=!!player && !player.paused;
+            const listen=!!clip && !recording;
+            const label=recording ? (activeCapture.stopping?'녹음 저장 중':'녹음 정지')
+                : playing?'재생 정지':listen?'내 녹음 듣기':'내 답변 녹음하기';
+            main.firstElementChild.textContent=listen?'🎧':'🎙️';
+            main.setAttribute('aria-label',label);
+            main.nextElementSibling.textContent=label;
+            main.disabled=!!activeCapture && (!recording || activeCapture.stopping);
+            main.setAttribute('aria-pressed',String(playing || (recording && activeCapture.started && !activeCapture.stopping)));
+            retry.parentElement.hidden=!listen;
+            retry.disabled=!!activeCapture;
+        }
+        function pauseAnswer(){
+            playTicket++;
+            player.pause();
+            if(player.currentTime>0) player.currentTime=0;
+            syncAudio();
+        }
+        // Keep the source loaded across play, stop and replay, just like the quiz player.
+        function setAnswerSource(blob,dataUrl){
+            pauseAnswer();
+            const old=objectURL;
+            clip=blob;
+            objectURL=blob && !dataUrl ? URL.createObjectURL(blob) : '';
+            if(blob) player.src=dataUrl || objectURL;
+            else player.removeAttribute('src');
+            player.load();
+            if(old) releaseQuizRecordingSource(old);
+            syncAudio();
+        }
+        function leaveAnswer(){
+            pauseAnswer();
+            if(activeCapture?.answer) stopRecording();
+        }
+        function loadAnswerAudio(stage){
+            const key=JSON.stringify([account,chapter,stage]);
+            audioKey=key;
+            const n=++generation;
+            if(clip) setAnswerSource(null);
+            else syncAudio();
+            answerAudioStore(key).then(async blob=>{
+                if(n!==generation || !blob) return;
+                const url=blob.size<=8*1024*1024 ? await readQuizRecordingDataUrl(blob) : null;
+                if(n===generation) setAnswerSource(blob,url);
+            }).catch(()=>{});
+            const main=elAudio('answer-audio');
+            function recordAnswer(){
+                main.focus({preventScroll:true});
+                if(activeCapture) return;
+                pauseAnswer();
+                beginCapture({answer:true,accept(blob,dataUrl){
+                    if(audioKey===key){generation++;setAnswerSource(blob,dataUrl);}
+                    answerAudioStore(key,blob).catch(()=>{
+                        if(audioKey===key) elAudio('save-status').textContent='녹음은 현재 화면에서만 들을 수 있어요.';
+                    });
+                }});
+            };
+            elAudio('answer-redo').onclick=recordAnswer;
+            main.onclick=()=>{
+                if(activeCapture?.answer) {stopRecording();return;}
+                if(activeCapture) return;
+                if(!clip) {recordAnswer();return;}
+                if(!player.paused) {pauseAnswer();return;}
+                const ticket=++playTicket;
+                if(player.currentTime>0) player.currentTime=0;
+                player.play().then(syncAudio).catch(()=>{
+                    if(playTicket!==ticket)return;
+                    pauseAnswer();alert('녹음을 재생할 수 없어요.');
+                });
+            };
+        }
+        window.addEventListener('pagehide',leaveAnswer);
         function visit(next) {
+            leaveAnswer();
             stopWatching?.();
             chapter = next;
             root.innerHTML = markup;
@@ -4788,10 +4871,12 @@ const initStackUpWriting = (() => {
             stopWatching = renderChapter(root, account, chapter, catalog, workbook, visit, cloud, unsaved.get(chapter));
         }
         function hide() {
+            leaveAnswer();
             root.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
             host.hidden = true;
         }
         return {
+            syncAudio,
             show(requestedChapter) {
                 const nextAccount = accountId();
                 if (!nextAccount) return;
@@ -4818,6 +4903,7 @@ const initStackUpWriting = (() => {
             hide,
             reset() {
                 hide();
+                setAnswerSource(null);audioKey='';generation++;
                 account = '';
                 stopWatching?.();
                 cloud?.close();
@@ -4960,9 +5046,11 @@ const initStackUpWriting = (() => {
                 el('question-text').textContent = current.text;
                 refreshDraftInputs();
                 answerVisible(true);
+                loadAnswerAudio(current.id);
             }
 
             function goTo(stage) {
+                leaveAnswer();
                 state.step = stage.step;
                 if (stage.step === 1) state.monologueQuestion = stage.id;
                 else state.question = stage.id;
@@ -5410,6 +5498,24 @@ const initStackUpWriting = (() => {
         }
     };
 })();
+
+let answerAudioDatabase;
+async function answerAudioStore(key,blob) {
+    answerAudioDatabase ||= new Promise((resolve,reject)=>{
+        const open=indexedDB.open('stackup-answer-audio',1);
+        open.onupgradeneeded=()=>open.result.createObjectStore('answers');
+        open.onsuccess=()=>resolve(open.result);
+        open.onerror=()=>reject(open.error);
+    });
+    const db=await answerAudioDatabase;
+    return new Promise((resolve,reject)=>{
+        const tx=db.transaction('answers',blob?'readwrite':'readonly');
+        const store=tx.objectStore('answers');
+        const request=blob?store.put(blob,key):store.get(key);
+        tx.oncomplete=()=>resolve(request.result);
+        tx.onabort=()=>reject(tx.error);
+    });
+}
 
 const writingHost = document.getElementById('stackup-writing');
 let writingWorkspace;
@@ -6492,7 +6598,7 @@ expressionSearchMore.addEventListener('click', () => {
         if (mypageArea.style.display === 'block') updateMyPageStatisticsUI();
     }
 
-    const STUDY_ACTIVITY_MODES = ['missionRecord', 'missionReview', 'study', 'quiz', 'jub', 'variant'];
+    const STUDY_ACTIVITY_MODES = ['missionRecord', 'missionReview', 'study', 'quiz', 'jub', 'variant', 'writing'];
 
     function studyActivityPatch(state, date, mode, keys) {
         if (!keys.length) return {};
@@ -6598,14 +6704,14 @@ expressionSearchMore.addEventListener('click', () => {
                     ...(completed?.[mode] || []), ...(added?.[mode] || []),
                     ...(mode === 'study' ? recoveredStudy : mode === 'quiz' ? recoveredQuiz : [])]);
             });
-            const [missionRecord, missionReview, study, quiz, jub, variant] = groups;
+            const [missionRecord, missionReview, study, quiz, jub, variant, writing] = groups;
             const mission = new Set([...missionRecord, ...missionReview]);
             const sentences = new Set(groups.flatMap(group => [...group]));
             for (const key of record?.cards || []) {
                 if (!sentences.has(key)) study.add(key);
                 sentences.add(key);
             }
-            const byMode = [mission.size, study.size, quiz.size, jub.size, variant.size];
+            const byMode = [mission.size, study.size, quiz.size, jub.size, variant.size, writing.size];
             return {date, tracked, byMode, sentences, count: tracked ? sentences.size : null};
         });
     }
@@ -6655,7 +6761,7 @@ expressionSearchMore.addEventListener('click', () => {
         const totals = data.filter(day => day.tracked);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
         const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
-        const labels = ['미션', '학습', '툭탁', '줍줍', '변형'];
+        const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         document.getElementById('fsrs-daily-modes').textContent =
             labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
@@ -6826,8 +6932,7 @@ expressionSearchMore.addEventListener('click', () => {
                         const title = label + ' · ' + direction + ' ' + selected.length + '장';
                         const target = selected.length ? missionButton('', 'fsrs-regressed-button',
                             () => openFsrsCardList(title,selected)) : cell;
-                        target.append(element('span','ratio',selected.length+'장'),
-                            element('span','ratio','('+Math.round(selected.length/base*100)+'%)'));
+                        target.textContent=selected.length+'장('+Math.round(selected.length/base*100)+'%)';
                         if (target !== cell) {
                             target.setAttribute('aria-label',title+' (대상 '+base+'장) 목록 열기');
                             cell.append(target);
@@ -6862,36 +6967,98 @@ expressionSearchMore.addEventListener('click', () => {
         openLearningList('fsrs');
     }
 
+    const achievementGrades=['술술','버벅','막힘','미평가'];
+    function gradeAmounts({counts,total,reviewed}){
+        return [counts['술술'],counts['버벅'],counts['막힘'],total-reviewed];
+    }
+
+    function renderChapterBars(rows){
+        const chart=document.getElementById('chapter-bars');
+        const legend=document.getElementById('chapter-rates');
+        const selected=chart.getAttribute('data-selected');
+        const buttons=[];
+        function select(i){
+            const {title,progress}=rows[i];
+            chart.setAttribute('data-selected',title);
+            buttons.forEach((btn,j)=>btn.setAttribute('aria-pressed',String(i===j)));
+            legend.replaceChildren(element('strong','',title),...gradeAmounts(progress).map((n,g)=>{
+                const label=element('span','cg-'+(g+1),achievementGrades[g]);
+                label.append(element('b','',writingRate(n,progress.total)));
+                return label;
+            }));
+        }
+        rows.forEach(({title,progress,short},i)=>{
+            const btn=missionButton('','achievement-column',()=>select(i));
+            const stack=element('span','achievement-stack');
+            const description=[title];
+            gradeAmounts(progress).forEach((n,g)=>{
+                const percent=writingRate(n,progress.total);
+                description.push(achievementGrades[g]+' '+percent);
+                if(!n) return;
+                const bar=element('span','cg-'+(g+1));
+                const height=n/progress.total*100;
+                bar.style.height=height+'%';
+                if(height>=12) bar.append(element('b','',percent));
+                stack.append(bar);
+            });
+            btn.title=description.join(' · ');
+            btn.setAttribute('aria-label',btn.title);
+            btn.append(stack,element('span','achievement-x',short||title));
+            btn.onmouseenter=()=>select(i);
+            btn.onfocus=()=>select(i);
+            buttons.push(btn);
+        });
+        chart.style.gridTemplateColumns='repeat('+Math.max(1,rows.length)+',minmax(0,1fr))';
+        chart.replaceChildren(...buttons);
+        if(rows.length) select(Math.max(0,rows.findIndex(r=>r.title===selected)));
+        else legend.replaceChildren();
+    }
+
+    function chapterAchievementTable(rows) {
+        const table=element('table','chapter-summary-table');
+        table.setAttribute('aria-label','챕터별 평가 완료율과 등급별 문장 수');
+        const header=element('thead'), labels=element('tr'), body=element('tbody');
+        ['챕터','평가 완료율',...achievementGrades].forEach((name,i)=>{
+            const th=element('th',i>1?'cg-'+(i-1):'',name);
+            th.setAttribute('scope','col');
+            labels.append(th);
+        });
+        header.append(labels);
+        for(const {title,progress,start,filter} of rows){
+            const {total,reviewed}=progress;
+            const row=element('tr'), name=element('th'), rateCell=element('td');
+            name.setAttribute('scope','row');
+            const all=missionButton(title,'cg-all',start);
+            const rate=missionButton('','cg-rate',start);
+            rate.append(element('strong','',writingRate(reviewed,total)),element('small','',reviewed+' / '+total));
+            rate.setAttribute('aria-label',title+' 평가 완료 '+reviewed+' / '+total+'장, 전체 연습');
+            all.disabled=rate.disabled=!total;
+            name.append(all);
+            rateCell.append(rate);
+            row.append(name,rateCell);
+            gradeAmounts(progress).forEach((n,i)=>{
+                const grade=achievementGrades[i];
+                const cell=element('td','cg-'+(i+1));
+                const btn=missionButton(String(n),'cg-grade',()=>filter(i===3?'unrated':grade));
+                btn.setAttribute('aria-label',title+' '+grade+' '+n+'장');
+                btn.disabled=!n;
+                cell.append(btn);
+                row.append(cell);
+            });
+            body.append(row);
+        }
+        table.append(header,body);
+        return table;
+    }
+
     function updateMyPageStatisticsUI() {
-        const chapters = Object.keys(studyCatalog).sort();
+        renderStudyWritingHistory();
+        const chapters = Object.keys(studyCatalog).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
         function cardProgress(cards) {
             const counts = statsFor(cards);
             const reviewed = Object.values(counts).reduce((sum, count) => sum + count, 0);
             const total = new Set(cards.map(cardKey)).size;
             return { counts, reviewed, total, percent: total ? Math.round(reviewed / total * 100) : 0 };
-        }
-        function statsRow(title, { counts, total, reviewed, percent }, start, filter, isJub = false) {
-            const container = element('article', 'chapter-stat-item' + (isJub ? ' chapter-stat-jubs' : ''));
-            const heading = element('h4');
-            heading.append(missionButton(title, 'ch-title-row', start));
-            const row = element('div', 'ch-main-row');
-            const rate = missionButton('', 'ch-rate-box', start);
-            rate.append(element('strong', 'rate-val', percent + '%'), element('span', 'rate-count', `${reviewed} / ${total}`));
-            rate.setAttribute('aria-label', `${title} 전체 연습 · 평가 완료 ${reviewed}/${total}장 (${percent}%)`);
-            rate.disabled = total === 0;
-            heading.firstElementChild.disabled = total === 0;
-            row.append(rate);
-            for (const [rating, count] of [...Object.entries(counts), ['unrated', total - reviewed]]) {
-                const label = rating === 'unrated' ? '미평가' : rating;
-                const button = missionButton('', 'stat-click-btn', () => filter(rating));
-                button.dataset.rating = rating;
-                button.append(element('span', 'stat-label', label), element('strong', 'stat-count', count));
-                button.setAttribute('aria-label', label + ' ' + count + '장');
-                button.disabled = count === 0;
-                row.append(button);
-            }
-            container.append(heading, row);
-            return container;
         }
         const jubs = makeJubCards([...new Set(savedJubs.map(jub => jub.ch))]);
         const cards = [...chapters.flatMap(wk => makeChapterCards(wk)), ...jubs];
@@ -6926,14 +7093,21 @@ expressionSearchMore.addEventListener('click', () => {
             metric.append(element('dt', '', label), count);
             return metric;
         }));
-        document.getElementById('overall-stats').replaceChildren(
-            statsRow('전체문장 성취도 현황', overall, () => startGlobalQuizByStatus(), startGlobalQuizByStatus)
-        );
-        document.getElementById('chapter-stats-list').replaceChildren(
-            statsRow('🧺 줍줍문장 모음', cardProgress(jubs), startDirectJubJubQuiz, startJubJubQuizByStatus, true),
-            ...chapters.map(wk => statsRow(beginnerCourse ? StackUpBeginner.stepLabel(wk) : 'Chapter ' + wk, cardProgress(makeChapterCards(wk)), () => startDirectChapterQuiz(wk),
-                status => startChapterQuizByStatus(wk, status)))
-        );
+        const summaryRows=chapters.map(wk=>({
+            title:beginnerCourse ? StackUpBeginner.stepLabel(wk) : 'CH '+wk.padStart(2,'0'),
+            short:beginnerCourse ? StackUpBeginner.stepLabel(wk) : wk.padStart(2,'0'),
+            progress:cardProgress(makeChapterCards(wk)),
+            start:()=>startDirectChapterQuiz(wk),
+            filter:status=>startChapterQuizByStatus(wk,status)
+        }));
+        const plot=beginnerCourse ? summaryRows : Array.from({length:12},(_,i)=>{
+            const short=String(i+1).padStart(2,'0');
+            return summaryRows.find(row=>row.short===short) || {title:'CH '+short,short,progress:cardProgress([])};
+        });
+        renderChapterBars(plot);
+        summaryRows.push({title:'줍줍',progress:cardProgress(jubs),start:startDirectJubJubQuiz,filter:startJubJubQuizByStatus});
+        summaryRows.push({title:'전체',progress:overall,start:()=>startGlobalQuizByStatus(),filter:startGlobalQuizByStatus});
+        document.getElementById('chapter-stats-list').replaceChildren(chapterAchievementTable(summaryRows));
     }
 
     function openQuizFromStats(chapters, types, rating) {
@@ -7430,14 +7604,218 @@ function studyContextMarkup(wk, type, item, index) {
         <p class="study-context-memo">${escapeCardText(memo)}</p>`;
 }
 
-function studyWritingQuestions(items) {
+function studyWritingQuestions(items, chapter) {
     return items.flatMap(item => {
         if (item.type === 'note') return [];
         const lines = item.dialogue?.length
             ? item.dialogue.map(line => ({speaker: line.speaker, korean: line.kor, english: line.eng}))
             : [{speaker: item.speaker, korean: item.trans, english: sentenceText(item)}];
-        return lines.every(line => line.korean?.trim() && line.english?.trim()) ? [lines] : [];
+        if (!lines.every(line => line.korean?.trim() && line.english?.trim())) return [];
+        lines.cardId = cardKey({wk: chapter, data: item});
+        return [lines];
     });
+}
+
+
+
+function writingKey(lines) {
+    return lines.map(line => line.english.toLowerCase().replace(/[’‘]/g,"'").replace(/[.,!?…“”"]/g,'').trim().replace(/\s+/g,' ')).join('\n');
+}
+
+function writingRate(n,total) {
+    return total ? (Math.round(n*1000/total)/10)+'%' : '–';
+}
+
+// Keep one stable index per textbook sentence. Daily entries use index * 5 + category.
+function writingSnapshot(state) {
+    const latest = new Map(), days = new Map();
+    const gaps = [...(state.writingLegacyGaps || [])];
+    function set(date,key,category) {
+        latest.set(key,category);
+        if (!days.has(date)) days.set(date,new Map());
+        days.get(date).set(key,category);
+    }
+    if (state.writingIndex) {
+        const keys = state.writingIndex.map(entry=>entry.slice(1));
+        state.writingIndex.forEach((entry,i)=>latest.set(keys[i],Number(entry[0])));
+        for (const {date,values} of state.writingWeek || []) {
+            days.set(date,new Map(values.map(v=>[keys[Math.floor(v/5)],v%5])));
+        }
+    } else {
+        // Older saves retained the last full part and its outstanding corrections.
+        const studied = new Set();
+        for (const date of Object.keys(state.studyActivity || {}).sort()) {
+            for (const id of state.studyActivity[date]?.byMode?.writing || []) studied.add(id);
+        }
+        const prior = [];
+        for (const r of Object.values(state.writingPractice || {})) {
+            const misses = new Map(r.missed.map(item=>[item.id,item.category]));
+            const qs = studyWritingQuestions(partItems(r.chapter,r.part),r.chapter);
+            // A cleared legacy retry lost its identity, but the original first-pass count survives.
+            const missing = r.total-r.first-misses.size;
+            if (missing>0 && qs.length===r.total && new Set(qs.map(writingKey)).size===r.total) {
+                gaps.push({chapter:r.chapter,part:r.part,date:kstDay(r.updatedAt),missing,current:true});
+            }
+            for (const q of qs) {
+                if (qs.length!==r.total && !studied.has(q.cardId) && !misses.has(q.cardId)) continue;
+                prior.push({date:kstDay(r.updatedAt),key:writingKey(q),
+                    category:misses.get(q.cardId)||0, time:r.updatedAt});
+            }
+        }
+        prior.sort((a,b)=>a.date.localeCompare(b.date)||a.time-b.time).forEach(x=>set(x.date,x.key,x.category));
+    }
+    return {latest,days,set,gaps};
+}
+
+function writingSnapshotPatch(state,date,questions,categories,partKey,fullChapter) {
+    const {latest,days,set,gaps} = writingSnapshot(state);
+    questions.forEach((q,i)=>set(date,writingKey(q),categories[i]));
+    const indices = new Map([...latest.keys()].map((key,i)=>[key,i]));
+    return {
+        writingLegacyGaps:gaps.flatMap(gap=>{
+            if (gap.chapter!==fullChapter && partRoundKey({wk:gap.chapter,type:gap.part})!==partKey) return [gap];
+            return gap.date===date ? [] : [{...gap,current:false}];
+        }),
+        writingIndex:Array.from(latest,([key,c])=>c+key),
+        writingWeek:[...days.keys()].sort().slice(-7).map(day=>({
+            date:day, values:Array.from(days.get(day),([key,c])=>indices.get(key)*5+c)
+        }))
+    };
+}
+
+// Store a summary of the last full study round separately from sentence-level results.
+function writingBreakdown(questions, categories) {
+    const unique=new Map(questions.map((q,i)=>[writingKey(q),categories[i]]));
+    const counts=[0,0,0,0];
+    for(const category of unique.values()) counts[Math.min(category,3)]++;
+    return counts;
+}
+
+function writingPracticeGrid(rows,latest) {
+    const table=element('table','chapter-summary-table practice-grid');
+    table.setAttribute('aria-label','작문 정답률과 시도별 문장 수');
+    const head=element('thead'), titles=element('tr'), body=element('tbody');
+    const labels=['첫 시도','2차','3차','오답'];
+    for (const label of ['챕터','정답률',...labels]) {
+        const th=element('th','',label);
+        th.setAttribute('scope','col');
+        titles.append(th);
+    }
+    head.append(titles);
+    for (const {chapter,part,name,questions} of rows) {
+        const groups=labels.map(()=>[]);
+        for (const q of questions) {
+            const c=latest.get(writingKey(q));
+            if(c!=null) groups[Math.min(c,3)].push(q);
+        }
+        const tr=element('tr'), title=element('th','',name);
+        title.setAttribute('scope','row');
+        const first=groups[0].length;
+        const rate=(100*first/questions.length).toFixed(1)+'%';
+        const fresh=questions.filter(q=>!latest.has(writingKey(q)));
+        const whole=missionButton('','cg-rate',()=>{
+            const onlyNew=fresh.length>0 && fresh.length<questions.length &&
+                confirm(`아직 작문 연습을 하지 않은(미학습) 문장이 ${fresh.length}개 있습니다.
+미학습 문장만 먼저 집중적으로 학습하시겠습니까?`);
+            openStudyWriting(onlyNew?fresh:questions,chapter,part,true,onlyNew?'new':'all');
+        });
+        whole.append(element('strong','',rate),element('small','',first+' / '+questions.length));
+        whole.setAttribute('aria-label',name+' 첫 시도 정답률 '+rate+' · 전체 '+questions.length+'문장 복습');
+        const td=element('td');
+        td.append(whole);
+        tr.append(title,td);
+        groups.forEach((group,i)=>{
+            const cell=element('td',i===3?'cg-3':i===0?'wr-blue':'');
+            const btn=missionButton(String(group.length),'cg-grade',()=>openStudyWriting(group,chapter,part,true,'set'+i));
+            btn.disabled=group.length===0;
+            btn.setAttribute('aria-label',name+' '+labels[i]+' '+group.length+'문장 복습');
+            cell.append(btn);
+            tr.append(cell);
+        });
+        body.append(tr);
+    }
+    table.append(head,body);
+    return table;
+}
+
+function writingTable(counts) {
+    const table=element('table','wr-table');
+    const total=counts.reduce((sum,n)=>sum+n,0);
+    const rate=(total?100*counts[0]/total:0).toFixed(1)+'%';
+    const labels=['첫 시도','2차','3차','오답'];
+    const numbers=[counts[0],counts[1],counts[2],total-counts[0]-counts[1]-counts[2]];
+    const caption=element('caption');
+    caption.append(element('span','','전체 누적 · '+total+'문장'),element('span','wr-blue','첫 시도 정답률 '+rate));
+    table.append(caption);
+    labels.push('합계');
+    numbers.push(total);
+    const head=element('thead'), titles=element('tr'), body=element('tbody'), row=element('tr');
+    labels.forEach((label,i)=>{
+        const heading=element('th','',label);
+        heading.setAttribute('scope','col');
+        titles.append(heading);
+        row.append(element('td',label==='오답'?'wr-red':i===0?'wr-blue':'',numbers[i]));
+    });
+    head.append(titles);
+    body.append(row);
+    table.append(head,body);
+    return table;
+}
+
+function renderStudyWritingHistory() {
+    const {latest,days:history,gaps} = writingSnapshot(missionState);
+    const chart = document.getElementById('writing-week');
+    const today = kstDay();
+    const days = Array.from({length:7},(_,i)=>{
+        const date=isoDay(utcDay(today)-(6-i)*86400000);
+        const values=[...(history.get(date)?.values()||[])];
+        const first=Math.max(0,values.filter(c=>c===0).length-gaps.filter(g=>g.date===date).reduce((n,g)=>n+g.missing,0));
+        return {date,total:values.length,first};
+    });
+
+    chart.replaceChildren(...days.map(({date,total,first})=>{
+        const col=element('div');
+        const bar=element('div','writing-bar');
+        const yes=writingRate(first,total), no=writingRate(total-first,total);
+        if(total) {
+            const share=first/total;
+            for(const [kind,n,label,mid] of [['first',first,yes,share/2],['wrong',total-first,no,(1+share)/2]]) {
+                if(!n) continue;
+                const segment=element('span','writing-'+kind);
+                segment.style.height=(100*n/total)+'%';
+                bar.append(segment);
+                const rate=element('b','rate-'+kind,label);
+                rate.style.bottom='clamp(10px,'+(100*mid)+'%,calc(100% - 10px))';
+                bar.append(rate);
+            }
+        }
+        col.title=date+' · 정답 '+first+' ('+yes+') · 오답 '+(total-first)+' ('+no+')';
+        col.setAttribute('aria-label',col.title);
+        col.setAttribute('role','img');
+        col.append(element('strong','',total),bar,element('span','',date===today?'오늘':date.slice(5).replace('-','/')));
+        return col;
+    }));
+    const counts=[0,0,0,0,0];
+    for(const c of latest.values()) counts[c]++;
+    const unknown=Math.min(counts[0],gaps.filter(g=>g.current).reduce((n,g)=>n+g.missing,0));
+    counts[0]-=unknown;
+    counts.push(unknown);
+    document.getElementById('writing-totals').replaceChildren(writingTable(counts));
+    const rows=[];
+    for(const chapter of Object.keys(studyCatalog).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
+        const unique=new Map();
+        for(const part of Object.keys(PART_LABELS)){
+            for(const q of studyWritingQuestions(partItems(chapter,part),chapter)){
+                const key=writingKey(q);
+                if(!unique.has(key)) unique.set(key,q);
+            }
+        }
+        if(!unique.size) continue;
+        const name=beginnerCourse?StackUpBeginner.stepLabel(chapter):'CH '+chapter.padStart(2,'0');
+        rows.push({chapter,name,part:'writingChapter',questions:[...unique.values()]});
+    }
+    document.getElementById('study-writing-history').replaceChildren(writingPracticeGrid(rows,latest));
+    return {latest,gaps};
 }
 
 const studyWritingShortForms = new Map(Object.entries({
@@ -7502,9 +7880,82 @@ function studyWritingMatchAdvance(input, i, book, j, width) {
     return 0;
 }
 
+const studyWritingNames = new Set((
+    'Crystal Mangwon Raina Gabriel Nancy James Eric Frank Mimi Steven Pierre Trump Kerry Ryder Bradford ' +
+    'Sarah John Tom Mary Michael Jenny Jessica David Alice Peter Jane Daniel Rachel Monica Alex Emily ' +
+    'English Korean Japanese Korea Japan Paris Seoul Jeju Busan Hawaii Chicago Brooklyn London America ' +
+    'Samsung YouTube Facebook Englist McLaren Monday Tuesday Wednesday Thursday Friday Saturday Sunday'
+).toLowerCase().split(' '));
+
+function markStudyWritingNames(book, english) {
+    book.forEach((token, i) => {
+        const spelling = english.slice(token.start, token.end);
+        const base = token.word.split("'")[0];
+        if (!/^[A-Z]/.test(spelling) || base.length < 3) return;
+        const sentenceStart = !i || /[.!?]/.test(english.slice(book[i - 1].end, token.start));
+        const nameContext = /^(?:likes|loves|prefers|works|lives|speaks|studies|plays|says|wants|needs)$/.test(book[i + 1]?.word);
+        if (studyWritingNames.has(base) || /[a-z][A-Z]/.test(spelling) ||
+            (!sentenceStart && !/^(?:the|and|but|you|she|they|this|that|what|how|why|when|where|yes|not|are|was|can|have|had|did|let|for|over)$/.test(base)) ||
+            (nameContext && !/^(?:she|who|everyone|someone|nobody|everybody|somebody|that|this)$/.test(base))) {
+            token.spelling = spelling;
+        }
+    });
+}
+
+// Compare spelling only at aligned proper-noun positions, preserving any possessive or verb ending.
+function isStudyWritingNameTypo(typed, original) {
+    const [a, suffix] = typed.split("'");
+    const [b, expectedSuffix] = original.split("'");
+    if (suffix !== expectedSuffix || !/^[a-z-]+$/.test(a) || a.length < 2 ||
+        (studyWritingNames.has(a) && a !== b)) return false;
+    const limit = b.length >= 6 ? 2 : 1;
+    if (Math.abs(a.length - b.length) > limit || b.length > 60) return false;
+    const rows = Array.from({length: a.length + 1}, () => new Uint16Array(b.length + 1));
+    for (let i = 0; i <= a.length; i++) rows[i][0] = i;
+    for (let j = 1; j <= b.length; j++) rows[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+            rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1,
+                rows[i - 1][j - 1] + Number(a[i - 1] !== b[j - 1]));
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+                rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    return rows[a.length][b.length] <= limit;
+}
+
+const studyWritingTimePhrases = [
+    'over time', 'at first', 'in the beginning', 'in the end', 'in the past', 'these days',
+    'in the morning', 'in the afternoon', 'in the evening', 'at night', 'on weekends',
+    'after work', 'before work', 'after school', 'before school', 'last night', 'this morning',
+    'last week', 'next week', 'last year', 'next year', 'every day', 'every morning',
+    'every night', 'every weekend', 'yesterday', 'today', 'tomorrow', 'lately', 'recently', 'eventually'
+].map(phrase => phrase.split(' '));
+
 function compareStudyWritingAnswer(text, english) {
     const input = studyWritingTokens(text);
     const book = studyWritingTokens(english);
+    markStudyWritingNames(book, english);
+    let best = alignStudyWritingAnswer(text, input, book);
+    if (!best.edits.length || /[.!?]\s+\S/.test(english)) return best;
+    const startsWith = (tokens, phrase) => phrase.every((word, i) => tokens[i]?.word === word);
+    for (const phrase of studyWritingTimePhrases) {
+        const n = phrase.length;
+        if (book.length < n + 2 || input.length <= n) continue;
+        let alternative;
+        if (startsWith(book, phrase) && startsWith(input.slice(-n), phrase)) {
+            alternative = [...book.slice(n), ...book.slice(0, n)];
+        } else if (startsWith(book.slice(-n), phrase) && startsWith(input, phrase)) {
+            alternative = [...book.slice(-n), ...book.slice(0, -n)];
+        } else continue;
+        const moved = alignStudyWritingAnswer(text, input, alternative);
+        if (moved.edits.length < best.edits.length) best = moved;
+    }
+    return best;
+}
+
+function alignStudyWritingAnswer(text, input, book) {
     const width = book.length + 1;
     const distance = new Uint16Array((input.length + 1) * width);
     const steps = new Int32Array(distance.length);
@@ -7576,6 +8027,7 @@ function compareStudyWritingAnswer(text, english) {
     }
 
     const edits = [];
+    const spellings = new Set();
     for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
         if (groupEdits.has(at)) {
             edits.push(...groupEdits.get(at));
@@ -7583,6 +8035,11 @@ function compareStudyWritingAnswer(text, english) {
         }
         if (steps[at] > 0) continue;
         const token = input[Math.floor(at / width)];
+        const original = book[at % width];
+        if (steps[at] === -(width + 1) && original?.spelling && isStudyWritingNameTypo(token.word, original.word)) {
+            spellings.add(original.spelling);
+            continue;
+        }
         if (steps[at] === -1 && at % width < book.length) {
             const position = token?.start ?? text.length;
             if (!edits.at(-1)?.missing || edits.at(-1).start !== position) {
@@ -7590,7 +8047,7 @@ function compareStudyWritingAnswer(text, english) {
             }
         } else edits.push(token);
     }
-    return {filled: input.length > 0, edits};
+    return {filled: input.length > 0, edits, spellings: [...spellings]};
 }
 
 function syncStudyWritingUnderlines(input) {
@@ -7637,14 +8094,151 @@ function syncStudyWritingViewport() {
 studyWritingViewport?.addEventListener('resize', syncStudyWritingViewport);
 studyWritingViewport?.addEventListener('scroll', syncStudyWritingViewport);
 
-function openStudyWriting(questions, chapter, part) {
-    if (currentAppMode !== 'study' || activeCapture || studyWritingDialog.open) return;
+// Keep unfinished rounds separate from completed statistics and from other accounts.
+function writingDraftKey(chapter, part, reviewGroup) {
+    return 'stackup:writing:v1:' + JSON.stringify([currentUserUid, beginnerCourse, testMode, chapter, part, reviewGroup]);
+}
+
+function readWritingDraft(session,source) {
+    try {
+        const saved = source===undefined ? JSON.parse(localStorage.getItem(session.storageKey)) : source;
+        if (!saved || saved.signature !== session.signature || saved.round !== session.round ||
+            !Number.isInteger(saved.index) || !session.questions[saved.index] ||
+            !Array.isArray(saved.drafts) || !Array.isArray(saved.attempts) ||
+            saved.attempts.length !== session.questions.length ||
+            !saved.attempts.every(a=>a && Number.isInteger(a.errors) && a.errors>=0) ||
+            !saved.drafts.every((row,i)=>row===null || (Array.isArray(row) &&
+                row.length===session.questions[i]?.length && row.every(value=>typeof value==='string')))) return;
+        Object.assign(session,{index:saved.index, drafts:saved.drafts, attempts:saved.attempts, resumed:true});
+    } catch { /* Storage may be disabled. The exercise still works in memory. */ }
+}
+
+const writingTransfers = new Map();
+function writingSyncStatus(session, text) {
+    if (studyWritingSession===session) document.getElementById('writing-sync').textContent=text;
+}
+function writingRevision(data,key) {
+    return data.studyWritingDrafts?.[key]?.version || '';
+}
+function writeDraftCache(s,payload) {
+    try { localStorage.setItem(s.storageKey,JSON.stringify(payload)); }
+    catch { writingSyncStatus(s,'기기 저장 불가'); }
+}
+function flushStudyDraft(s) {
+    if (!s || !s.pending || s.busy || s.uid!==currentUserUid || testMode || s.conflict) return;
+    clearTimeout(s.timer);
+    const payload=s.pending;
+    const parent=s.version;
+    s.busy=true;
+    const send=transactProgress(s.uid,data=>{
+        if (writingRevision(data,s.cloudKey)!==parent ||
+            (data.stackUpHome?.writingPractice?.[s.partKey]?.count||0)!==s.round) return {value:false};
+        return {patch:{studyWritingDrafts:{[s.cloudKey]:{version:payload.id,body:JSON.stringify(payload)}}},value:true};
+    }).then(ok=>{
+        if (!ok) {
+            s.conflict=true;
+            writingSyncStatus(s,'다른 기기에서 변경됨 · 다시 열어 주세요');
+            return;
+        }
+        s.version=payload.id;
+        // A new keystroke can arrive while the previous question is syncing.
+        if (s.local && s.local!==payload) {
+            s.local.parent=s.version;
+            writeDraftCache(s,s.local);
+        }
+        if (s.pending===payload) {
+            s.pending=null;
+            writingSyncStatus(s,s.local===payload?'계정 저장됨':'기기 임시 저장');
+        } else if(s.pending) {
+            s.pending.parent=s.version;
+
+        }
+    }).catch(()=>{
+        writingSyncStatus(s,'동기화 대기 중');
+        if (studyWritingSession===s) s.timer=setTimeout(()=>flushStudyDraft(s),6000);
+    }).finally(()=>{
+        s.busy=false;
+        writingTransfers.delete(s.storageKey);
+        if (s.pending && s.pending!==payload) flushStudyDraft(s);
+    });
+    writingTransfers.set(s.storageKey,send);
+    return send;
+}
+
+async function loadStudyDraft(s) {
+    writingSyncStatus(s,'계정 기록 불러오는 중…');
+    document.getElementById('study-writing-exercise').hidden=true;
+    document.getElementById('study-writing-results').hidden=true;
+    let remote;
+    try {
+        while (writingTransfers.has(s.storageKey)) await writingTransfers.get(s.storageKey);
+        const data=await readProgressDocument(s.uid);
+        if (s!==studyWritingSession || s.uid!==currentUserUid || testMode) return;
+        s.round=data.stackUpHome?.writingPractice?.[s.partKey]?.count||0;
+        s.version=writingRevision(data,s.cloudKey);
+        remote=JSON.parse(data.studyWritingDrafts?.[s.cloudKey]?.body||'null');
+        writingSyncStatus(s,'');
+    } catch { writingSyncStatus(s,'계정 기록 확인 실패 · 다시 열어 주세요'); return; }
+    let local;
+    try { local=JSON.parse(localStorage.getItem(s.storageKey)); } catch {}
+    const useLocal=local && local.round===s.round && local.signature===s.signature &&
+        ((!s.version && !local.parent) || (local.parent===s.version && local.id!==s.version));
+    readWritingDraft(s,useLocal?local:remote);
+    showWritingSession(s);
+    if (useLocal && s.resumed) writingSyncStatus(s,'기기 임시 저장');
+}
+
+function storeWritingDraft(sync=false) {
+    const s=studyWritingSession;
+    if (!s || s.uid!==currentUserUid || !s.uid || s.roundState==='saving' || s.roundState==='saved' || s.conflict) return;
+    const {index,drafts,attempts,signature,round}=s;
+    drafts[index]=Array.from(studyWritingDialog.querySelectorAll('textarea'),input=>input.value);
+    const payload=JSON.parse(JSON.stringify({index,drafts,attempts,signature,round,parent:s.version,id:Date.now()+'-'+Math.random()}));
+    s.local=payload;
+    writeDraftCache(s,payload);
+    if (!s.cloud) return;
+    if (!sync) {writingSyncStatus(s,'기기 임시 저장');return;}
+    s.pending=payload;
+    writingSyncStatus(s,'저장 중…');
+    clearTimeout(s.timer);
+    flushStudyDraft(s);
+}
+window.addEventListener?.('online',()=>flushStudyDraft(studyWritingSession));
+window.addEventListener?.('pagehide',()=>flushStudyDraft(studyWritingSession));
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden) flushStudyDraft(studyWritingSession);});
+
+function clearWritingDraft(session) {
+    try {
+        const data=JSON.parse(localStorage.getItem(session.storageKey));
+        if (data?.round===session.round) localStorage.removeItem(session.storageKey);
+    } catch { /* Completed results remain saved even if storage is unavailable. */ }
+}
+
+function openStudyWriting(questions, chapter, part, review = false, group = 0) {
+    if ((!review && currentAppMode !== 'study') || activeCapture || studyWritingDialog.open || !questions.length) return;
     stopAll();
     const attempts = questions.map(() => ({errors: 0, lastAnswer: null, graded: false, correct: false}));
-    studyWritingSession = {questions, index: 0, drafts: [], attempts, chapter, part, uid: currentUserUid};
-    renderStudyWritingQuestion();
+    const key = partRoundKey({wk:chapter,type:part});
+    const round = missionState.writingPractice?.[key]?.count || 0;
+    const storageKey = writingDraftKey(chapter,part,review ? 'review'+group : 'full');
+    const signature = JSON.stringify(questions.map(q=>[q.cardId,...q.map(line=>line.english)]));
+    studyWritingSession = {questions,index:0,drafts:[],attempts,chapter,part,review,uid:currentUserUid,round,storageKey,signature};
+    const s=studyWritingSession;
+    s.group=group;
+    s.partKey=key;
+    s.cloudKey=key+'_'+(review?'review'+group:'full');
+    s.cloud=!!currentUserUid && !testMode && typeof readProgressDocument==='function';
+    document.getElementById('study-writing-title').textContent=review?'작문 다시 풀기':'직접 작문해보기';
+    writingSyncStatus(s,'');
+    if(s.cloud) loadStudyDraft(s);
+    else { if(currentUserUid) readWritingDraft(s); showWritingSession(s); }
     studyWritingDialog.showModal();
     syncStudyWritingViewport();
+}
+
+function showWritingSession(s) {
+    if(s.resumed) document.getElementById('study-writing-title').textContent='작문 이어 풀기';
+    renderStudyWritingQuestion();
 }
 
 function renderStudyWritingQuestion() {
@@ -7689,10 +8283,12 @@ function renderStudyWritingQuestion() {
     reveal.textContent = '정답 보기';
     reveal.setAttribute('aria-expanded', 'false');
     document.getElementById('study-writing-content').scrollTop = 0;
+    if (studyWritingSession.attempts[index].graded) checkStudyWriting(null,true);
 }
 
 studyWritingDialog.addEventListener('close', () => {
     if (studyWritingDialog.open) return;
+    flushStudyDraft(studyWritingSession);
     studyWritingSession = null;
     studyWritingResize?.disconnect();
     document.getElementById('study-writing-fields').replaceChildren();
@@ -7703,10 +8299,12 @@ studyWritingDialog.addEventListener('close', () => {
 studyWritingDialog.addEventListener('input', event => {
     if (event.target.tagName !== 'TEXTAREA' || !studyWritingSession) return;
     studyWritingSession.attempts[studyWritingSession.index].graded = false;
+    storeWritingDraft();
     renderStudyWritingUnderlines(event.target, []);
     event.target.removeAttribute('aria-invalid');
     const field = event.target.closest('.study-writing-field');
     field.removeAttribute('data-grade');
+    if (!document.getElementById('study-writing-answer').hidden) setStudyWritingAnswerVisible(false);
     const feedbackId = event.target.getAttribute('aria-describedby');
     if (feedbackId) document.getElementById(feedbackId)?.remove();
     event.target.removeAttribute('aria-describedby');
@@ -7719,15 +8317,17 @@ function moveStudyWriting(offset) {
     if (next < 0 || next > questions.length) return;
     drafts[index] = Array.from(studyWritingDialog.querySelectorAll('textarea'), input => input.value);
     if (next === questions.length) {
+        if (!studyWritingSession.attempts.every(a=>a.graded)) storeWritingDraft(true);
         showStudyWritingResults();
         return;
     }
     studyWritingSession.index = next;
     renderStudyWritingQuestion();
+    storeWritingDraft(offset>0);
 }
 
-function checkStudyWriting(event) {
-    event.preventDefault();
+function checkStudyWriting(event, restoring = false) {
+    event?.preventDefault();
     if (!studyWritingSession) return;
     const {questions, index, attempts} = studyWritingSession;
     const lines = questions[index];
@@ -7749,6 +8349,7 @@ function checkStudyWriting(event) {
         let message = !result.filled ? '빈칸에 영어 문장을 써 주세요.'
             : correct ? '맞았어요!' : '빨간 표시를 확인하고 수정한 뒤 다시 채점해 보세요.';
         if (edits.some(edit => edit.missing)) message += '\n연한 빨간 음영은 단어가 빠진 자리예요.';
+        if (result.spellings.length) message += '\n교재 표기 · ' + result.spellings.join(', ');
         const feedback = element('p', 'study-writing-feedback', lines.length > 1 && speaker ? speaker + ' · ' + message : message);
         feedback.id = 'study-writing-feedback-' + lineIndex;
         input.setAttribute('aria-describedby', feedback.id);
@@ -7757,15 +8358,21 @@ function checkStudyWriting(event) {
     });
     document.getElementById('study-writing-feedback').replaceChildren(...messages);
     const attempt = attempts[index];
+    if (restoring) {
+        setStudyWritingAnswerVisible(attempt.correct);
+        return;
+    }
     attempt.graded = filled === lines.length;
     if (attempt.graded) {
         const answer = JSON.stringify(fields.map(field =>
             studyWritingTokens(field.querySelector('textarea').value).map(token => token.word)));
         attempt.correct = matches === lines.length;
+        attempt.firstCorrect ??= attempt.correct;
         if (!attempt.correct && answer !== attempt.lastAnswer) attempt.errors++;
         attempt.lastAnswer = answer;
     }
-    setStudyWritingAnswerVisible(false);
+    setStudyWritingAnswerVisible(attempt.graded && attempt.correct);
+    storeWritingDraft();
 }
 
 function showStudyWritingResults() {
@@ -7773,14 +8380,15 @@ function showStudyWritingResults() {
     const total = attempts.length;
     const graded = attempts.filter(attempt => attempt.graded);
     const correct = graded.filter(attempt => attempt.correct);
-    const first = correct.filter(attempt => attempt.errors === 0).length;
-    const once = correct.filter(attempt => attempt.errors === 1).length;
-    const twice = correct.filter(attempt => attempt.errors === 2).length;
-    const score = (first * 100 + once * 50 + twice * 20) / total;
+    const first = graded.filter(attempt => attempt.firstCorrect).length;
+    const once = correct.filter(attempt => !attempt.firstCorrect && attempt.errors === 1).length;
+    const twice = correct.filter(attempt => !attempt.firstCorrect && attempt.errors === 2).length;
+    const score = Math.round((first * 100 + once * 50 + twice * 20) * 10 / total) / 10;
+    studyWritingSession.result = {score, first, total};
     const zero = graded.length - first - once - twice;
     const results = document.getElementById('study-writing-results');
     document.getElementById('study-writing-exercise').hidden = true;
-    document.getElementById('study-writing-score').textContent = Math.round(score * 10) / 10 + '점';
+    document.getElementById('study-writing-score').textContent = score + '점';
     const count = '첫 시도 정답 ' + first + ' / ' + total;
     document.getElementById('study-writing-score-detail').textContent =
         graded.length === total ? count : count + ' · 미채점 ' + (total - graded.length) + '문제';
@@ -7797,10 +8405,13 @@ function updateStudyWritingRoundStatus(session) {
     const status = document.getElementById('study-writing-round-status');
     const complete = session.attempts.every(attempt => attempt.graded);
     status.textContent = {
-        saving: '회독을 저장하고 있어요.',
-        saved: ROUND_RECORDED_MESSAGE,
-        failed: complete ? '회독을 저장하지 못했어요.' : ''
-    }[session.roundState] || '모든 문제를 채점하면 1회독이 추가돼요.';
+        saving: '작문 기록을 저장하고 있어요.',
+        saved: session.review ? '다시 푼 문장의 첫 시도 결과를 반영했어요.' : ROUND_RECORDED_MESSAGE,
+        failed: complete ? '작문 기록을 저장하지 못했어요.' : ''
+    }[session.roundState] || (session.review ? '선택한 문제를 모두 채점하면 첫 시도 결과가 반영돼요.' : '모든 문제를 채점하면 1회독이 추가돼요.');
+    if (session.reviewingSaved && session.roundState === 'saved') {
+        status.textContent = '복습 결과예요. 처음 저장한 기록은 유지돼요.';
+    }
     document.getElementById('study-writing-round-retry').hidden = session.roundState !== 'failed' || !complete;
     return complete;
 }
@@ -7812,21 +8423,60 @@ async function saveStudyWritingRound() {
     if (!complete || session.roundState === 'saving' || session.roundState === 'saved' || session.uid !== currentUserUid) return;
 
     session.roundState = 'saving';
+    session.reviewingSaved = false;
     updateStudyWritingRoundStatus(session);
     try {
-        const key = partRoundKey({wk: session.chapter, type: session.part});
-        await updateMissionState(state => ({
-            stackUpHome: {rounds: {[key]: nextPartRound(state, key)}}
-        }), {refreshHome:false});
+        const {chapter, part, review, questions, result} = session;
+        const key = partRoundKey({wk: chapter, type: part});
+        const ids = questions.map(lines => lines.cardId);
+        const categories = session.attempts.map(a => a.firstCorrect ? 0 : a.correct ? Math.min(a.errors, 3) : 4);
+        const updatedAt = simulatedNow();
+        const date = kstDay(updatedAt);
+        if(session.cloud) {
+            clearTimeout(session.timer);
+            while(writingTransfers.has(session.storageKey)) await writingTransfers.get(session.storageKey);
+            clearTimeout(session.timer);
+            if (session.uid!==currentUserUid || testMode || session.conflict) throw new Error('계정 기록 충돌');
+        }
+        await updateMissionState((state,data) => {
+            if(session.cloud && writingRevision(data,session.cloudKey)!==session.version) throw new Error('계정 기록 충돌');
+            const previous = state.writingPractice?.[key];
+            if ((previous?.count || 0) !== session.round) throw new Error('이미 완료된 회차예요.');
+            // A My Page set updates only the selected sentences. It does not add a part round.
+            const home={
+                ...studyActivityPatch(state,date,'writing',ids),
+                ...writingSnapshotPatch(state,date,questions,categories,key,review && session.group==='all'?chapter:undefined)
+            };
+            if(!review){
+                const pending=new Map();
+                ids.forEach((id,i)=>{
+                    if(categories[i]) pending.set(id,categories[i]);
+                    else pending.delete(id);
+                });
+                const missed=Array.from(pending,([id,category])=>({id,category}));
+                const breakdown=writingBreakdown(questions,categories);
+                home.rounds={[key]:nextPartRound(state,key)};
+                home.writingPractice={[key]:{chapter,part,...result,breakdown,updatedAt,count:session.round+1,missed}};
+            }
+            return {...(session.cloud && {studyWritingDrafts:{[session.cloudKey]:{version:'done-'+updatedAt,body:null}}}),stackUpHome:home};
+        }, {refreshHome:false});
+        session.pending=null;
         session.roundState = 'saved';
+        writingSyncStatus(session,'');
+        clearWritingDraft(session);
     } catch {
         session.roundState = 'failed';
     }
     if (studyWritingSession === session) updateStudyWritingRoundStatus(session);
+    if (session.roundState === 'saved' && mypageArea.style.display === 'block') {
+        updateMyPageStatisticsUI();
+        renderDailyStudyChart(kstDay());
+    }
 }
 
 function returnToStudyWriting() {
     if (!studyWritingSession) return;
+    studyWritingSession.reviewingSaved = ['saving','saved'].includes(studyWritingSession.roundState);
     renderStudyWritingQuestion();
     document.getElementById('study-writing-progress').focus();
 }
@@ -8047,7 +8697,7 @@ function studyChapterContent(wk, type, includeOverview = true) {
     const section = element('section', 'study-chapter-content');
     section.innerHTML = html;
     if (includeOverview && !document.body.classList.contains('mission-study')) {
-        const questions = studyWritingQuestions(items);
+        const questions = studyWritingQuestions(items, wk);
         if (questions.length) {
             const title = section.querySelector('h2');
             const heading = element('div', 'study-chapter-heading');
@@ -8885,6 +9535,7 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function syncMicButtons() {
+        writingWorkspace?.syncAudio();
         syncProgressRecorder();
         const start = document.getElementById('start-record-btn');
         const stop = document.getElementById('stop-record-btn');
@@ -9256,10 +9907,10 @@ function navigateQuiz(dir, isAuto = false) {
         throw new Error('마이크 입력이 준비되지 않았어요. 녹음을 다시 눌러 주세요.');
     }
 
-    async function beginCapture({ accept, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
+    async function beginCapture({ accept, answer=false, preferM4a = false, regularQuiz = false, includeSpeakerAudio = false }) {
         if (activeCapture) return;
         stopAll();
-        const capture = { uid: currentUserUid, recorder: null, stream: null, started: false, stopping: false };
+        const capture = { answer, uid: currentUserUid, recorder: null, stream: null, started: false, stopping: false };
         activeCapture = capture;
         syncMicButtons();
         const chunks = [];
