@@ -7379,8 +7379,8 @@ function quizEstimatedDuration(item) {
 
 function quizAutoTiming(card) {
     const duration = quizAutoHasAudio(card) ? card.data.end - card.data.start : quizEstimatedDuration(card.data);
-    const seconds = Math.round((duration * autoQuizPace + 3) * 1000) / 1000;
-    return {duration, think:seconds, speak:seconds};
+    const speak = Math.round(duration * autoQuizPace * 1000) / 1000;
+    return {duration, think: speak + 2, speak};
 }
 
 function startQuizAutoStudy(event) {
