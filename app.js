@@ -6148,7 +6148,7 @@ expressionSearchMore.addEventListener('click', () => {
     let cardMemos = {};
     let quizMemoMode = false;
     let memoEditor = null;
-    let autoQuizPace = 1.5;
+    let autoQuizPace = 1.7;
     let autoQuizRepeat = [1, 2, 3].includes(Number(localStorage.getItem(coursePreference('stackup_v2_quiz_repeat'))))
         ? Number(localStorage.getItem(coursePreference('stackup_v2_quiz_repeat'))) : 1;
     // Native media playback remains on one source through listening and response pauses.
@@ -6187,6 +6187,11 @@ expressionSearchMore.addEventListener('click', () => {
         (async () => {
             for (const path of paths) {
                 const response = await fetch(path, {signal:abort.signal});
+                if (!response.ok && !abort.signal.aborted && form.closest('dialog')?.id === 'quiz-auto-dialog' && [404,410].includes(response.status)) {
+                    unavailableQuizAudio.add(path);
+                    status.textContent='없는 음원은 문장 길이에 맞춰 말할 시간을 드려요.';
+                    continue;
+                }
                 if (!response.ok) throw new Error('Audio is unavailable');
                 const decoded = await decoder.decodeAudioData(await response.arrayBuffer());
                 if (abort.signal.aborted) return;
@@ -6480,6 +6485,7 @@ expressionSearchMore.addEventListener('click', () => {
         }) : [];
         jubRewards = data.jubRewards || {};
         loadMissionState(data);
+        rememberWritingDrafts(data);
         progressReady = true;
     }
 
@@ -6758,6 +6764,14 @@ expressionSearchMore.addEventListener('click', () => {
 
     function renderDailyStudyChart(today) {
         const data = dailyStudiedCards(missionState, today, savedJubs);
+        for(const {id,date} of unfinishedWriting(missionState).entries.values()){
+            const row=data.find(d=>d.date===date);
+            if(!row||!id||missionState.studyActivity?.[date]?.byMode?.writing?.includes(id))continue;
+            row.byMode[5]++;
+            row.sentences.add(id);
+            row.tracked=true;
+            row.count=row.sentences.size;
+        }
         const totals = data.filter(day => day.tracked);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
         const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
@@ -7337,6 +7351,7 @@ function toggleAutoQuizMode() {
         renderQuizCard();
         return;
     }
+    unavailableQuizAudio.clear();
     const dialog = document.getElementById('quiz-auto-dialog');
     const form = dialog.querySelector('form');
     form.elements['quiz-auto-repeat'].value = String(autoQuizRepeat);
@@ -7344,21 +7359,35 @@ function toggleAutoQuizMode() {
     prepareContinuousAudio(form, quizPool.map(card => quizAutoHasAudio(card) ? card.audio : ''));
 }
 
+const unavailableQuizAudio = new Set();
 function quizAutoHasAudio({audio, data}) {
-    return Boolean(audio && Number.isFinite(data.start) && Number.isFinite(data.end) && data.end > data.start);
+    return Boolean(audio && !unavailableQuizAudio.has(audio) && Number.isFinite(data.start) && Number.isFinite(data.end) && data.end > data.start);
+}
+
+// Approximate a normal-speed utterance from the English script, including both speakers.
+function quizEstimatedDuration(item) {
+    const text = item.dialogue?.length ? item.dialogue.map(row=>row.eng).join(' ') : sentenceText(item);
+    const words = (text || '').toLowerCase().match(/[a-z]+(?:['’][a-z]+)*|[0-9]+/g) || [];
+    let letters = 0, syllables = 0;
+    for (const word of words) {
+        letters += word.replace(/[^a-z]/g,'').length;
+        const stem = word.replace(/(?:[^aeiouy]e|[bcdfghjklmnpqrsvwxz]ed)$/,'');
+        syllables += Math.max(1,(stem.match(/[aeiouy]+/g)||[]).length);
+    }
+    return 1.3 + letters * 0.035 + syllables * 0.1;
 }
 
 function quizAutoTiming(card) {
-    const duration = quizAutoHasAudio(card)
-        ? card.data.end - card.data.start : Math.max(2, sentenceText(card.data).trim().split(/\s+/).length / 2.5);
-    return {duration, think: Math.min(24, Math.max(5, duration * autoQuizPace + 2))};
+    const duration = quizAutoHasAudio(card) ? card.data.end - card.data.start : quizEstimatedDuration(card.data);
+    const seconds = Math.round((duration * autoQuizPace + 3) * 1000) / 1000;
+    return {duration, think:seconds, speak:seconds};
 }
 
 function startQuizAutoStudy(event) {
     event.preventDefault();
     if (dailyReview || activeCapture || !quizPool.length) return;
     const form = event.currentTarget;
-    autoQuizPace = Number(form.elements['quiz-auto-pace'].value) || 1.5;
+    autoQuizPace = Number(form.elements['quiz-auto-pace'].value) || 1.7;
     autoQuizRepeat = Number(form.elements['quiz-auto-repeat'].value) || 1;
     localStorage.setItem(coursePreference('stackup_v2_quiz_repeat'), autoQuizRepeat);
     const buffers = audioPreparation?.form === form ? audioPreparation.buffers : null;
@@ -7385,16 +7414,16 @@ function startContinuousQuiz(buffers) {
     try {
         const entries = order.map(index => {
             const card = quizPool[index];
-            const {duration, think} = quizAutoTiming(card);
+            const {think, speak} = quizAutoTiming(card);
             const at = track.position;
             track.silence(think * speed);
             const reveal = track.position;
             if (quizAutoHasAudio(card)) {
                 for (let i = 0; i < autoQuizRepeat; i++) {
                     track.audio(card.audio, Math.max(0, card.data.start - 0.15), card.data.end);
-                    track.silence(3 * speed);
+                    track.silence(speak * speed);
                 }
-            } else track.silence(duration + 3 * speed);
+            } else track.silence(speak * speed);
             return {at, index, reveal};
         });
         startContinuousPlayback('quiz', track.blob(), entries, speed, Math.max(0, order.indexOf(currentQuizIndex)));
@@ -7408,7 +7437,7 @@ function startContinuousQuiz(buffers) {
 function runAutoQuizSequence() {
     const card = quizPool[currentQuizIndex];
     if (!isAutoQuizMode || !card) return;
-    const {think, duration} = quizAutoTiming(card);
+    const {think, speak} = quizAutoTiming(card);
     const current = () => isAutoQuizMode && quizPool[currentQuizIndex] === card;
     autoStepTimer1 = setTimeout(() => {
         if (!current()) return;
@@ -7417,7 +7446,7 @@ function runAutoQuizSequence() {
         if (!quizAutoHasAudio(card)) {
             autoStepTimer2 = setTimeout(() => {
                 if (current()) navigateQuiz(1, true);
-            }, 3000 + duration * 1000 / Math.max(0.3, player.playbackRate));
+            }, speak * 1000);
             return;
         }
         let count = 0;
@@ -7429,7 +7458,7 @@ function runAutoQuizSequence() {
                     if (!current()) return;
                     if (count < autoQuizRepeat) repeat();
                     else navigateQuiz(1, true);
-                }, 3000);
+                }, speak * 1000);
             });
         };
         repeat();
@@ -7667,9 +7696,9 @@ function writingSnapshot(state) {
     return {latest,days,set,gaps};
 }
 
-function writingSnapshotPatch(state,date,questions,categories,partKey,fullChapter) {
+function writingSnapshotPatch(state,date,questions,categories,partKey,fullChapter,attempts) {
     const {latest,days,set,gaps} = writingSnapshot(state);
-    questions.forEach((q,i)=>set(date,writingKey(q),categories[i]));
+    questions.forEach((q,i)=>set(attempts?.[i]?.gradedDay||date,writingKey(q),categories[i]));
     const indices = new Map([...latest.keys()].map((key,i)=>[key,i]));
     return {
         writingLegacyGaps:gaps.flatMap(gap=>{
@@ -7762,8 +7791,85 @@ function writingTable(counts) {
     return table;
 }
 
+// Draft results are a display overlay. Never commit unfinished rounds to the completed index.
+let writingAccountCache;
+function writingAccountScope() {
+    return JSON.stringify([currentUserUid,beginnerCourse,testMode]);
+}
+function rememberWritingDrafts(data) {
+    writingAccountCache={scope:writingAccountScope(), drafts:{...data.studyWritingDrafts}};
+}
+function accountWritingDrafts() {
+    if(writingAccountCache?.scope!==writingAccountScope()) rememberWritingDrafts({});
+    return writingAccountCache.drafts;
+}
+function writingCategory(a) {
+    return a.firstCorrect ? 0 : a.correct ? Math.min(a.errors,3) : 4;
+}
+function unfinishedWriting(state) {
+    const entries=new Map(), groups=[];
+    if(!currentUserUid) return {entries,groups};
+    const saved=accountWritingDrafts(), candidates=new Map();
+    for(const [key,record] of Object.entries(saved)) {
+        try {if(record?.body) candidates.set(key,JSON.parse(record.body));} catch {}
+    }
+    const prefix='stackup:writing:v1:';
+    try {
+        for(let i=0;i<localStorage.length;i++){
+            const name=localStorage.key(i);
+            if(!name?.startsWith(prefix+writingAccountScope().slice(0,-1)+',')) continue;
+            try {
+                const [,,,chapter,part,group]=JSON.parse(name.slice(prefix.length));
+                const key=partRoundKey({wk:chapter,type:part})+'_'+group;
+                const local=JSON.parse(localStorage.getItem(name));
+                const remote=saved[key]?.version;
+                if(!remote || local.id===remote || local.parent===remote) candidates.set(key,local);
+            } catch {}
+        }
+    } catch {}
+    for(const [key,draft] of candidates) {
+        const partKey=key.slice(0,key.lastIndexOf('_'));
+        const chapter=partKey.split('_')[0];
+        if(!studyCatalog[chapter] || draft?.round!==(state.writingPractice?.[partKey]?.count||0)) continue;
+        let signature;
+        try {signature=JSON.parse(draft.signature);}catch{continue;}
+        if(!Array.isArray(signature)||!Array.isArray(draft.attempts)||signature.length!==draft.attempts.length)continue;
+        const part=partKey.slice(chapter.length+1);
+        const review=key.slice(partKey.length+1);
+        const sourceParts=part==='writingChapter'?Object.keys(PART_LABELS):[part];
+        const bySignature=new Map();
+        for(const p of sourceParts)for(const q of studyWritingQuestions(partItems(chapter,p),chapter)){
+            bySignature.set(JSON.stringify([q.cardId,...q.map(l=>l.english)]),q);
+        }
+        const questions=signature.map(line=>bySignature.get(JSON.stringify(line)));
+        if(questions.some(q=>!q) || (review==='full' && questions.length!==studyWritingQuestions(partItems(chapter,part),chapter).length))continue;
+        const counts=[0,0,0,0], seen=new Set();
+        draft.attempts.forEach((a,i)=>{
+            if(typeof a?.firstCorrect!=='boolean'||!Array.isArray(signature[i]))return;
+            const [id,...lines]=signature[i];
+            if(!lines.length||!lines.every(x=>typeof x==='string'))return;
+            const wordKey=writingKey(lines.map(english=>({english})));
+            const category=writingCategory(a);
+            if(!seen.has(wordKey))counts[Math.min(3,category)]++;
+            seen.add(wordKey);
+            const time=Number(draft.id?.split('-')[0])||0;
+            if(!entries.has(wordKey)||time>=entries.get(wordKey).time)entries.set(wordKey,{
+                id,category,time,date:a.gradedDay || (time?kstDay(time):kstDay())
+            });
+        });
+        if(seen.size)groups.push({chapter,part,counts,total:signature.length,n:seen.size,review,questions});
+    }
+    return {entries,groups};
+}
+
 function renderStudyWritingHistory() {
     const {latest,days:history,gaps} = writingSnapshot(missionState);
+    const pending=unfinishedWriting(missionState);
+    for(const [key,{date,category}] of pending.entries) {
+        if(!latest.has(key))latest.set(key,category);
+        if(!history.has(date))history.set(date,new Map());
+        if(!history.get(date).has(key))history.get(date).set(key,latest.get(key));
+    }
     const chart = document.getElementById('writing-week');
     const today = kstDay();
     const days = Array.from({length:7},(_,i)=>{
@@ -7801,6 +7907,21 @@ function renderStudyWritingHistory() {
     counts[0]-=unknown;
     counts.push(unknown);
     document.getElementById('writing-totals').replaceChildren(writingTable(counts));
+    const progress=document.getElementById('writing-in-progress');
+    if(progress){
+        progress.hidden=!pending.groups.length;
+        progress.replaceChildren(...pending.groups.map(({chapter,part,counts,total,n,review,questions})=>{
+            const title=beginnerCourse?StackUpBeginner.stepLabel(chapter):'CH '+chapter.padStart(2,'0');
+            const label=PART_LABELS[part] || '복습';
+            const row=element('div','wr-pending');
+            row.append(element('strong','',title+' · '+label+' · 진행 중 '+n+'/'+total),
+                element('span','','첫 시도 '+counts[0]+' · 2차 '+counts[1]+' · 3차 '+counts[2]+' · 오답 '+counts[3]));
+            if(review.startsWith('review')){
+                row.append(missionButton('이어 풀기','cg-grade',()=>openStudyWriting(questions,chapter,part,true,review.slice(6))));
+            }
+            return row;
+        }));
+    }
     const rows=[];
     for(const chapter of Object.keys(studyCatalog).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){
         const unique=new Map();
@@ -7955,11 +8076,806 @@ function compareStudyWritingAnswer(text, english) {
     return best;
 }
 
+/*
+This package was debianized by David Coe <davidc@debian.org>
+on Sun, 15 Jun 2003.
+
+SCOWL (Spell Checker Oriented Word Lists) is a collection of 
+English word lists maintained by Kevin Atkinson 
+<kevina@users.sourceforge.net>
+
+It was downloaded from:
+http://prdownloads.sourceforge.net/wordlist/scowl-5.tar.gz
+
+SF project page:
+http://wordlist.sourceforge.net/
+
+Copyright: (extracted from the SCOWL README file):
+
+The collective work is Copyright 2000-2011 by Kevin Atkinson as well
+as any of the copyrights mentioned below:
+
+  Copyright 2000-2011 by Kevin Atkinson
+
+  Permission to use, copy, modify, distribute and sell these word
+  lists, the associated scripts, the output created from the scripts,
+  and its documentation for any purpose is hereby granted without fee,
+  provided that the above copyright notice appears in all copies and
+  that both that copyright notice and this permission notice appear in
+  supporting documentation. Kevin Atkinson makes no representations
+  about the suitability of this array for any purpose. It is provided
+  "as is" without express or implied warranty.
+
+Alan Beale <biljir@pobox.com> also deserves special credit as he has,
+in addition to providing the 12Dicts package and being a major
+contributor to the ENABLE word list, given me an incredible amount of
+feedback and created a number of special lists (those found in the
+Supplement) in order to help improve the overall quality of SCOWL.
+
+The 10 level includes the 1000 most common English words (according to
+the Moby (TM) Words II [MWords] package), a subset of the 1000 most
+common words on the Internet (again, according to Moby Words II), and
+frequently class 16 from Brian Kelk's "UK English Wordlist
+with Frequency Classification".
+
+The MWords package was explicitly placed in the public domain:
+
+    The Moby lexicon project is complete and has
+    been place into the public domain. Use, sell,
+    rework, excerpt and use in any way on any platform.
+
+    Placing this material on internal or public servers is
+    also encouraged. The compiler is not aware of any
+    export restrictions so freely distribute world-wide.
+
+    You can verify the public domain status by contacting
+
+    Grady Ward
+    3449 Martha Ct.
+    Arcata, CA  95521-4884
+
+    grady@netcom.com
+    grady@northcoast.com
+
+The "UK English Wordlist With Frequency Classification" is also in the
+Public Domain:
+
+  Date: Sat, 08 Jul 2000 20:27:21 +0100
+  From: Brian Kelk <Brian.Kelk@cl.cam.ac.uk>
+
+  > I was wondering what the copyright status of your "UK English
+  > Wordlist With Frequency Classification" word list as it seems to
+  > be lacking any copyright notice.
+
+  There were many many sources in total, but any text marked
+  "copyright" was avoided. Locally-written documentation was one
+  source. An earlier version of the list resided in a filespace called
+  PUBLIC on the University mainframe, because it was considered public
+  domain.
+
+  Date: Tue, 11 Jul 2000 19:31:34 +0100
+
+  > So are you saying your word list is also in the public domain?
+
+  That is the intention.
+
+The 20 level includes frequency classes 7-15 from Brian's word list.
+
+The 35 level includes frequency classes 2-6 and words appearing in at
+least 11 of 12 dictionaries as indicated in the 12Dicts package.  All
+words from the 12Dicts package have had likely inflections added via
+my inflection database.
+
+The 12Dicts package and Supplement is in the Public Domain.
+
+The WordNet database, which was used in the creation of the
+Inflections database, is under the following copyright:
+
+  This software and database is being provided to you, the LICENSEE,
+  by Princeton University under the following license.  By obtaining,
+  using and/or copying this software and database, you agree that you
+  have read, understood, and will comply with these terms and
+  conditions.:
+
+  Permission to use, copy, modify and distribute this software and
+  database and its documentation for any purpose and without fee or
+  royalty is hereby granted, provided that you agree to comply with
+  the following copyright notice and statements, including the
+  disclaimer, and that the same appear on ALL copies of the software,
+  database and documentation, including modifications that you make
+  for internal use or for distribution.
+
+  WordNet 1.6 Copyright 1997 by Princeton University.  All rights
+  reserved.
+
+  THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+  UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+  IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PRINCETON
+  UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES OF MERCHANT-
+  ABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF THE
+  LICENSED SOFTWARE, DATABASE OR DOCUMENTATION WILL NOT INFRINGE ANY
+  THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+  The name of Princeton University or Princeton may not be used in
+  advertising or publicity pertaining to distribution of the software
+  and/or database.  Title to copyright in this software, database and
+  any associated documentation shall at all times remain with
+  Princeton University and LICENSEE agrees to preserve same.
+
+The 40 level includes words from Alan's 3esl list found in version 4.0
+of his 12dicts package.  Like his other stuff the 3esl list is also in the
+public domain.
+
+The 50 level includes Brian's frequency class 1, words words appearing
+in at least 5 of 12 of the dictionaries as indicated in the 12Dicts
+package, and uppercase words in at least 4 of the previous 12
+dictionaries.  A decent number of proper names is also included: The
+top 1000 male, female, and Last names from the 1990 Census report; a
+list of names sent to me by Alan Beale; and a few names that I added
+myself.  Finally a small list of abbreviations not commonly found in
+other word lists is included.
+
+The name files form the Census report is a government document which I
+don't think can be copyrighted.
+
+The file special-jargon.50 uses common.lst and word.lst from the
+"Unofficial Jargon File Word Lists" which is derived from "The Jargon
+File".  All of which is in the Public Domain.  This file also contain
+a few extra UNIX terms which are found in the file "unix-terms" in the
+special/ directory.
+
+The 55 level includes words from Alan's 2of4brif list found in version
+4.0 of his 12dicts package.  Like his other stuff the 2of4brif is also
+in the public domain.
+
+The 60 level includes all words appearing in at least 2 of the 12
+dictionaries as indicated by the 12Dicts package.
+
+The 70 level includes Brian's frequency class 0 and the 74,550 common
+dictionary words from the MWords package.  The common dictionary words,
+like those from the 12Dicts package, have had all likely inflections
+added.  The 70 level also included the 5desk list from version 4.0 of
+the 12Dics package which is the public domain.
+
+The 80 level includes the ENABLE word list, all the lists in the
+ENABLE supplement package (except for ABLE), the "UK Advanced Cryptics
+Dictionary" (UKACD), the list of signature words in from YAWL package,
+and the 10,196 places list from the MWords package.
+
+The ENABLE package, mainted by M\Cooper <thegrendel@theriver.com>,
+is in the Public Domain:
+
+  The ENABLE master word list, WORD.LST, is herewith formally released
+  into the Public Domain. Anyone is free to use it or distribute it in
+  any manner they see fit. No fee or registration is required for its
+  use nor are "contributions" solicited (if you feel you absolutely
+  must contribute something for your own peace of mind, the authors of
+  the ENABLE list ask that you make a donation on their behalf to your
+  favorite charity). This word list is our gift to the Scrabble
+  community, as an alternate to "official" word lists. Game designers
+  may feel free to incorporate the WORD.LST into their games. Please
+  mention the source and credit us as originators of the list. Note
+  that if you, as a game designer, use the WORD.LST in your product,
+  you may still copyright and protect your product, but you may *not*
+  legally copyright or in any way restrict redistribution of the
+  WORD.LST portion of your product. This *may* under law restrict your
+  rights to restrict your users' rights, but that is only fair.
+
+UKACD, by J Ross Beresford <ross@bryson.demon.co.uk>, is under the
+following copyright:
+
+  Copyright (c) J Ross Beresford 1993-1999. All Rights Reserved.
+
+  The following restriction is placed on the use of this publication:
+  if The UK Advanced Cryptics Dictionary is used in a software package
+  or redistributed in any form, the copyright notice must be
+  prominently displayed and the text of this document must be included
+  verbatim.
+
+  There are no other restrictions: I would like to see the list
+  distributed as widely as possible.
+
+The 95 level includes the 354,984 single words, 256,772 compound
+words, 4,946 female names and the 3,897 male names, and 21,986 names
+from the MWords package, ABLE.LST from the ENABLE Supplement, and some
+additional words found in my part-of-speech database that were not
+found anywhere else.
+
+Accent information was taken from UKACD.
+
+My VARCON package was used to create the American, British, and
+Canadian word list. 
+
+Since the original word lists used used in the VARCON package came
+from the Ispell distribution they are under the Ispell copyright:
+
+  Copyright 1993, Geoff Kuenning, Granada Hills, CA
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  3. All modifications to the source code must be clearly marked as
+     such.  Binary redistributions based on modified source code
+     must be clearly marked as modified versions in the documentation
+     and/or other materials provided with the distribution.
+  (clause 4 removed with permission from Geoff Kuenning)
+  5. The name of Geoff Kuenning may not be used to endorse or promote
+     products derived from this software without specific prior
+     written permission.
+
+  THIS SOFTWARE IS PROVIDED BY GEOFF KUENNING AND CONTRIBUTORS ``AS
+  IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+  FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL GEOFF
+  KUENNING OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+  INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+  BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+  LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+  ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+*/
+// Protect real English words one edit away from course vocabulary. Generated offline with en_US.
+const studyWritingProtectedWords = new Set((`aback abbe abele abject abl able abler ably aboard abort abound abridge abs abuses abut academics accent accents
+accept accepts accidents accomplisher accomplishes accounts ace achieve achieved achiever achieves acme acne
+acre actin actinon actins action actions actives acts actually acute additive admire admirer admires admissions
+admixed adown advanced advancer advances advices advise aero aery affect affects affordably affords afoot afresh
+afternoons afters agave age ages agone aground ague ahead ahem ahold aid aide aides aiding aids ail ailing ain
+air aired airing airplanes airports airy ait alack alary alate ale alexia alexias alexin alight alights alike
+alive alk all allays ally aloe alone along alow alps alt alter alto amain amble ambler amen ament america
+american amine among amp amply amps and ane anear anergy anew angary angel anger angers angles animal animas ann
+anna annex anode answerer answers ant ante anted anther anting ants any anythings anyways anywheres apart
+apartments apeak apes apolitical apologize apologized apologizes aport app appearances appends apple applier
+applies apposite appreciate appreciated appreciates apter aptly are area areal areas areca aren arena ares
+argent argued arguer argues aria arias arid aright aril arising ark arks arm aroid around arras arrays arrive
+arrived arrives art articled articles articular arty ascent ash ashed ashing aside asides ask asker askew asleep
+asocial asps ass asses assignment aster astrict ate atmospheres atone atop atria atrip atypical auction auctions
+audios audit aught auks avatars ave aver avid avoids avoir await awaited awaiting awake awaken awakes awaking
+award awards aware awash aweather awhile awoke awoken awry axes axle ayes baas babel babysat babysits bach back
+backed backs bact bade badged badger badges bag bagger bah baht bail bailey bailing bait baited baiting bake
+bakes baking bal bald bale balk balked balking balks ball balled ballet balling balls bally balm ban banc band
+bands bandy bane bang banger banging bangs bani bank banks bans bant banting baps barbecued barbecues bard bards
+bare bared barge baring bark barking barm barmy barn barre barrow barry bars base bases bash bashing basis bask
+basked basking basks bass basses bast baste basted bat batch batched batching bate bated bates bath bathe bather
+bathrooms baths bating bats batt batter batters battle bawl baying bays beach beaching bead beaded beading beady
+beak beaks beam bean beaning beans bear beard bearing bears beast beat beaten beater beating because beck becket
+become bedding bee beech beef beefs been beep beeping beeps beer beers beery bees beet beets beeves beginners
+beginnings begs behinds being beings belay belays belch belga believe believed believer believes bell bella
+belle belled belling bells belly belt ben bename bench bend bended bending bends benny bent bequests berm berry
+beset besot best besting bests bet beta beth bets better betters betting bettor beverage beys bhang bialy bibl
+bice bicker bidden bidding bide bides biding bids bier biers bight bights bike biked biker bikers bikes biking
+bile bilk bilks bill billed bills billy binal bind binder binds bine bines binger bingle biog biol bird birl
+birls birrs birthdays bises bister bit bite biter bites bits bitt bitter bittersweets bitting bize black blacken
+blacker blackouts blacks blag blags bland blank blanked blanking blast blat blate bldg bleach bleak blear bleep
+bleeping blend bless blew blight blights blinding blinds bling blini blink blk bloat bloating blob bloc block
+blocked blocks blocky blocs blogs bloke blond bloods bloody bloom bloop blot blow blu blued bluer blues bluet
+bluey blur blush blushed blushes boa boar boards boars boart boas boast boaster boat boats bobbies bobby bobs
+bock bode boded bodge boding bods body bog boga boggle bogs boil boinking bold bolder bole boll bolls bolo bolt
+bonce bond bonds bone boned bones bong bongs boning bonk bonked bonks bonne bonnier bonny boo boob boobed boobs
+booby boodle booed booing book booked bookend booking books bookstores boom boomed booms boon boons boor boors
+boos boost boot booted booth boots booty boozed bops bor bora border bordered bordering bore borer bores borg
+boring borne boron borrows bort bosh bosk bossy bot botch botcher botel both bother bothers bothy bots bott
+bottled bottler bottles bough boughs bought bound bounds bounty bourse bouse bouses bout bovid bow bowed bowel
+bower bowing bowls bows boxed boxing boyfriends boys brace brach brad brags braid brain brained braining brains
+braising brake braking bran brands brandy brant brash brat brave braving braw breach breaching bread breading
+breads break breakfasts breaking breakings breaks bream breams breath breathed breather breathes breathings
+breaths breathy bred bree breeks breeze brent brew bricky bride bridge bridged bridges bridle brig bright brigs
+brill brills brine bring brings brink brinks briny broad brock broken broker brood brook brooked brooks broom
+brose broth brothel brothels brother brothers brought brow brush brushed brushes brushy buck bucked bucker
+buckets bucks budge budged budges budgets bugger buggers buggy bugs buhl build buildings builds built bul bulb
+bulk bulks bulky bull bulla bulls bully bum bumbler bumf bummed bummer bumped bumper bumph bumpkin bumps bumpy
+bums bunch bung bunk bunny bunting buoy buoying burgee burger burgers burgess burgher burghers burier burl burn
+burned burner burners burns burp burped burrow burry burton bury burying bus busby bused bush bushed bushes
+bushiness bushy busies busing busk busks buss busses bust busts busty busying busyness but butter buttery
+butting buttons buy buys byes byte cabins cable cabled cabs caching cad cade cadge cadre cads cafe cafes
+cafeterias caff caffs cage cages cain caird cake caked cakes caking caky cal calf calk calked calking calks call
+calla caller calling calls calm calmed calved calx cam camber came camel cameo camp campo camps campy cams
+canceled canceler cancelled cancels cancer candle cane canes canna canny cans canst cant canted cantering
+canting cants canty cap cape capering capes capping caps captious car cara carat carbs card carder cardie cards
+care cared careen careers carer cares caret carina cark carking carks carl carny carp carper carping carps
+carpus carriage carried carrier carries carry cars carse cart carte carter carts carve carver carving casa case
+cased cases cash cashing cask casks cast caste caster casts cat catalo catalogs catch catching catchings catchy
+cate cater caterings caters cation cations cattery caught caul caus cause cautions cave caved caver caves caving
+caws cays cease cede celebrated celebrates cell cella celled cello cells celt cent cental centaury cere
+cerebrate ceric cero cess cession cha chad chafe chafes chain chair chairs challenged challenger challenges cham
+champ champing chance chanced chancel chances chancing chancre chancy change changed changer changers changes
+changing channels chant chanted chanter chanters chanting chap chape chapiter chapiters chappy chapter chapters
+char chard chare charge charged charger chargers charges charging charier charlies charmed charmer charnel charr
+charred chart charted charter charters chase chasses chaster chat chats chatter chatters chaw cheapen cheapo
+cheat cheater check checks checky cheek cheeks cheep cheeper chelating chem chi chic chick chickens chicks chide
+chiding childe childhoods chili chill chin china chine chines ching chink chinking chinks chino chins chip chis
+chit chock chocks choice choicer choices choicest choir choke chokes choking chon chook choose chooser chooses
+choosy chop chopping chords chore chorea chorus chose chosen chough chow chowed chows chrism chub chuck chucks
+chunk chunky chunter churchy chute cicely cigarette cinder cine cire cist cit cite cites cither clack clacked
+clad clamp clamping clams clan clanged clanging clans claps clash clashes clasp clasps class classed classics
+classis classist classrooms classy clastic clauses clave claws clay clays clean cleanings cleanly cleans
+cleansing clear clearing clears cleat cleave cleaving cleft clement clew cline clinking cloches clock clocked
+clocks clod clog clone cloned clones cloning clos close closed closer closers closes closest closet closets
+closing closings clothe clothed cloths clove clover cloves cloyed cloying clubs cluck clue clunks coact coal
+coaming coarse coast coasted coasters coasts coat coati coats coax cobber coca cock cocked cocking cocktail coco
+cod coda code coded coder codes codex coding cods cody coed coffees coffer coffle cogs cohering coho coil coin
+coined coiner coining coke coking col cola cold colds cole coli coll collage collars collects colleges collet
+colon colors cols colt colter colts coly com coma comas comb combe combing combo come comer comes comet
+comfortably comforts comings comm comma commend comments commons communicated communicates commuter commuters
+como comp compare comparer compares compered competed comping complains complaint complected complete completer
+completes compo compony comport compute computed computer computers computes conceit concent concept concern
+concerto concerts conditions cone cones confect confected confidant confider confuting cong conger
+congratulation coning conk conking connects cons consent considers const constr cont contacts contain contend
+content contents contest context contexts continua continued continuer continues continuo contract control
+controls contusing convect convected conveniences convent conversation conversations convert cony coo cooing
+cook cooked cooking cookout cooks cool cooling cools coom coon coop cooping coos coot coots cop copay cope coped
+coper coping cops copular copy cord corder cords core cored corer cores coring cork corked corker corking corks
+corm corn cornea corned cornel corners cornet cornier corning coroner corrie corse cos coset cosh coss cost
+costa coste costly costs cot cote cotes coth cots cotter couch couching cough coughings could couldn coulter
+count counted counters counties country countrysides countrywide counts county coup coursed courser courses
+court courter courts cousins couth cove coven cover coverall coverings covers covert coves covet coveting covey
+covin cowards cower cowering cowing cowl coworker coworkers coxa coxing coy coyer coze cozy crab crack cracker
+crake cram cramp cramping crane craning crank crape crapy crash crass cratch crate cratering crating craved
+craven craves cravings craw cray craze crazing creak creaking creaks cream creaming creams creamy creating creep
+creeps crepey cress crest cresting crew cried criticisms crook crooking crores cross croup crow crowed crowing
+crowned crude crump crush crushed crushes crust crustal crusted crying cryings crystals cts cub cube cue cuke
+cull culled cully cultured cultures cumber cunning cunt cunts curch curd curds curdy cure curing curious curly
+curry curse curt curvy customer customers cut cutch cuter cutey cutie cuties cuts cutting cyma cyme cyst cysts
+dabs dace daces dads dafter dagger dags dahs daily dais daisy dak daks dale dales dally dame dames damp damping
+dams dance danced dancer dancers dances dander dandle dandy dang danged danger dangers danging dangler dank
+danker dare dares darg daring dark darky darn dart darting dash dashes dashing dat data datasets datcha date
+dated dater daters dates dateset dating dato daw dawn daws day days daze dazes dazing dded dding dead deader
+deadlines deaf deal dealing dealings deals dealt dean deans dear dearest dearly dears dearth deaths debase
+debated debater debates decade decal decay decays deceive decently decide decided decider decides decile
+decision decisions deck decl decode decoded decoding decrees dedal deduce deed deeded deeding deem deemed deems
+deep deeps deer defend defending defends deflected deflection deft degree degression deices deicide deil del
+delate delay delays deliver delivers dell dells dene dent dental dentally dented depend depends deport
+depressions dept depth derail derails deride derided deriding derision derive deriving derry descriptions desert
+deserts deserved deserves desisted dessert desserts destroy detail details detain detains determine determiner
+determines device devil devin devises devoices dews dhow dhows diabetics dial dialing dialogues diary dice diced
+dicing dick dicker dict dicta did diddle dido die died dies diet diets difficulty digger dight digs dike diked
+dikes diking dilates dill dills dilly dime dimes dimple din dine dined diner diners ding dinging dingle dining
+dink dinker dinned dinner dinners dint dips dire directer direction dirk dirt dis disable disables disc discard
+discoed discoid discords discounts discusses dish dished dishy disk dismount displays dissed dissert disses
+dissing dist distanced distances dit dither dive dived diver dives divide divided dividers divides divine
+diviner diving divorce divorced divorcee divorces dobby dobs dock docked docs doctors documents doe doer doers
+does doesn dog doge doges dogs doing doings dol dole doles doling dollar dolor dols dome domes doming don dona
+done donee dong donga dongs donna donne donor dons doodle doom doors dope doped dopes doping dor dork dorks dorm
+dos dose doses dosh dosing doss dost dote dotes doth doting dots dotter dottle dough dour douse douses dove
+doves dow dower down downs downy doze dozes dozing drab drafting drag drain drainer draining drains dram drama
+drams drank draping drat drawings drawl drawling drawn draws dray drays dread dreading dreads dream dreams
+dreamy drear dree dreg dregs drench dres dress dressed dresser dressers dressy drew dri dried dries drink
+drinkings drinks drip dripped drips drive drivel driven driver drives driving drivings droller drone dross
+drought drove drover droves droving drown drunk drunks drying drys dual duality duck ducks ducky dude duding
+dues duet dulia dull dully duly dumber dump dumped dunce dune dung dunk dunner dunning duper duping duppy duress
+dust dwell dyed dyes dying dyne each ear earing earl earless earls earn earned earning ears earths earthy ease
+easing east easting eat eater eaters eating eatings eats eave eaves edit eds educe eek eel eels effect effects
+efforts eft egg egos egret eide eight eights either ekes eking elan elapse elapses elate elater elating eld
+elect elected election elements elevators elfish ell ells els elver emails embarrasses ember emergence emery
+emission emit employee employers end endings ends endued enduing endz engin engined engines english englist
+enjoyer enjoys enlist enow ens ensure entranced entrances entrees environments envoy enwind epic epics epilates
+equality ere ergs eric erode erotic errors erst especial esse est estate estates estop estrange eta etch ether
+ethics ethnic eve even evenings evens event eventing events ever evert every eves ewer ewes exampled examples
+exams exc exception excepts excerpt exch exchange exchanged exchanger exchangers exchanges excise excised
+excises excising excite exciter excites excuse excused excuser excuses execs exercise exercised exerciser
+exercises exes exist exited exiting exits exorcise exorcised exorcising exotica exotics expander expanses
+expansive expects expedience expediences expend expended expense experience experienced experiences expert
+expire expires explains explanations exploded explore explorer explores expression exsect ext extends extensive
+extent extras extroverts eyas eye eyed eyer eyes fable fac faced facer faces facet fact faction factions
+factually fade fadge fag fags fail failing failings fain fair fairing fairy fake fakes faking fall faller
+falling fallow fallowed falser falsie falter fame familial familiars fancy fandom fane fang fanny farce fard
+fare fared farina farm fart farther fash fashions fast fasted fasts fat fate fated fates fath fathers fating
+fatling fats fatter faugh faults faulty fave faves favorites favors faxed faxes faxing fays faze feal fear
+fearing fears feast feat feather feck fed fee feed feeding feedings feeds feel feeling feelings feels feer fees
+feet feeze fel fell fella felled felling fellow fells felly felt felts females fend fended fending fends fennel
+fenny ferry fess fest feta feted fetter fetters fettle feud feuding fever fevers few fewer ficus fid fiddle
+fidge fie fiend fiends fife fifes fifteens fifteenths fifth fifths fifty fight fights figured figurer figures
+fila file filed filer filers files filet filing fill filled filler filling fills filly film films filo fils
+filses filters filth fin finale finals find finder finds fine fined finer fines finfish finger finial fining
+finis finisher finishes fink finny fino fins fire fired firer fires firing firm firmed firs firsts firth fish
+fishes fission fist fitter fitting five fiver fives fixed fixer fixes fixings fjeld flab flack flag flags
+flailing flak flake flam flan flank flans flap flaps flat flats flavor flaw flaws flax flay flayer flaying flays
+flea fled flee flees flesh flews flex flexibly flexile fley flied flier fliers flies fliest flight flights
+flighty fling flips flits flock flocked flocks floes flog flogs flong flood floods floors flor flour flouting
+flow flowing flt flub flue flues fluor foal foam focal focuses foes fogs foiling foin fold folder folds foll
+follow follower follows folly foment fond fonder font foo food foods fool fools foot foots footy for fora forb
+ford fords fore foreheads foreigner forgat forge forged forger forges forget forgets forgo forgot fork forked
+forking forks form formal formally forme forms formulae formulas fort forth forum forwards fou fought foul
+foully found founds fount fountains founts four fours fowl foxed foxing frack frae frag frags franc franklins
+franks frauds fray freak freaking freaks freaky free freed freer frees freeways freezer freezes fremd frena
+frend frendz freq fret friday fridays fridge fridges fried friend friends fries frieze fright frighting frill
+fringe fro froe frog from frond frons fronts frosh frost frow froward frump frustrate frustrater frustrates
+frying fuck fucks fucus fuel fueling fuels fuggy full fulling fulls fully fumbler functions fund funk funky
+funny fur furl furn furry fused fuses fusing futility futures gab gable gabs gad gaggle gags gain gainer gaining
+gains gait gaited gal gale gales gall galled galling gam gamb game gamed gamer gamers games gamest gamp gamps
+gamy gang ganger ganging gape gapes gappy garb gars garth gases gash gashing gassed gasses gate gated gater
+gates gather gating gats gave gavel gays gaze gazes gean geans gear gearing gears geed geeing geek geeks gees
+geld gelled gelling gels gems gene geneal genera generals gens gent gentries gents genu geod georgic germ gest
+get gets getter ghat gibe gibes gibing gid gie gift gifts giggled giggler giggles giggly gill gilled gills gilt
+gilts ginger gird girds girl girlfriends girls girly giro giros girt girts gist git gite gites gits give given
+givens giver givers gives giving givings glace glaces glad glade glads glam gland glans glass glasses glassy
+glean gleaning glisten glistened glistening gloating gloss glove gloves glow glowing glue goa goad goals goat
+gobs god gods goer goers goes goffer goggle going goings gold gone goner gong gongs gonk goo good goods goody
+goof gook gooks goon goop goose goral gore gored gores gorget goring gorse gosh goth gown goys grab grabs grace
+graced graceful graces grad grade graded grader grades grads grain grained grains gram grammars gran grand
+grandma grandmothers grandpas grange grans grape grass grate grating grave gravel graveled graveling graving
+gray graze great greats gree greed greens greeny greet grep greps grew grid gride grids grift grig grim grin
+grind grins grip gripe gripes gripped grit grits gro groat grocer grocers grog grogram grograms grok groom
+groping grot ground grounds groups grout grove grow growings growl growling grown grows grub grue grump guck
+gucks guesser guesses guest guested guests guggle guild guilt guitars gules gull gully gums gunk gunning gunny
+guns guppy gush gust guts gutting guvs guy guying gyve gyves gyving haaf haar habit hack hacked hackie had hade
+hades hadn hae hag hags haik hail hailed hailer hailing hair haircuts hairs hairstyles hairy hajes hake hakes
+halal hale haled hales half haling hall halls halm halo halt halted halve halving hame hames han hance hand
+handing handled handler handles handy hang hanged hanger hanging hangings hangs hani hank hanks haply happens
+hapten hard harden hardier hards hardy hare hared hares haring hark harking harl harm harmer harp harper harpy
+harried harry hart has hash hashing hasn hasp hast haste hasted hastes hat hatch hatched hatching hate hated
+hater haters hates hath hating hatred hats hatted hatter haugh haul haunting have haven havens haver haves hawed
+hawing hayed haying hays haze hazed hazes hazing hazy head headaches headachy headed header headers headier
+headily heading headings headline heads heady heal healed healer healing healings health healths healthy heap
+heaped heaping heaps hear heard hearer hearing hearings hears heart hearth hearts hearty heat heated heater
+heath heathen heather heathers heathery heathy heating heats heave heaved heaven heaver heaving heck hed heder
+heed heeded heeding heel heeling heels heft height heir hek hel held hell hello hellos hells helm helms helot
+help helper helpings helps helpt hem heme hemp hen hent hep her herb herd herded herder herding here heres herl
+herm hern hero heron herp herring hers hest hewer hews hexad hey hick hid hide hided hider hides hiding hidings
+hie hied hieing hies higgle highers highs hight hike hiked hiker hikes hiking hill hills hilly hilt hin hind
+hinder hinds hing hinging hings hinny hins hinter hinting hints hippy hips hire hired hirer hires hiring his
+hiss hissed hisses hissing hist hit hither hitter hitting hive hived hives hiving hoar hoard hoarder hoars
+hobbits hobbles hobby hock hocked hocus hod hodden hoe hoed hoer hoers hoes hog hogs hoke hoked hoking hold
+holder holds hole holed holiday holidays holler hollow hollowed holm holp hols holt holy home homed homer homes
+hometowns homey homing homo hon hone honed hones honesty honey hong honk hons hood hoods hook hooked hooking
+hooks hooped hoot hooter hooting hop hope hoped hopes hopped hopping hops hor horme horn horribly horrors horse
+horses horst hort hose hosed hoses hosing hospitals host hostel hosts hotels hotted hough hound hounds hour
+houri houris hours house housed housel houses hove hovel hover hovering how howl hows hubbies hubby hue hug
+huger hugs hulk hull humbler humidify humiliated humiliates humility hummer humor hump humped hun hunch hundreds
+hung hunk hunks hunt hurl hurry hurst hurting hurts husbands hush hut hwan hwen hwer hydrate hydrates hype hyped
+ice iconic ideal ideas idem identity ides idols ids ign ilea ilk ill illegals ills imagine imagined imagines
+imaging imine impressions improve improved improvements improver improves inane inaugurate inaugurates incest
+incite inciting inconvenienced inconveniences inconveniency increase increases incredibly ind indef indic indie
+indite inditing inf info ing ingle ingoing init injure inland inlet inline inly inner insaner insider insides
+insp instructions insure int intake intent inter interjection interrupts intersections interviews inti into intr
+intro intros introverts invited invitee invites ionic ipa ipark iphone irade ire irenic islands issue issued
+issuer issuers ital items jabs jack jacked jackets jade jades jags jailing jails jakes jambs james jampan jams
+jane japans japes jarl jars jays jazzy jealousy jean jeans jeep jeeps jeer jeers jehu jell jelled jelling jello
+jells jelly jennies jerry jess jest jesting jests jets jetting jigger jiggle jill jingle jink jive jived jiver
+jives jiving jobber jock joggle jogs john joiner joins joint jointed jointing joke joked joker jokes jokey jook
+josh joss jotter journeys joust jowl joying jube juju juke jul jump jumped jumper jun junction june junk junks
+jury jus just jut jute juts jutting kail kain kale kali kalong kame karaokes kart keas keck keef keek keel
+keeling keels keen keening keens keep keeps kegs kelly kelp kelt kelvin kenned kennels kens kent kep kepi kernel
+kero kerry kettle kevin key khan khat kiang kick kicked kickers kickier kid kids kike kikes kill killer kills
+kilned kilted kilter kin kina kind kinda kinder kinds kine king kings kink kino kiosks kip kipping kips kish
+kiss kissed kisses kissing kist kitchens kite kith kits kitting kittle klong knack knacks knee kneed knew
+knicker knight knights knit knits knob knobs knockings knop knot knots know known knows koans kolo kong kook
+kooks korea korean koreans korma koto kraits kri kuna kyles labels labs lace lacer laces lack lacked lacy lad
+lade lads lady lag lager lags laid lain lair lake laker lakes lakh laky lame lamely lamer lames lamp lance
+lancer lancing land lands lane lang langrage languages lank lanner lapel lapsed laptops lar lard larder lards
+lardy lark larking lase laser lash lashing lasing lass lasses last lasted lasts lat latch latched latching late
+lated later laterally latex lath lathe lather lati latke lats latte latten latter lattes laugher laughs launch
+laurel lave laved laver laves laving lawyers laxer lay layer laying lays laze lazy lea leach leacher leaching
+lead leaded leader leading leads leaf leafing leak leaking leal lean leaned leaning leans leap leaping leapt
+learner learns leas lease leash leasing least leather leaved leaven leaver leaves leavings lect lection led leek
+leeks leer leers lees leet lefter leftover lefts lefty leg leges legs leis leks lemonades lend lending lends
+lengths lengthy lens lent les lesion less lessen lessons lessor lest let lets letter letters letting levator
+lever leverages levin lewd lexis leys liard liars libel liberally lice lick licked licker lids lie lied lief
+lien liens lies lieu life lifer lift lifts light lighting lights ligure like liked liken likens liker likes
+likest liking lilt lime limed limes liming limiter limned lin line lined linen liner lines ling linger lining
+link linked linking linn lino lint linted linter liny lips lira lire lis lisp list listed listee listel listener
+listens lister lists lit lite liter lith lither litter litters littler live lived liven livens liver livers
+lives livest livid living livings livre load loads loaf loafs loam loams loan loaves lobber lobbies lobby lobe
+lobes locale locals loci lock locked locker locket locking lockout locks loco locus lode lodes lodger loess loft
+log loge loges logger logs loin loins loller loment lone loner long longe longed longs loo look looked looker
+looking lookouts looks loom loomed looming looms loon loons loop looped looping loops loos loose loosed loosen
+looser looses loosing loot looted looting loots lope loped loper lopes loping lord lordly lords lore lorn lorry
+lose losel loser losers loses losing losings loss lost lot lots loud lough lounger loup lour lours louse louses
+lousing lout love loved lovely lover lovers loves lovey loveys loving low lower lowing lowly loyal luce luck
+lucked lucks lucky lues luge lugs lull lumber lump lumped lune lung lunger lunk lurch lure luring lurk lush lust
+lute lying lynch lyse lyssa mace maces mach machined machines macing mad made mads mage mages mags mai maid mail
+mailing maim main mains majors make maker makers makes makeups making makings mako makos male males mall mallet
+malls malm malt mams man mana manage managed managers manages mane manes mange manger mangy manhattans manic
+manky manly manna manor mans mar mara marc march mare mares marg maria marina mark marked marker markers market
+markets marking marl marly marred marriages marrieds marries marry mars mart marts mas masc mash mashing masked
+masking masks mass massage massages massed masses massing mast masted master mastery mat match matcha matched
+matching mate mated mater maters mates math matier matin mating mats matte matted matters mattes maul maun maven
+maxes maxi maxing may maybes mayor maze mazes mazy mead meal meals mealy mean meanie meanings means meant meany
+meas meat meats mech medal meddle medial median medias medic meed meek meekly meet meeting meetings meets mega
+megs mel melange melanic melanin melanite meld melisma melt melting melts memoried memorizes mems men mend
+mended mending mends mene menial menially mensal ment mentors menu menus mercy mere merry mesa mesic mess
+message messaged messages messed messing messuage messuages met metal mete meth methods meting mettle mewl mews
+mice mick mickey mid midden middles midi midnights mien might mights mighty mike miked mikes miking mil mild
+mile miler milers miles milf milfs milks milky mill millage milled mills milo milos mils milt milter milts mim
+mime mimes mimic min mince mind minder minds mine mined miner mines mingle mini mink minke mint minter minuet
+minuets minus minuses minute minuted minuter minutes minutest minx mire mired mires miring mirk miscount misled
+misplay miss missed missend misses missions mist mistake mistaken mistaker mistakes misted mister misting
+misused misusing mite mites mither mixed mixes mixing mize mkay moan moaning moans moas moat mobs mock mocked
+mod modal mode models modem modes mods moggy moire moist moistly moke mokes mold molder mole moles moll mols
+molt mom momenta moments monday mondays moneys mong monger monies monkey monte montes month months moo mood
+moods moody mooed mooing moon mooning moor moos moose moot mope moped mopey moping mops mora more morel mores
+morgen morn mornings morrow morse mort mos mosey mosh moss most mosu mot mote motel motes moth mother mothers
+moths motivate motivates mots mottle moue mound mounds mount mountain mountainy mounter mounts mourning mouse
+mouses mouth mouths mouthy move moved mover moves movie movies mowed mower mowing mows moxie much muck mucks
+mucky muddle mulch mules mull multure mumbler mummer mump munch mung murders mure mus muse mused muses museum
+museums mush musicale musicals musics musing musk muss mussed mussing must musth musts musty mut mute muts mutt
+mutter mutton myall mystery mystory myth nabs nacre nactually nae nags nail nailing naira name named namer names
+nance nankin nanny nape napes napkins nappy nara narc nard nards nare naren nares naris nark naround nary natch
+nates natter naught naut nave navel naves nays nbecause ndo neap near nearing nearly nears neat neaten neatest
+neath nebs neck necklaced necklaces necks nee need needing needled needs needy negatived negatives neighbor
+neither nek nekst nelly neon neper nerd ness nest nesting net nether netiquette nets netter netters netting
+nettle nettled neut never new newer newsy newt newts next nfollow ngood nhow nice nicer nicety niche nick nicked
+nicker nickle nicks nide niece nifty nigger niggle nigh nigher night nights nina nine nines ninja ninny nipa
+nips nit nitro nits nixed nixing njust nme nnice nno nobby nock nocked nocking nod noddle node nodes nodi nods
+noel noes nogs nohow noised noises noisy nokay nolo noma non nonce none nones nonet noodled noodles nook nooks
+noon noose nope norm normalcy normals north northing nose noses nosh noshing nosing not notching note notebooks
+noted notes nothings notice noticed notices noting nouses novels novice now noway nowhere nowise npretty nreally
+nrelax nright nsorry nstop nsure ntake nthanks nthat nthere nude nuder null nulls numbed numbers nut nutting
+nwait nwelcome nwhat nwhere nwow nyeah nyep nyes oaken oars oases oast oasts oat oaten oath oats objects objet
+obtect occident ocher ochers odder ode odea odes odor ofay offed offender offers officer offices offsets ogive
+ogives oily oka okas okay okays oke old older ole oles olive olives omber omen omens omer omission oms one
+onside onto onus ope oped open openings opens operations opes opic opining opinions opposites optic orang orange
+oranges orangs orangy orating ord orderer orderings orders ore oread ores organ organized organizer organizes
+origan originals origins orle oses other others otic otter otters ouch ought ounce our ours ourself oust
+outdoing outgoings outline outlined outlives outride outsider outsides outsize outskirt oven ovens over overalls
+overs overt overtimes overtire overviews ovoid owes owl own oxen oyer ozone pace paced paces pacing pack
+packaged packager packages packed packer packet packing packs pact paction pacts pacy pad pads page paged pager
+pagers pages paging paid paige pail pain pained paining pains paint paints pair pairs pal palace palaces palate
+palates pale pales paling pall palled pallet palling pally palmer pals paly pan panada pane paned panels panes
+pang pangs panics panne panning pans pant panted panting panto pantos pants pappy paps papular par para
+paragraphs paras pard pardners pare parent pares paries paring parish parity park parka parked parkin parks
+parky parotid parr parried parring parrs parry pars parsed parses parsing parson part parted participated
+participates particle particulars partied parting partly partner parts party parvis pas pase pash pasha pass
+passe passed passel passels passer passers passes passible passports passus passwords past pasta pastas paste
+pasted pastern pastes pasts pasty pat patch patched patching pate paten patent patents pates path patient
+patients pats patten patter patterns patters patting patty paul paused pauses pave paved paves pavid paving
+pavis pawing pawl paws paxes pay payer paying pays payt peace peaces peach peak peaking peal pealing pean peans
+pear pearlier pearly pears peart peat peck pecked peed peeing peek peeks peel peeling peelings peels peen peep
+peeping peeps peer peers pees peeve peeved pegs pelt pen pend pended pending pends penguins pennis penny pens
+pent peopled peoples peppy percents percept pere perfecta perfecto perfects peris perk perking perm permissions
+perpend perron perry persona personably personae personals personalty personas persons pert pes pest pets petter
+petting petty pews phage phages phat phis phon phone phoned phones phonies phonography phons phony phot photo
+photog photograph photographs photom photon photons photos phots phytography pianos piazza pic pica pice pick
+picked picker picket pickets pickled picks picky picnics pics picture pictured pictures piddle pied pierce pies
+piet pigs pike piked pikes piking pile piles pill pillage pilled pills pimple pine pined ping pinging pinion
+pink pinked pinny pins pint pinto pints pips pirates pis pish piso piss pissed pisser pissers pisses pissing
+pistes pith pities pits pitting pity pizz pizzas place placed placer placers places placet placing plage plages
+plaice plaices plaid plain plainer plains plan plane planed planer planes planet planing plank planking planks
+planned planners plannings plans plant planter planting plants plat plate plated platen plater plates plating
+plats platy play playa played players playing playings plays plead pleas pleased pleases plies plight plights
+ploce plow plower plowing ploy pluck plucky plush ply plying pock pocked podcast poet point points pointy poise
+poke poker poking polder pole poler police policed polices policy polite polity polled pollens poller polo pome
+poms ponce pond ponder pone pones pong pongs pood poodle poods pool poon poor pope poplar poppy pore pored porer
+pores poring pork porn port porting ports pos pose poser posh posing posit positions positives positron poss
+posses possibles possibly post posts posy pot pother pothers pots potter potting pottle pouch pound pounds pour
+pours pout powder power powers practicals practice practiced practicer practices praising prank prat prate
+prating pray prayer praying pre preach prebend precess pred preen pref prefect prefer prefers prem premise
+premised preoccupies prep prepare preparer prepares prepaying prepend preps pres presa presentations presents
+preservation preserved preset presidents press presses pret pretend pretends pretty prevent previewed previews
+previous prey preys price priced prices pricey prick pricked pricks pride prides pried pries primacy prime
+primes prince princes prink prinking prinks print prints prioritized prioritizes prize prizes probable problem
+problems processional processor prod profess professionals professors program programs prohibits projected
+projects prole prom promise promised promisee promiser promises promotions prone prong pronunciations propend
+pros protect protested provably prove prow prowess prs prude prying psid psis psst pubic puck pucks pul pules
+pull pulpy pump pumped pumpkins punch pung punishes punk punning punting punts purchased purchaser purchases
+pure purger purgers purposed purposes purse pursued pursuer pursues pus push pushy puss pusses puttying pyres
+quack qualification qualify question questions quid quiet quieting quiets quilt quilting quin quine quint quinte
+quip quire quirk quirt quit quite quits quiz quoit quot quote race racing rack racked racket rad rafter rafting
+rage rages raging rags raid raiding raids rail railing rails rain rained raining rains rainy raisin raising
+raisings raisins rake rakes raking rale rales rall rally ramp ramping ran rance rand randoms randy ranee rang
+range ranged ranger ranges ranging rangy rank ransom rant ranted ranting rants raping rappen rare raring rash
+ratan rate rated rater raters rates rath rather rating ratings rats rattans ratter ratting rave raved ravel
+raveled raveling raven raver raves ravin raving raw rays razing razz reach reacher reaching react reaction
+reactions read reader reading readings reads ready readying real realize realized realizes really realm reals
+realty ream reaming reams reap reaping rear rearing rears reason reasons reave reaving rebate rebind rebinds
+recd receipts received receiver receives recept recharged recharger recharges recipes recite reck recognized
+recognizee recognizer recognizes recommenced recommends rect red redaction redd rede reduced reducer reduces
+reed reeding reedy reek reeks reel reelected reelection reeling reels reest reeves refection refer refers refile
+refills refilm refl reflections refound refresher refreshes reft refunds regaining regal regality regally
+registrations reglet regrets regrew rein reined reining reins rel relapsed relating relationships relax relay
+relaying relays release releaser releases relieve relieved reliever relieves relisted relive remand remands
+remember remembers remind reminds remote removed remover removes renal rend rending rends rent rental renter
+renting rents reoccupied repairer reports repression rept request require requires requited res resat rescore
+reseat resect resent reservations reserve reserves reset resets resew resident resister resit resiting
+resolution resolutions resort resp respects rest restaurant restaurants rested restored restorer restores
+restring restroom rests result results retail retails retaining retch retd retort rets retted retting returns
+reunite reunites revet review reviewer revolution revolutions rewind rewinds rewove rhea rheo rhet ria rial
+ribber rice riced ricer rices rich rick ricked rickets rid ridden ridding riddle ride rider rides ridge riding
+rids rife rifer rift rifting rifts rigger right righting righto rights rile riles rill rilled rills rime rimes
+rimple rind rinds ring ringer ringing rings rink rinks rip ripe riper ripped rips rise riser rising rite rive
+rived riven rivers rives rivet riving rnt roach road roads roam roan roans roar roast roaster robbed robbers
+robbery robe roble rock rocked rod rode rodeo rods roe roes role roles roll rolled rollers rom roman romanced
+romancer romances romantics ronde roo rood roods roof rook rooked rooking rooks rooms roomy roose root rope
+roped ropy rose rote rotten rotter rotund roue rouge rough roughest roughing roughs round rounds roup rouse
+rouses routines routing rove roved rover roves roving row rower rowing rst rtnt rubber rube rubes rubles ruck
+rucks rudd rude ruder rue rued rues ruin ruining ruins rule ruled ruler rulers rumbler rumen rummer rumors rump
+rune runes rung runless runny runt ruse ruses rush rushed rushes rushy rusk rust rusted rusting ruth rutting
+sabin sable sack sacked sacks sacred sacs sad sadden sades sadly safe safely safer safes safety sag saga sage
+sagely sager sages sago sags said sail sailing sain sake sakes sal salade salads sale salep sales sallet salt
+salts salty salve salved salves salving same sames samey sample sand sanding sands sandwiched sandy sane sanely
+sang sank sans sapid sappiness sappy saps saran sard sards sarge sari saris sarong sash sass sassed sasses sat
+satay sate sated sates satin sating sauced saucer sauces saucy saul saute save saved saver savers saves saving
+savor savors savoy sawed sawing saws sawyer saxes say saying sayings says scale scaled scaly scamp scan scape
+scar scare scared scares scarf scarfed scaring scarp scarped scarred scars scat scats scend scending scent sch
+scheduled scheduler schedules schools schorl sciences scold scolder scone scones scoot scooting scop scope
+scopes score scored scorer scorers scores scorn scorner scorns scot scour scout scow scows scratchy scream scree
+screed screens screes scrip scrips scripts scrolls scubas scuff scup scurry scuta scute sea seal sealing seals
+seam seamed seams sear seared searing sears seas season seasons seat seating seats sech seconds sect sections
+secund sed seduce see seed seeded seeding seeds seeings seek seeking seeks seel seeled seeling seels seem
+seeming seems seen seep seeped seeping seeps seer seers sees seize sel selectee selections selects self sell
+selling sells selz sem semen semesters seminal seminars seminary sen send sending sends sene sens sent sente
+sentence sentenced sentries sept sere serest serin serous serviced services servile sessions set seta sets sett
+settee setter setters setting settle settled settler settles seven sevens sever sew sewing sewn sews sexing sext
+sez shack shacking shacks shade shaded shadeless shading shake shaking shakings shale shall shalt shame shamed
+shaming shampoos shank shanks shape shaped shapeless shaper shapes shaping shard share shared sharer shares
+sharing shark sharked sharking sharp sharped sharping shave shaved shaven shaves shaving shaw shay shays sheaf
+shear sheared shearing shed sheen sheep sheet sheets shell shells shend shes shew shewed shews shh shies shift
+shill shilled shim shimming shin shine shingle shins shiny ship shipping shire shirk shirr shirt shirts shirty
+shit shits shitting shiv shoat shod shoe shoes shone shoo shooed shooing shool shoos shoot shootings shop
+shopped shops shore shored shores shoring short shortcuts shorting shorts shorty shot shots should shoulders
+shouldn shout shouting shoved shover shoves show showed shower showers showery showier shown shows showy shred
+shrike shtick shuck shucks shul shun shunting shying sibling sic sick sicked sicker sicko sicks sics side sided
+sides siding sidle sidles sift sifter sifting sifts sig sigh sighed sigher sight sighting sights sigma sign
+signer signet signing signs sike sild silk sill sills silly silo silt silting sim simile simitar simmer simpler
+simplex simply sin sine sines sing singe singed singeing singers singes singled singles singlet singling singly
+sings sinh sink sinker sinking sinned sinner sinners sinning sins sinter sinuation sip sipping sips sire sired
+sires siring sises sisters sit site sites siting sits sitter sittings situations sixes size sized sizer sizes
+skat skate skates skeet skep skeps skerry skew ski skid skidding skids skill skilled skim skimming skimp
+skimping skin skink skips skirt skis skit skits skri skying slack slacked slacks slag slags slain slake slaking
+slat slate slater slates slave slaved slaves slaw slay slayed slayer slaying slays sld sleave sleek sleeking
+sleep sleepings sleeps sleepy sleet sleeting sleets sleety slept slew slice sliced slicer slices slick slid
+slide sliders slides slight slights slim slime slimming sling slinger slinging slink slinking slip slipping slit
+slits slitting slob sloe sloes slog slop slopped slopping slops slot slots slow slowed slower slowing slows slub
+slue sluff sluice slummer slur slype smack smacks small smalls smalt smarm smart smarted smarting smarts smarty
+smatter smel smell smells smelly smelt smelts smelz smew smiled smiler smiles smiley smite smocked smocking
+smoke smoked smoker smokes smokey smoko smoky smote smother snack snacks snaking snare snared snaring snark
+snarks sneak sneaker sneakers sneaking sneck sneering snick snicks snide snip snipping snit snitching snits snog
+snogs snore snores snort snorting snorts snot snots snow snowed snows snuff soaking soap soar soared soaring
+soave soba socials sociol sock socked socks sod soda sodden sofar sofas soft softa soften soke sol sola sold
+solder soldo sole soled solid soling solo soloing solon solos sols som soma some someones somethings sometime
+sometimes son sone sones song songs sonly sonny sons soot sop sopped sopping sops sora sore sorehead sores
+sorest sori sorn sorrow sorry sort sorting sorts sot sots sou sough soughing sought souk soul sound sounds soup
+soups soupy sour sourced sourcepage sourcepages sources sours sous souse souses south souther southerns southers
+souvenir sow sowed sower sown sows spa space spacial spacier spading spae spain spake spall spam span spang
+spank spans spar spare spared sparing spark sparking spas spat spate spates spats spavin spawn spay spayed
+spaying spays speak speaker speakers speakings speaks spear spearer spearing spec specially specials specifics
+specious speck specking sped speding speed speeding spel spell spelled spells spend spending spends spent spew
+spewing spic spica spice spiced spicer spices spics spicy spider spidery spiel spieled spies spike spiked spikes
+spikier spiky spile spiles spill spiller spin spine spines spinier spiny spire spires spiry spit spite spites
+spits spitting splay splaying splice spoke spokes spoon spore spores sporing sport sports sporty spot spots
+spotting spout spouting spouts sprain spring sprint spun spur spurting spurts spying sri stab stable stabs stack
+stacks stacte staff staffs stag stage staged stages staging stagy staid stain stainer stains stair stake staked
+stakes staking stale staled stales staling stalk stalked stalking stalks stall stamin stamps stand standards
+standings stands stane stang stank stapes star stare stared stares staring stark starling starred starring stars
+start starter starting startled startling starts starved starving starvings stases stat state stated stater
+states stating stations stats statue statues status stave staved staves staving stayer staying stays stead steak
+steaks steal steam steep steeped steeping steeps stein stele stem stems stent step steppe stepped stepper
+steppes steps stept ster stere stern sterz stet stets steven stew stews stge stich stick sticks sticky sties
+stiff stigmas stile still stilled stills stilly stilt sting stinger stinging stink stinko stinks stinky stint
+stir stirk stirs stitcher stitching stoa stob stock stoke stoked stoking stole stomp stomped stomps stone stoned
+stoner stones stony stook stoop stooped stoops stop stope stopped stopper stopping stoppled stops stor store
+stored storerooms stores storing stork storm storms stormy story stoss stound stoup stoups stove stow stowed
+stows str straggle straggling straights strain strained straining straits strake strand stranding stranger
+strangest strangle strap straws stray strayed straying streak street streets strength strep stres stress
+stresses strest strew strews stri stria striae strick stride strife striker strikes string stringer strings
+stringy strip stripe stripped strive stroke stroll strolled strolling strong strop stropped strops strow stroy
+struck struggled struggler struggles strung stuck stud studded studding student studied studier studiers studies
+studios studly studs stuff stuffs stuffy stull stumbler stump stunk stupids sturdy sty styled styles stylet
+styli suave subset suburb subways such suck sucks sucre suction sue sued suer suet sugars sugary suing suint
+suit suite suites suits sulk sulks sully summed summers summery sump sundae sunder sundry sung sunk sunless sunn
+sunning sunny sunsets sup superb superl supers supper supplements supporter supports suppose supposes supremo
+supt sura surah surd sure surer surest surf surg surge surprise surprises surv survived survives suture swage
+swain swale swam swamp swan sward swards swarm swart swash swashing swat swatch sway swayed swaying sways swear
+swearing sweat sweats sweep sweeping sweeps sweet sweets swell swells swept sweven swi swig swill swilled swims
+swine swing swinger swinging swingle swink swish switched switchers switches swiz swoon sword swords swore swot
+swots swound swum synd tab tabes tabla table tabled tables tablet tace tach tack tacked tacker tacket tacking
+tacks taco taction tads tags tail tailing tailor tain taipan taka takas take taken taker takers takes takin
+taking takings takins tala talas talc tale taler tales tali talk talked talker talkers talking talks talky tall
+tallier tally taluk talus tam tame tames taming tamp tamper tamping tams tan tana tanager tang tango tangs tank
+tanked tanking tanks tans tansy tape tapes taping taps tare tared tares taring tarn tarns taros tarried tarry
+tars tart tarted tarting tarts tarty task tasked tasking tasks tass tasse tasses taste tasted taster tastes
+tasty tat tater taters tats tatter taught taus taws tax taxa taxed taxer taxers taxes taxing taxis tbs tea teach
+teachers teaches teachings teak teaks teal teals team teams tear tearing tearless tears teary teas teat teats
+tech technique ted tee teed teeing teem teemed teems teen teenager teethe tekst tel tell teller telling tells
+telly tels temped tempeh tempera tempers tempter ten tench tend tended tender tending tends tennos tent tented
+tenth tenuis ter terf term terms tern terns terr terribly terror terry terz test testa testing tests testy teth
+tetter text texts thai than thane thanes thank thanking thanks thar that thaw the theaters thebe thee thees
+thegn theirs them theme then therap therapists there therm therme these theses thew thewy they thick thicken
+thicket thickets thicko thigh thill thin thine thing things thingy think thinks thinning thins thirds thirsty
+thole thong thongs thorough those though thought thoughts thousands thrash thrawn threat threats three threes
+threw throb throe through throughput throw thrown throws thrust thump thunk thunks thus thy tick ticked ticker
+tickers ticket tickets tics tide tided tides tiding tie tied tier tiered ties tight tights til tile tiled tiles
+tiling till tillage tilled tiller tills tilt tilter time timed timer timers times timing tine tined tines ting
+tinging tingle tings tinier tinker tinner tinny tins tint tinter tip tipped tipsy tire tired tires tissues tithe
+tither titled titles tits tittle toad toady toaster toasts toasty tod toddy tody toe toed toes toffee toga
+toggled toggles togs tokay toke token tokes toking tola told tole toll tolu tome tomes tomorrows toms ton tonal
+tonally tone toned toner tones tong tongs tongued tongues tonic tonne tons tony too took tool toot top tope
+toped toper topi topic topical topics topped tops tor torch tore torn torr torse tosh toss totals tote toter
+totes tother totter touch touche touchy tough toughing toughs tour tourney tours tout tow toward towed towel
+tower towers towery town towns tows toxic toying trace tracer tracked trackers tracks tract tracts trad trade
+traffics trail trailing trails train trained training trainings trains trait tram tramp trams transf transfers
+transl transp trap trapped traps trashy trass trave traveler travelings travels traves trays tread treading
+treads treas treason treat treater treats treaty tree treed treen trees trek trench trend trends tres tress
+tresses tret trey tri triad trice trick tricker tricks tricksy tried trier tries trig trike trill trim trio
+tripe tripled tripper trippet trips trite troat troats troller tromp trons tropic troth troubled troubler
+troubles trough trove trow trowing tru truce truck trucker true trued truer trues truest trug truing trumps
+trunk truss trussed trustee truster trusts trusty truths trying tryst trysted tuba tubs tuck tucket tucks tufa
+tuff tumble tumbled tumblers tumbles tumidity tumor tun tunas tune tuned tunny tuns turd turds turf turfed turfs
+turgent turn turner turns turps tush tusk tutting tuxes twain twangy twat twee tweet tweets twenti twenty twill
+twine twink twists twisty twit twitching twits twixt tying tyke tykes typ typed types typo typw udder umber
+umbrellas ump umped unawares unbated unbind uncomfortably uncrated unction undated undefiled underestimated
+underestimates underlaid understands unfit unfits unforgettably uni unis unit unite unites units unity univ
+unjust unkind unlit unplugs unpredictably unpretty unrefined unset unstop unsure untie unto unwelcome unwinds
+update updated updater updates upend upending uprate uprated upsets upwind urea urger uric urn urns usage usages
+use user uses using vacations vail vain vair vale vales valse valses valuables valuably value valued valuer
+valuers valves vamp vamping vang vara varia vars vary vase vast vats vault veal veep veeps veer veers veery veld
+vend vended vending vends vent vented vents verb vert very vest vesting vets vetting vice vide videos vie vied
+vier vies views viewy viking vile villager villages vina vine vireo viscount visits vittle vive vivider vocal
+vocation voes void vole volumed volumes volute vote votes vouch vower vulture wack wacke wacks wadding wade
+wader waders wadge wading wads wafer wafers waft wafted wafting wafts wage wager wagers wages waging wags waif
+wail wailed wailing wain wains waist waisted wait waited waiter waiters waiting waits waive waived waiver waives
+waiving wake waked waken wakes waking wakings wale waled wales waling walk walked walker walking walks wall
+walled wallets walling walls wally walt waltz wame wan wand wander wands wane waned wanes waning wank wanked
+wankers wanking wanks want wantad wanted wanting wants war ward warder wards ware wares waring warm warms warn
+warns warp warps wars wart warts warty wary was wash washed washin washings washy wasn wasp wast waste wasted
+waster wasters wastes wasting wat watch watcher watches watching water watering waters watery watt watts wave
+waved waver wavers waves waving waws waxes waxing way ways wayside weak weakly weal wealth wealthy wean weaning
+weans wear wearing wearings wears weary wearying weather weathers weave weaving web webcams webs websites
+weddings wedging wednesday wednesdays wee weed weeded weeding weeds weeing week weekend weekends weeks ween
+weens weep weeping weeps weer wees weft weigh weighs weights weighty weir weirdo weirs wel welcome welcomed
+welcomes weld welding well welled wellie welling wells welly welt wen wend wended wending wends wens went wept
+wer were weren wert west wester westerns westers westing wet wether wets wetter wetters wetting whale wham whap
+what whats wheat whee wheen whelp whelped whelping whelps when whens where wheres wherever whet whew whey while
+whiled whiles whin whine whish whit white whited whiten whiter whites whitey whiting whits whity whole whop
+whopping whore whores whose whsle why wick wicked wicker wicket wickets wide wides widow width wife wiggle wight
+wights wild wilds wile wiled wiles will willed willet wills willy wilt wily wimple win wince wind winder windows
+windrow windy wine wined wines wing winger winging wings winier wink winker winks winner winners winnow wino
+winos wins winters winy winze wipe wiped wire wired wireds wirer wires wiring wiry wise wised wish wishes
+wishing wisp wist wit witch witched witching wite with withe wither withing withy wits witter witting wive wived
+wives wiving woad woald woe woes wogs wok woke woken woks wold wolds women wonders wonk wonks wont wonted wood
+wooded woodmen woods wool woolen word worded wording words wordy wore work worker workings works world worlds
+worm wormed worming worms wormy worn worrier worries worry worryings worse worsen worser worst worsts wort worth
+worthy would wouldn woulds wound wounder wounds wove woven wow wrack wreak wreaking wreaks wreathe wreathing
+wren wrench wrest wresting wright wring wrings writ write writer writes writhe writhing writing writings writs
+wrongs wrote wroth wrought wrung wurst xeric xterm xxx yah yamen yang yank yappy yard yards yare yea yeah yeahs
+yean yeaning yeans year yearly yearn yearned yearning yearns years yeas yeast yeggs yeld yell yells yelp yelped
+yelping yelps yep yer yes yest yesterdays yews yids yikes yips yodel yogh yogi yoke yoking yolk yonder yore york
+you younker your yours yous youth yowl yuck yucky yurt zany zappy zeal zealous zero zeros zest zeta zine zing
+zinger zinging zips zither zone zoned zones zonk zool zoom zoon zounds`).replace(/\s+/g, " ").split(' '));
+
+function studyWritingSimpleTypo(typed, target) {
+    if (!/^[a-z]{4,24}$/.test(target) || !/^[a-z]{3,25}$/.test(typed) ||
+        studyWritingProtectedWords.has(typed) || studyWritingNames.has(typed)) return false;
+    let i = 0;
+    while (i < target.length && typed[i] === target[i]) i++;
+    if (typed.length === target.length) {
+        if (i + 1 < target.length && typed[i] === target[i+1] && typed[i+1] === target[i] &&
+            typed.slice(i+2) === target.slice(i+2)) return true;
+        return target.length >= 5 && typed.slice(i+1) === target.slice(i+1);
+    }
+    const [long, short] = typed.length > target.length ? [typed, target] : [target, typed];
+    if (long.length !== short.length + 1 || long.slice(i+1) !== short.slice(i)) return false;
+    if (long[i] === long[i-1]) return true;
+    // Keep grammatical suffixes and missing final letters for the learner to check.
+    return target.length >= 5 && i < short.length;
+}
+
+function studyWritingSpacing(tokens, start, word) {
+    if (!/^[a-z]{4,40}$/.test(word)) return 0;
+    let joined = '';
+    for (let n = 1; n <= 3 && tokens[start + n - 1]; n++) {
+        joined += tokens[start + n - 1].word;
+        if (!word.startsWith(joined)) break;
+        if (n > 1 && joined === word) return n;
+    }
+    return 0;
+}
+
 function alignStudyWritingAnswer(text, input, book) {
     const width = book.length + 1;
     const distance = new Uint16Array((input.length + 1) * width);
     const steps = new Int32Array(distance.length);
     const groupEdits = new Map();
+    const suggestions = new Map();
 
     // Align words from the end so short and full forms can count as one match.
     for (let i = input.length; i >= 0; i--) {
@@ -7969,6 +8885,18 @@ function alignStudyWritingAnswer(text, input, book) {
             const match = studyWritingMatchAdvance(input, i, book, j, width);
             let best = match ? distance[at + match] : Infinity;
             let step = match;
+            if (!match && input[i] && book[j]) {
+                const typed = input[i].word, target = book[j].word;
+                const joined = studyWritingSpacing(book, j, typed);
+                const split = studyWritingSpacing(input, i, target);
+                if (joined || split || (!book[j].spelling && studyWritingSimpleTypo(typed, target))) {
+                    step = (split || 1) * width + (joined || 1);
+                    best = distance[at + step];
+                    const before = text.slice(input[i].start, input[i + (split || 1) - 1].end);
+                    const after = book.slice(j, j + (joined || 1)).map(t => t.word).join(' ');
+                    suggestions.set(at, {step, note: (joined || split ? '띄어쓰기' : '철자') + ' · ' + before + ' → ' + after});
+                }
+            }
             if (i < input.length && j < book.length && distance[at + width + 1] + 1 < best) {
                 best = distance[at + width + 1] + 1;
                 step = -(width + 1);
@@ -8028,12 +8956,17 @@ function alignStudyWritingAnswer(text, input, book) {
 
     const edits = [];
     const spellings = new Set();
+    const notes = new Set();
     for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
         if (groupEdits.has(at)) {
             edits.push(...groupEdits.get(at));
             continue;
         }
-        if (steps[at] > 0) continue;
+        if (steps[at] > 0) {
+            const suggestion = suggestions.get(at);
+            if (suggestion?.step === steps[at]) notes.add(suggestion.note);
+            continue;
+        }
         const token = input[Math.floor(at / width)];
         const original = book[at % width];
         if (steps[at] === -(width + 1) && original?.spelling && isStudyWritingNameTypo(token.word, original.word)) {
@@ -8047,7 +8980,7 @@ function alignStudyWritingAnswer(text, input, book) {
             }
         } else edits.push(token);
     }
-    return {filled: input.length > 0, edits, spellings: [...spellings]};
+    return {filled: input.length > 0, edits, spellings: [...spellings], notes: [...notes]};
 }
 
 function syncStudyWritingUnderlines(input) {
@@ -8141,6 +9074,7 @@ function flushStudyDraft(s) {
             return;
         }
         s.version=payload.id;
+        if (s.uid === currentUserUid && !testMode) accountWritingDrafts()[s.cloudKey]={version:payload.id,body:JSON.stringify(payload)};
         // A new keystroke can arrive while the previous question is syncing.
         if (s.local && s.local!==payload) {
             s.local.parent=s.version;
@@ -8175,6 +9109,7 @@ async function loadStudyDraft(s) {
         const data=await readProgressDocument(s.uid);
         if (s!==studyWritingSession || s.uid!==currentUserUid || testMode) return;
         s.round=data.stackUpHome?.writingPractice?.[s.partKey]?.count||0;
+        rememberWritingDrafts(data);
         s.version=writingRevision(data,s.cloudKey);
         remote=JSON.parse(data.studyWritingDrafts?.[s.cloudKey]?.body||'null');
         writingSyncStatus(s,'');
@@ -8288,8 +9223,13 @@ function renderStudyWritingQuestion() {
 
 studyWritingDialog.addEventListener('close', () => {
     if (studyWritingDialog.open) return;
-    flushStudyDraft(studyWritingSession);
+    const leaving=studyWritingSession;
+    flushStudyDraft(leaving);
     studyWritingSession = null;
+    if (leaving && mypageArea.style.display === 'block') {
+        renderStudyWritingHistory();
+        renderDailyStudyChart(kstDay());
+    }
     studyWritingResize?.disconnect();
     document.getElementById('study-writing-fields').replaceChildren();
     document.getElementById('study-writing-feedback').replaceChildren();
@@ -8349,6 +9289,7 @@ function checkStudyWriting(event, restoring = false) {
         let message = !result.filled ? '빈칸에 영어 문장을 써 주세요.'
             : correct ? '맞았어요!' : '빨간 표시를 확인하고 수정한 뒤 다시 채점해 보세요.';
         if (edits.some(edit => edit.missing)) message += '\n연한 빨간 음영은 단어가 빠진 자리예요.';
+        if (result.notes.length) message += '\n' + result.notes.join('\n');
         if (result.spellings.length) message += '\n교재 표기 · ' + result.spellings.join(', ');
         const feedback = element('p', 'study-writing-feedback', lines.length > 1 && speaker ? speaker + ' · ' + message : message);
         feedback.id = 'study-writing-feedback-' + lineIndex;
@@ -8368,6 +9309,7 @@ function checkStudyWriting(event, restoring = false) {
             studyWritingTokens(field.querySelector('textarea').value).map(token => token.word)));
         attempt.correct = matches === lines.length;
         attempt.firstCorrect ??= attempt.correct;
+        attempt.gradedDay=kstDay(simulatedNow());
         if (!attempt.correct && answer !== attempt.lastAnswer) attempt.errors++;
         attempt.lastAnswer = answer;
     }
@@ -8429,7 +9371,7 @@ async function saveStudyWritingRound() {
         const {chapter, part, review, questions, result} = session;
         const key = partRoundKey({wk: chapter, type: part});
         const ids = questions.map(lines => lines.cardId);
-        const categories = session.attempts.map(a => a.firstCorrect ? 0 : a.correct ? Math.min(a.errors, 3) : 4);
+        const categories = session.attempts.map(writingCategory);
         const updatedAt = simulatedNow();
         const date = kstDay(updatedAt);
         if(session.cloud) {
@@ -8443,10 +9385,19 @@ async function saveStudyWritingRound() {
             const previous = state.writingPractice?.[key];
             if ((previous?.count || 0) !== session.round) throw new Error('이미 완료된 회차예요.');
             // A My Page set updates only the selected sentences. It does not add a part round.
-            const home={
-                ...studyActivityPatch(state,date,'writing',ids),
-                ...writingSnapshotPatch(state,date,questions,categories,key,review && session.group==='all'?chapter:undefined)
-            };
+            const home=writingSnapshotPatch(state,date,questions,categories,key,review && session.group==='all'?chapter:undefined,session.attempts);
+            const byDay=new Map();
+            ids.forEach((id,i)=>{
+                const day=session.attempts[i].gradedDay||date;
+                if(!byDay.has(day))byDay.set(day,[]);
+                byDay.get(day).push(id);
+            });
+            home.studyActivity={};
+            for (const [day,keys] of byDay) {
+                const patch=studyActivityPatch(state,day,'writing',keys);
+                Object.assign(home.studyActivity,patch.studyActivity);
+                if(!home.studyActivityStart||patch.studyActivityStart<home.studyActivityStart)home.studyActivityStart=patch.studyActivityStart;
+            }
             if(!review){
                 const pending=new Map();
                 ids.forEach((id,i)=>{
@@ -8464,6 +9415,7 @@ async function saveStudyWritingRound() {
         session.roundState = 'saved';
         writingSyncStatus(session,'');
         clearWritingDraft(session);
+        if(session.uid===currentUserUid && session.cloud) delete accountWritingDrafts()[session.cloudKey];
     } catch {
         session.roundState = 'failed';
     }
@@ -9352,6 +10304,15 @@ function playQuizSentence(start, end, leadIn = 0.15, onEnded = null) {
     if (stopTime) studyAudioFrame = requestAnimationFrame(checkStudyAudioEnd);
     player.play().catch(error => {
         if (request !== playbackRequest || error.name === 'AbortError') return;
+        if (onEnded && isAutoQuizMode && (player.error?.code === 4 || error.name === 'NotSupportedError')) {
+            const failed = quizPool[currentQuizIndex];
+            unavailableQuizAudio.add(failed.audio);
+            stopAll();
+            autoStepTimer2 = setTimeout(() => {
+                if (isAutoQuizMode && quizPool[currentQuizIndex] === failed) navigateQuiz(1,true);
+            },quizAutoTiming(failed).speak * 1000);
+            return;
+        }
         if (onEnded) endAutoQuiz();
         stopAll();
         if (onEnded) renderQuizCard();

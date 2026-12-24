@@ -78,7 +78,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
     <script defer src="beginner-courses.js?v=20261224-gabriel100-ipa2"></script>
-    <script defer src="app.js?v=20261223-writing20"></script>
+    <script defer src="app.js?v=20261224-writing22"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -187,6 +187,8 @@
         #writing-note { margin:.45rem 0 .9rem; color:#52647b; font-size:.8rem; word-break:keep-all; line-height:1.55; }
         .wr-blue { color:#285fa6; }
         .wr-red { color:#ad3942; }
+        .wr-pending { display:flex; flex-wrap:wrap; gap:.25rem 1rem; justify-content:space-between; font-size:.84rem; line-height:1.6; margin-top:.6rem; color:#43576c; }
+        .wr-pending strong {color:#235ea1}
         #writing-totals { margin:1rem 0 0; }
         .achievement-toggle > summary { display:flex; align-items:center; justify-content:flex-start; gap:.5rem; min-height:44px; list-style:none; font-weight:750; color:#334961; cursor:pointer; }
         .achievement-toggle > summary::-webkit-details-marker { display:none; }
@@ -620,6 +622,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                             <div id="writing-week"></div>
                             <div class="writing-key"><span>문장 수 · 첫 채점 기준</span><span><i class="writing-first"></i>정답률</span><span><i class="writing-wrong"></i>오답률</span></div>
                             <div id="writing-totals"></div>
+                            <div id="writing-in-progress" hidden></div>
                             <p id="writing-note">해당 챕터의 작문 연습을 다시 완료하면 정답률이 업데이트됩니다.</p>
                             <details class="achievement-toggle" id="writing-achievements">
                                 <summary>작문 성취도 현황</summary>
@@ -1009,11 +1012,11 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
 <dialog id="quiz-auto-dialog" class="quiz-tool-dialog" aria-labelledby="quiz-auto-title">
     <form onsubmit="startQuizAutoStudy(event)">
         <h2 id="quiz-auto-title">🤖 Auto Study</h2>
-        <p id="quiz-auto-pace-label">영어 문장을 떠올릴 시간을 선택해 주세요.</p>
+        <p id="quiz-auto-pace-label">영어를 떠올릴 시간과 듣고 따라 말할 시간을 선택해 주세요.</p>
         <div class="auto-speed-buttons" role="radiogroup" aria-labelledby="quiz-auto-pace-label">
-            <label><input type="radio" name="quiz-auto-pace" value="2"><span class="auto-speed-choice">🐢<br><b>SLOW</b></span></label>
-            <label><input type="radio" name="quiz-auto-pace" value="1.5" checked><span class="auto-speed-choice">🌿<br><b>NORMAL</b></span></label>
-            <label><input type="radio" name="quiz-auto-pace" value="1"><span class="auto-speed-choice">⚡<br><b>FAST</b></span></label>
+            <label><input type="radio" name="quiz-auto-pace" value="2.2"><span class="auto-speed-choice">🐢<br><b>SLOW</b></span></label>
+            <label><input type="radio" name="quiz-auto-pace" value="1.7" checked><span class="auto-speed-choice">🌿<br><b>NORMAL</b></span></label>
+            <label><input type="radio" name="quiz-auto-pace" value="1.2"><span class="auto-speed-choice">⚡<br><b>FAST</b></span></label>
         </div>
         <fieldset class="study-listen-options repeat">
             <legend>원어민 음성 재생 횟수</legend>
