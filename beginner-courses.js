@@ -1,6 +1,6 @@
 (() => {
     const part = 'mystory';
-    const firstDay = '2026-12-21';
+    const firstDay = '2026-12-28';
     const englishlistPageRanges = {
         1: {"ch01":[5,10],"ch02":[13,18],"ch03":[21,26],"ch04":[29,38],"ch05":[41,46],"ch06":[49,52],"ch07":[55,62],"ch08":[65,70],"ch09":[73,76],"ch10":[79,82],"ch11":[85,88],"ch12":[91,94],"ch13":[97,100],"ch14":[103,106],"ch15":[109,112],"ch16":[115,118],"ch17":[121,124],"ch18":[127,130],"ch19":[133,136],"ch20":[139,142],"ch21":[145,152],"ch22":[155,158],"ch23":[161,168],"ch24":[171,176],"ch25":[179,184],"ch26":[187,194],"ch27":[197,200],"ch28":[203,206]},
         2: {"ch01":[8,17],"ch02":[18,25],"ch03":[26,33],"ch04":[34,45],"ch05":[46,53],"ch06":[54,63],"ch07":[64,75],"ch08":[76,83],"ch09":[84,95],"ch10":[96,107],"ch11":[108,117],"ch12":[118,129],"ch13":[130,141],"ch14":[142,147],"ch15":[148,153],"ch16":[154,160]},
@@ -56,9 +56,11 @@
 
     function missionForDate(date) {
         const elapsed = (utcDay(date) - utcDay(firstDay)) / DAY_MS;
-        if (!Number.isInteger(elapsed) || elapsed < 0 || isWeekend(date)) return {english: null, gabriel: []};
-        // The schedule starts on a Monday; weekends do not advance the assignments.
-        const offset = Math.floor(elapsed / 7) * 5 + elapsed % 7;
+        if (!Number.isInteger(elapsed) || elapsed < 0 || isMissionRestDay(date)) return {english: null, gabriel: []};
+        let offset = 0;
+        for (let time = utcDay(firstDay); time < utcDay(date); time += DAY_MS) {
+            if (!isMissionRestDay(isoDay(time))) offset++;
+        }
         const englishOrder = english.flatMap(step => step.chapters.map(chapter => ({
             ...chapter, key: englishKey(step.number, chapter.id), step: step.number
         })));

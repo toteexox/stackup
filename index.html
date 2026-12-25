@@ -77,8 +77,8 @@
     <meta name="stackup-password-reset-url" content="https://stackup-reset.toteexox.workers.dev/reset">
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261221-quiz-dialogue1"></script>
-    <script defer src="beginner-courses.js?v=20261224-gabriel100-ipa2"></script>
-    <script defer src="app.js?v=20261225-think2-speak1"></script>
+    <script defer src="beginner-courses.js?v=20261225-missions-v1"></script>
+    <script defer src="app.js?v=20261225-missions-v1"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -1021,8 +1021,8 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
         <fieldset class="study-listen-options repeat">
             <legend>원어민 음성 재생 횟수</legend>
             <div>
-                <label><input type="radio" name="quiz-auto-repeat" value="1" checked><span>1회</span></label>
-                <label><input type="radio" name="quiz-auto-repeat" value="2"><span>2회</span></label>
+                <label><input type="radio" name="quiz-auto-repeat" value="1"><span>1회</span></label>
+                <label><input type="radio" name="quiz-auto-repeat" value="2" checked><span>2회</span></label>
                 <label><input type="radio" name="quiz-auto-repeat" value="3"><span>3회</span></label>
             </div>
         </fieldset>
@@ -1224,6 +1224,25 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
             <h2 id="member-admin-heading">👑 관리자 회원 관리</h2>
             <button type="button" id="admin-close" class="study-action" onclick="document.getElementById('member-admin').close()">← 돌아가기</button>
         </div>
+        <details id="round-settings" class="admin-task" hidden>
+            <summary>📅 스택업 미션 일정</summary>
+            <p>2기 · 2026.12.07 ~ 2027.03.05 · 하루 1강 (고정)</p>
+            <p>주말·공휴일에는 새 진도 없이 누적복습만 자율로 진행해요.</p>
+            <h3>3기 일정 설정</h3>
+            <p id="round-live"></p>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                <label>시작일 <input type="date" id="round-start" min="2027-03-08" max="2027-12-31" oninput="previewRound()"></label>
+                <label>하루 진도 <select id="round-daily" onchange="previewRound()">
+                    <option value="1">1강</option><option value="2">2강</option><option value="3">3강</option>
+                    <option value="4">4강</option><option value="5">5강</option>
+                </select></label>
+            </div>
+            <p id="round-info" aria-live="polite"></p>
+            <p>1강은 한 파트예요. 하루에 여러 강을 진행해도 진도 녹음은 한 번에 인증해요.</p>
+            <button class="study-action" type="button" id="round-save" onclick="saveRound(false)">임시 저장</button>
+            <button class="study-action" type="button" id="round-apply" onclick="saveRound(true)">3기 일정 예약</button>
+            <p role="status" id="round-status"></p>
+        </details>
         <details id="admin-create-panel" class="admin-task">
             <summary>➕ 신규회원</summary>
             <form id="admin-create">
