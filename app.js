@@ -701,7 +701,7 @@ function startHomeMission(action, button) {
     else if (!firstRoundDay(mission.date)) startDailyReview(mission, button);
 }
 
-const HOME_PREVIEW_KEY = coursePreference('stackup.home-preview.v3');
+const HOME_PREVIEW_KEY = coursePreference('stackup.home-preview.v4');
 const HOME_PREVIEW_SECTIONS = ['today-missions', 'tracker-chapters'];
 const HOME_PREVIEW_TAGS = new Set(['article', 'button', 'div', 'h3', 'p', 'section', 'span', 'strong']);
 
@@ -885,6 +885,7 @@ function renderStackUpHome() {
 }
 
 function renderRoundTracker(chapters) {
+    const activeWriting = unfinishedWriting(missionState).activeParts;
     const tracker = document.getElementById('tracker-chapters');
     tracker.replaceChildren();
     for (const chapter of chapters) {
@@ -921,6 +922,15 @@ function renderRoundTracker(chapters) {
             });
             button.append(stamp, element('strong', 'tracker-label', label),
                 element('span', 'tracker-total', total + '문장'), scores);
+            if (activeWriting.has(key)) {
+                const {done,total:questionCount} = activeWriting.get(key);
+                const hint = '작문 진행 중 · ' + done + '/' + questionCount + '문장 채점';
+                const badge = element('span','tracker-writing-active','📝');
+                badge.setAttribute('aria-hidden','true');
+                button.title = hint;
+                button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + hint);
+                button.append(badge);
+            }
             row.append(button);
         }
         box.append(row);
@@ -5758,6 +5768,64 @@ function writingCompletionByChapter(workbook, remote, account, localOnly = false
     });
 }
 
+// Reuse the existing My Page read. The tracker and My Page also refresh on a
+// return from another device/tab, without reading Firestore on every keystroke.
+let writingReadSequence=0;
+let lastWritingRead=0;
+function refreshWritingSummary(uid) {
+    lastWritingRead=Date.now();
+    const seq=++writingReadSequence;
+    const original=missionState;
+    const scope=writingAccountScope();
+    const dataPromise=userDocument(uid).get({source:'server'}).then(snapshot=>snapshot.data()||{});
+    dataPromise.then(data=>{
+        if(seq!==writingReadSequence || scope!==writingAccountScope() || uid!==currentUserUid ||
+           original!==missionState || !progressReady || testMode || beginnerCourse ||
+           studyWritingDialog.open || writingTransfers.size) return;
+        const home=entryScreen.style.display==='flex';
+        const page=mypageArea.style.display==='block';
+        if(!home && !page) return;
+        const notice=document.getElementById('writing-refresh-status');
+        if(notice)notice.hidden=true;
+        const remote=data.stackUpHome||{};
+        const fields=['writingIndex','writingPractice','writingWeek','writingLegacyGaps','studyActivity','studyActivityStart','rounds','roundsReset'];
+        const updated={...missionState};
+        let changed=JSON.stringify(accountWritingDrafts())!==JSON.stringify(data.studyWritingDrafts||{});
+        for(const key of fields) {
+            if(JSON.stringify(remote[key])!==JSON.stringify(updated[key]))changed=true;
+            if(remote[key]===undefined)delete updated[key];
+            else updated[key]=remote[key];
+        }
+        if(!changed)return;
+        missionState=updated;
+        rememberWritingDrafts(data);
+        if(page) {
+            renderStudyWritingHistory();
+            renderDailyStudyChart(kstDay());
+        }
+        if(home) {
+            renderRoundTracker([...new Set([...SCHEDULE.values()].map(item=>item.chapter))]);
+            if(!makeupMissionDate && renderedHomeDate===kstDay())cacheHomePreview(kstDay());
+        }
+    },()=>{
+        if(seq!==writingReadSequence || scope!==writingAccountScope())return;
+        const notice=document.getElementById('writing-refresh-status');
+        if(notice)notice.hidden=false;
+    }).catch(error=>console.warn('작문 현황 표시 오류',error));
+    return dataPromise;
+}
+function refreshVisibleWriting() {
+    if(document.hidden || !currentUserUid || !progressReady || testMode || beginnerCourse ||
+        studyWritingDialog.open || writingTransfers.size) return;
+    if(entryScreen.style.display==='flex' || mypageArea.style.display==='block') {
+        refreshWritingSummary(currentUserUid).catch(()=>{});
+    }
+}
+document.addEventListener('visibilitychange',refreshVisibleWriting);
+window.addEventListener('pageshow',event=>{if(event.persisted)refreshVisibleWriting()});
+window.addEventListener('focus',()=>{if(Date.now()-lastWritingRead>3000)refreshVisibleWriting()});
+window.addEventListener('online',refreshVisibleWriting);
+
 let writingProgressRequest = 0;
 async function renderMyWritingProgress() {
     const uid = currentUserUid;
@@ -5775,7 +5843,7 @@ async function renderMyWritingProgress() {
     list.replaceChildren();
     try {
         const [workbook, data] = await Promise.all([
-            getWritingWorkbook(), localOnly ? {} : readProgressDocument(uid)
+            getWritingWorkbook(), localOnly ? {} : refreshWritingSummary(uid)
         ]);
         if (!current()) return;
         const rows = writingCompletionByChapter(workbook, data.stackUpWriting || {}, account, localOnly);
@@ -6947,7 +7015,7 @@ expressionSearchMore.addEventListener('click', () => {
 
     function renderDailyStudyChart(today) {
         const data = dailyStudiedCards(missionState, today, savedJubs);
-        for(const {id,date} of unfinishedWriting(missionState).entries.values()){
+        for(const [date,answers] of unfinishedWriting(missionState).daily) for(const {id} of answers.values()){
             const row=data.find(d=>d.date===date);
             if(!row||!id||missionState.studyActivity?.[date]?.byMode?.writing?.includes(id))continue;
             row.byMode[5]++;
@@ -7992,8 +8060,9 @@ function writingCategory(a) {
     return a.firstCorrect ? 0 : a.correct ? Math.min(a.errors,3) : 4;
 }
 function unfinishedWriting(state) {
-    const entries=new Map(), groups=[];
-    if(!currentUserUid) return {entries,groups};
+    const entries=new Map(), groups=[], activeParts=new Map(), daily=new Map();
+    const pending={entries,groups,activeParts,daily};
+    if(!currentUserUid) return pending;
     const saved=accountWritingDrafts(), candidates=new Map();
     for(const [key,record] of Object.entries(saved)) {
         try {if(record?.body) candidates.set(key,JSON.parse(record.body));} catch {}
@@ -8038,22 +8107,32 @@ function unfinishedWriting(state) {
             if(!seen.has(wordKey))counts[Math.min(3,category)]++;
             seen.add(wordKey);
             const time=Number(draft.id?.split('-')[0])||0;
-            if(!entries.has(wordKey)||time>=entries.get(wordKey).time)entries.set(wordKey,{
-                id,category,time,date:a.gradedDay || (time?kstDay(time):kstDay())
-            });
+            const date=a.gradedDay || (time?kstDay(time):kstDay());
+            const entry={id,category,time,date};
+            if(!entries.has(wordKey)||time>=entries.get(wordKey).time)entries.set(wordKey,entry);
+            if(!daily.has(date))daily.set(date,new Map());
+            const day=daily.get(date);
+            if(!day.has(wordKey)||time>=day.get(wordKey).time)day.set(wordKey,entry);
         });
+        // A typed answer marks the part as started. Only checked answers count as practice.
+        if(review==='full' && (seen.size || draft.drafts?.some?.(row=>row?.some?.(v=>typeof v==='string' && v.trim())))){
+            activeParts.set(partKey,{done:draft.attempts.filter(a=>typeof a?.firstCorrect==='boolean').length,total:signature.length});
+        }
         if(seen.size)groups.push({chapter,part,counts,total:signature.length,n:seen.size,review,questions});
     }
-    return {entries,groups};
+    return pending;
 }
 
 function renderStudyWritingHistory() {
     const {latest,days:history,gaps} = writingSnapshot(missionState);
     const pending=unfinishedWriting(missionState);
-    for(const [key,{date,category}] of pending.entries) {
-        if(!latest.has(key))latest.set(key,category);
+    for(const [key,{category}] of pending.entries) {
+        if(!latest.has(key)) latest.set(key,category);
+    }
+    for(const [date,answers] of pending.daily) {
         if(!history.has(date))history.set(date,new Map());
-        if(!history.get(date).has(key))history.get(date).set(key,latest.get(key));
+        const day=history.get(date);
+        for(const key of answers.keys()) if(!day.has(key)) day.set(key,latest.get(key));
     }
     const chart = document.getElementById('writing-week');
     const today = kstDay();
@@ -8064,6 +8143,8 @@ function renderStudyWritingHistory() {
         return {date,total:values.length,first};
     });
 
+    const todayLabel=document.getElementById('writing-today-count');
+    if(todayLabel) todayLabel.textContent='오늘 '+days.at(-1).total+'문장';
     chart.replaceChildren(...days.map(({date,total,first})=>{
         const col=element('div');
         const bar=element('div','writing-bar');
@@ -9319,6 +9400,7 @@ function storeWritingDraft(sync=false) {
     if (!s.cloud) return;
     if (!sync) {writingSyncStatus(s,'기기 임시 저장');return;}
     s.pending=payload;
+    s.gradeToSync=false;
     writingSyncStatus(s,'저장 중…');
     clearTimeout(s.timer);
     flushStudyDraft(s);
@@ -9409,6 +9491,9 @@ function renderStudyWritingQuestion() {
 studyWritingDialog.addEventListener('close', () => {
     if (studyWritingDialog.open) return;
     const leaving=studyWritingSession;
+    // If the learner stops on a graded sentence, keep that last grade across devices.
+    if(leaving?.cloud && leaving.gradeToSync && leaving.local && !leaving.conflict &&
+        !['saving','saved'].includes(leaving.roundState)) leaving.pending=leaving.local;
     flushStudyDraft(leaving);
     studyWritingSession = null;
     if (leaving && mypageArea.style.display === 'block') {
@@ -9495,6 +9580,7 @@ function checkStudyWriting(event, restoring = false) {
         attempt.correct = matches === lines.length;
         attempt.firstCorrect ??= attempt.correct;
         attempt.gradedDay=kstDay(simulatedNow());
+        studyWritingSession.gradeToSync=true;
         if (!attempt.correct && answer !== attempt.lastAnswer) attempt.errors++;
         attempt.lastAnswer = answer;
     }
