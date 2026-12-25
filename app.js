@@ -8114,8 +8114,8 @@ function unfinishedWriting(state) {
             const day=daily.get(date);
             if(!day.has(wordKey)||time>=day.get(wordKey).time)day.set(wordKey,entry);
         });
-        // A typed answer marks the part as started. Only checked answers count as practice.
-        if(review==='full' && (seen.size || draft.drafts?.some?.(row=>row?.some?.(v=>typeof v==='string' && v.trim())))){
+        // Only a completed first grading (right or wrong) activates the tracker badge.
+        if(review==='full' && seen.size > 0){
             activeParts.set(partKey,{done:draft.attempts.filter(a=>typeof a?.firstCorrect==='boolean').length,total:signature.length});
         }
         if(seen.size)groups.push({chapter,part,counts,total:signature.length,n:seen.size,review,questions});
@@ -8179,12 +8179,13 @@ function renderStudyWritingHistory() {
         progress.replaceChildren(...pending.groups.map(({chapter,part,counts,total,n,review,questions})=>{
             const title=beginnerCourse?StackUpBeginner.stepLabel(chapter):'CH '+chapter.padStart(2,'0');
             const label=PART_LABELS[part] || '복습';
-            const row=element('div','wr-pending');
+            const isReview=review.startsWith('review');
+            const row=missionButton('','wr-pending',()=>openStudyWriting(
+                questions,chapter,part,isReview,isReview?review.slice(6):0,true));
+            row.title='작문 이어 풀기';
             row.append(element('strong','',title+' · '+label+' · 진행 중 '+n+'/'+total),
                 element('span','','첫 시도 '+counts[0]+' · 2차 '+counts[1]+' · 3차 '+counts[2]+' · 오답 '+counts[3]));
-            if(review.startsWith('review')){
-                row.append(missionButton('이어 풀기','cg-grade',()=>openStudyWriting(questions,chapter,part,true,review.slice(6))));
-            }
+            row.setAttribute('aria-label',row.firstChild.textContent+' · 작문 이어 풀기 · '+row.lastChild.textContent);
             return row;
         }));
     }
@@ -9416,8 +9417,8 @@ function clearWritingDraft(session) {
     } catch { /* Completed results remain saved even if storage is unavailable. */ }
 }
 
-function openStudyWriting(questions, chapter, part, review = false, group = 0) {
-    if ((!review && currentAppMode !== 'study') || activeCapture || studyWritingDialog.open || !questions.length) return;
+function openStudyWriting(questions, chapter, part, review = false, group = 0, resumeOnly = false) {
+    if ((!resumeOnly && !review && currentAppMode !== 'study') || activeCapture || studyWritingDialog.open || !questions.length) return;
     stopAll();
     const attempts = questions.map(() => ({errors: 0, lastAnswer: null, graded: false, correct: false}));
     const key = partRoundKey({wk:chapter,type:part});
@@ -9426,6 +9427,7 @@ function openStudyWriting(questions, chapter, part, review = false, group = 0) {
     const signature = JSON.stringify(questions.map(q=>[q.cardId,...q.map(line=>line.english)]));
     studyWritingSession = {questions,index:0,drafts:[],attempts,chapter,part,review,uid:currentUserUid,round,storageKey,signature};
     const s=studyWritingSession;
+    s.resumeOnly=resumeOnly;
     s.group=group;
     s.partKey=key;
     s.cloudKey=key+'_'+(review?'review'+group:'full');
@@ -9439,6 +9441,12 @@ function openStudyWriting(questions, chapter, part, review = false, group = 0) {
 }
 
 function showWritingSession(s) {
+    if(s.resumeOnly && !s.resumed){
+        document.getElementById('study-writing-exercise').hidden=true;
+        document.getElementById('study-writing-results').hidden=true;
+        writingSyncStatus(s,'이어 풀 기록이 변경됐어요. 창을 닫고 마이페이지를 다시 열어 주세요.');
+        return;
+    }
     if(s.resumed) document.getElementById('study-writing-title').textContent='작문 이어 풀기';
     renderStudyWritingQuestion();
 }

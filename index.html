@@ -79,7 +79,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261226-step1-print-v1"></script>
     <script defer src="beginner-courses.js?v=20261226-step1-print-v1"></script>
-    <script defer src="app.js?v=20261226-step1-print-v1"></script>
+    <script defer src="app.js?v=20261226-writing-resume-v1"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -188,8 +188,10 @@
         #writing-note { margin:.45rem 0 .9rem; color:#52647b; font-size:.8rem; word-break:keep-all; line-height:1.55; }
         .wr-blue { color:#285fa6; }
         .wr-red { color:#ad3942; }
-        .wr-pending { display:flex; flex-wrap:wrap; gap:.25rem 1rem; justify-content:space-between; font-size:.84rem; line-height:1.6; margin-top:.6rem; color:#43576c; }
-        .wr-pending strong {color:#235ea1}
+        button.wr-pending { width:100%; padding:.2rem 0; border:0; background:transparent; box-shadow:none; cursor:pointer; font-family:inherit; font-weight:400; text-align:left; white-space:normal; display:flex; flex-wrap:wrap; gap:.25rem 1rem; justify-content:space-between; font-size:.84rem; line-height:1.6; margin-top:.6rem; color:#43576c; }
+        .wr-pending strong {color:#235ea1; text-decoration:underline; text-underline-offset:.2em; text-decoration-color:#a9c6e4}
+        button.wr-pending:hover strong {text-decoration-color:currentColor}
+        button.wr-pending:focus-visible {outline:2px solid #235ea1; outline-offset:2px}
         .tracker-part .tracker-writing-active {
             position:absolute; z-index:1; top:6px; right:6px; display:grid; place-items:center;
             width:19px; height:19px; border-radius:50%; font-size:16px; line-height:1;
