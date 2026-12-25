@@ -109,6 +109,32 @@
             for (const chapter of source?.chapters || []) {
                 if (source === content && content.step === 1 && isOriginalChapter(chapter)) continue;
                 const template = chapters.get(chapter.id);
+                // Keep the restored print order when an older Firestore copy is loaded.
+                // Newer published revisions and unrelated chapters use the regular import path.
+                if (source === content && content.step === 1 && template?.printRevision &&
+                    (chapter.printRevision || 0) < template.printRevision) {
+                    const remote = new Map(chapter.cards.map(card => [card.id, card]));
+                    const ids = new Set(template.cards.map(card => card.id));
+                    const normalize = text => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const texts = new Set(template.cards.map(card => normalize(card.en)));
+                    const sameTrack = chapter.audio && chapter.audio === template.audio;
+                    const restored = template.cards.map(card => {
+                        const old = remote.get(card.id);
+                        if (sameTrack && !hasAudioRange(card) && old && hasAudioRange(old) &&
+                            normalize(old.en) === normalize(card.en)) {
+                            return {...card, start: old.start, end: old.end};
+                        }
+                        return card;
+                    });
+                    for (const card of chapter.cards) {
+                        if (ids.has(card.id) || texts.has(normalize(card.en))) continue;
+                        const extra = {...card};
+                        if (!sameTrack) { delete extra.start; delete extra.end; }
+                        restored.push(extra);
+                    }
+                    chapters.set(chapter.id, {...template, cards: restored});
+                    continue;
+                }
                 const number = /^ch(\d+)$/.exec(chapter.id)?.[1];
                 let audio = chapter.textOnly ? '' : (chapter.audio || source.audio || '');
                 let cards = chapter.cards;
@@ -161,6 +187,8 @@
                         text: card.en, trans: card.ko,
                         ...(card.ipa && {ipa: card.ipa}),
                         ...(chapter.audio && hasAudioRange(card) && {start: card.start, end: card.end}),
+                        ...(card.speaker && {speaker: card.speaker}),
+                        ...(card.leadIn && {leadIn: card.leadIn}),
                         ...(card.group && {group: card.group}),
                         ...(card.exampleAnswer && {context: '빈칸 연습 예시 답안'})
                     }];
@@ -394,7 +422,11 @@
             await store().runTransaction(async transaction => {
                 const existing = (await transaction.get(contentRef)).data();
                 const chapters = new Map((existing?.chapters || []).map(chapter => [chapter.id, chapter]));
-                for (const chapter of content.chapters) chapters.set(chapter.id, chapter);
+                for (const chapter of content.chapters) {
+                    chapters.set(chapter.id, content.step === 1
+                        ? {...chapter, printRevision: Math.max(1, Number(chapter.printRevision) || 0)}
+                        : chapter);
+                }
                 const audio = content.audio ?? existing?.audio;
                 const merged = {step: content.step, chapters: [...chapters.values()], ...(audio && {audio})};
                 if (!validContent(merged)) throw new Error('이미 등록된 다른 챕터에 같은 문장 ID가 있어요.');
@@ -413,3 +445,4 @@
     });
 
 })();
+

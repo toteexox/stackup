@@ -9845,7 +9845,8 @@ function studyChapterContent(wk, type, includeOverview = true) {
                         ${wk.startsWith('g') ? '' : courseTipMarkup(item, wk)}
                     </div>` : `
                     <div class="text-content">
-                        <div class="sentence-eng">${chunks}</div>
+                        ${beginnerCourse && item.speaker ? '<div class="step-speaker">'+escapeCardText(item.speaker)+'</div>' : ''}
+                        <div class="sentence-eng">${beginnerCourse && item.leadIn ? escapeCardText(item.leadIn)+' ' : ''}${chunks}</div>
                         ${studyIpaMarkup(item, hasAudio)}
                         ${item.trans ? `<div class="trans-text">${escapeCardText(item.trans)}</div>` : ''}
                         ${wk.startsWith('g') ? '' : courseTipMarkup(item, wk)}
