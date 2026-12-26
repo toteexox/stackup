@@ -941,6 +941,7 @@ function renderRoundTracker(chapters) {
 function beginnerDueCards(cards, date, state) {
     const memory = reviewMemoryForDate(state, date);
     return cards.filter(card => {
+        if (!StackUpBeginnerCourses.isMissionChapter(card.wk)) return false;
         const key = cardKey(card);
         if (state.practiceReviews?.[key]?.memory?.last_review >= utcDay(date) - KST_OFFSET) return false;
         const current = memory[key];

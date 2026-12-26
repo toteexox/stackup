@@ -54,6 +54,11 @@
         }));
     }
 
+    // STEP 1 screen-dialogue chapters stay available for independent study.
+    const excludedMissionKeys = new Set(['ch07','ch08','ch10','ch12','ch14','ch16','ch18','ch20']
+        .map(id => englishKey(1, id)));
+    const isMissionChapter = key => !excludedMissionKeys.has(key);
+
     function missionForDate(date) {
         const elapsed = (utcDay(date) - utcDay(firstDay)) / DAY_MS;
         if (!Number.isInteger(elapsed) || elapsed < 0 || isMissionRestDay(date)) return {english: null, gabriel: []};
@@ -63,7 +68,7 @@
         }
         const englishOrder = english.flatMap(step => step.chapters.map(chapter => ({
             ...chapter, key: englishKey(step.number, chapter.id), step: step.number
-        })));
+        }))).filter(chapter => isMissionChapter(chapter.key));
         return {english: englishOrder[offset] || null,
             gabriel: gabriel.flatMap(chapter => chapter.days).slice(offset * 3, offset * 3 + 3)};
     }
@@ -1978,5 +1983,5 @@
         ]};
     }
 
-    window.StackUpBeginnerCourses = {bundledContent, englishlistSourcePages, setCourses, key, englishKey, keyLabel, missionForDate, missionKeys, firstDay, addMissions, renderTracker, openPattern, patternOverview, quizAreas};
+    window.StackUpBeginnerCourses = {bundledContent, isMissionChapter, englishlistSourcePages, setCourses, key, englishKey, keyLabel, missionForDate, missionKeys, firstDay, addMissions, renderTracker, openPattern, patternOverview, quizAreas};
 })();
