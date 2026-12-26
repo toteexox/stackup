@@ -79,7 +79,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261226-step1-print-v1"></script>
     <script defer src="beginner-courses.js?v=20261226-step1-mission"></script>
-    <script defer src="app.js?v=20261226-step1-mission"></script>
+    <script defer src="app.js?v=20261227-tracker-resume"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -192,16 +192,23 @@
         .wr-pending strong {color:#235ea1; text-decoration:underline; text-underline-offset:.2em; text-decoration-color:#a9c6e4}
         button.wr-pending:hover strong {text-decoration-color:currentColor}
         button.wr-pending:focus-visible {outline:2px solid #235ea1; outline-offset:2px}
-        .tracker-part .tracker-writing-active {
-            position:absolute; z-index:1; top:6px; right:6px; display:grid; place-items:center;
-            width:19px; height:19px; border-radius:50%; font-size:16px; line-height:1;
-            pointer-events:none; animation:quiz-auto-pulse 1.5s infinite;
+        .tracker-writing-cell { position:relative; min-width:0; display:grid; grid-template-columns:minmax(0,1fr); }
+        button.tracker-writing-resume {
+            position:absolute; z-index:2; inset:0 0 auto auto; display:grid; place-items:center;
+            width:32px; height:32px; padding:0; border:0; border-radius:50%; background:transparent;
+            cursor:pointer; box-shadow:none; touch-action:manipulation;
+        }
+        .tracker-writing-resume:focus-visible { outline:2px solid #235ea1; outline-offset:-2px; }
+        .tracker-writing-active {
+            display:grid; place-items:center; width:19px; height:19px; border-radius:50%;
+            font-size:16px; line-height:1; pointer-events:none; animation:quiz-auto-pulse 1.5s infinite;
         }
         @media(max-width:600px) {
-            .tracker-part .tracker-writing-active { top:4px; right:5px; width:15px; height:15px; font-size:13px; }
+            button.tracker-writing-resume {width:27px; height:25px}
+            .tracker-writing-active { width:15px; height:15px; font-size:13px; }
         }
         @media(prefers-reduced-motion:reduce) {
-            .tracker-part .tracker-writing-active { animation:none; }
+            .tracker-writing-active { animation:none; }
         }
         #study-writing-history-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.4rem; }
         #writing-today-count { color:#285fa6; font-size:.88rem; font-weight:700; white-space:nowrap; }

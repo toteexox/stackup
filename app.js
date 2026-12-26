@@ -923,13 +923,18 @@ function renderRoundTracker(chapters) {
             button.append(stamp, element('strong', 'tracker-label', label),
                 element('span', 'tracker-total', total + '문장'), scores);
             if (activeWriting.has(key)) {
-                const {done,total:questionCount} = activeWriting.get(key);
-                const hint = '작문 진행 중 · ' + done + '/' + questionCount + '문장 채점';
+                const {done,total:questionCount,questions} = activeWriting.get(key);
+                const cell = element('div','tracker-writing-cell');
+                const resume = missionButton('', 'tracker-writing-resume', () =>
+                    openStudyWriting(questions, chapter, part, false, 0, true));
+                resume.title = '작문 이어 풀기 · ' + done + '/' + questionCount + '문장 채점';
+                resume.setAttribute('aria-label', '챕터 ' + chapter + ' ' + label + ' ' + resume.title);
                 const badge = element('span','tracker-writing-active','📝');
                 badge.setAttribute('aria-hidden','true');
-                button.title = hint;
-                button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + hint);
-                button.append(badge);
+                resume.append(badge);
+                cell.append(button, resume);
+                row.append(cell);
+                continue;
             }
             row.append(button);
         }
@@ -8117,7 +8122,7 @@ function unfinishedWriting(state) {
         });
         // Only a completed first grading (right or wrong) activates the tracker badge.
         if(review==='full' && seen.size > 0){
-            activeParts.set(partKey,{done:draft.attempts.filter(a=>typeof a?.firstCorrect==='boolean').length,total:signature.length});
+            activeParts.set(partKey,{questions,done:draft.attempts.filter(a=>typeof a?.firstCorrect==='boolean').length,total:signature.length});
         }
         if(seen.size)groups.push({chapter,part,counts,total:signature.length,n:seen.size,review,questions});
     }
@@ -9505,6 +9510,9 @@ studyWritingDialog.addEventListener('close', () => {
         !['saving','saved'].includes(leaving.roundState)) leaving.pending=leaving.local;
     flushStudyDraft(leaving);
     studyWritingSession = null;
+    if (leaving?.resumeOnly && currentAppMode === 'home' && !beginnerCourse && mypageArea.style.display !== 'block') {
+        renderRoundTracker([...new Set([...SCHEDULE.values()].map(item => item.chapter))]);
+    }
     if (leaving && mypageArea.style.display === 'block') {
         renderStudyWritingHistory();
         renderDailyStudyChart(kstDay());
@@ -9700,6 +9708,10 @@ async function saveStudyWritingRound() {
         session.roundState = 'failed';
     }
     if (studyWritingSession === session) updateStudyWritingRoundStatus(session);
+    if (session.roundState === 'saved' && session.resumeOnly && !studyWritingDialog.open &&
+        currentAppMode === 'home' && !beginnerCourse && mypageArea.style.display !== 'block') {
+        renderRoundTracker([...new Set([...SCHEDULE.values()].map(item => item.chapter))]);
+    }
     if (session.roundState === 'saved' && mypageArea.style.display === 'block') {
         updateMyPageStatisticsUI();
         renderDailyStudyChart(kstDay());
