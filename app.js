@@ -724,6 +724,7 @@ function startHomeMission(action, button) {
     else if (!firstRoundDay(mission.date)) startDailyReview(mission, button);
 }
 
+const WEEKLY_PREVIEW_KEY = coursePreference('stackup.weekly-preview.v1');
 const HOME_PREVIEW_KEY = coursePreference('stackup.home-preview.v4');
 const HOME_PREVIEW_SECTIONS = ['today-missions', 'tracker-chapters'];
 const HOME_PREVIEW_TAGS = new Set(['article', 'button', 'div', 'h3', 'p', 'section', 'span', 'strong']);
@@ -746,7 +747,7 @@ function cacheHomePreview(date) {
 }
 
 function clearHomePreview() {
-    try { localStorage.removeItem(HOME_PREVIEW_KEY); } catch { /* Local storage is optional. */ }
+    try { localStorage.removeItem(WEEKLY_PREVIEW_KEY); localStorage.removeItem(HOME_PREVIEW_KEY); } catch { /* Local storage is optional. */ }
 }
 
 function readHomePreview(uid) {
@@ -6803,7 +6804,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function showEntryScreen(preview = null, trackerReturn = null) {
-        if (preview) document.getElementById('weekly-study').hidden = true;
+        if (preview) showWeeklyPreview(currentUserUid, kstDay());
         visitBeginnerPage('home');
         closeQuizMic();
         const entryId = ++homeEntryId;
@@ -7167,10 +7168,27 @@ expressionSearchMore.addEventListener('click', () => {
             Number.isFinite(memory[key]?.due) && kstDay(memory[key].due) <= date).length;
     }
 
-    function renderDailyStudyChart(today, writingProgress) {
+    // Cache aggregate numbers only. Never use the preview to update learning records.
+    function showWeeklyPreview(uid, today) {
         const panel = document.getElementById('weekly-study');
-        panel.hidden = !progressReady;
-        if (panel.hidden) return;
+        panel.hidden = false;
+        panel.setAttribute('aria-busy', 'true');
+        panel.classList.add('weekly-loading');
+        if (!uid || requestedTestMode || testMode) return;
+        try {
+            const saved = JSON.parse(localStorage.getItem(WEEKLY_PREVIEW_KEY));
+            const valid = n => Number.isSafeInteger(n) && n >= 0;
+            if (saved?.uid !== uid || saved.date !== today || !valid(saved.unique) ||
+                !Array.isArray(saved.days) || saved.days.length !== 7 ||
+                !saved.days.every((d,i) => d.date === isoDay(utcDay(today) - (6-i)*DAY_MS) &&
+                    (d.count === null || valid(d.count)) && Array.isArray(d.byMode) &&
+                    d.byMode.length === 6 && d.byMode.every(valid))) return;
+            drawWeeklyStudy(saved.days, saved.unique);
+        } catch { /* Wait for live data when local storage is unavailable. */ }
+    }
+
+    function renderDailyStudyChart(today, writingProgress) {
+        if (!progressReady) return;
         const data = dailyStudiedCards(missionState, today, savedJubs);
         for(const [date,answers] of (writingProgress || unfinishedWriting(missionState)).daily) for(const {id} of answers.values()){
             const row=data.find(d=>d.date===date);
@@ -7180,9 +7198,24 @@ expressionSearchMore.addEventListener('click', () => {
             row.tracked=true;
             row.count=row.sentences.size;
         }
-        const totals = data.filter(day => day.tracked);
+        const weeklyUnique = new Set(data.filter(d => d.tracked).flatMap(d => [...d.sentences])).size;
+        const days = data.map(({date, count, byMode}) => ({date, count, byMode}));
+        drawWeeklyStudy(days, weeklyUnique);
+        document.getElementById('weekly-study').setAttribute('aria-busy', 'false');
+        if (!beginnerCourse && currentUserUid && !testMode && !requestedTestMode && today === kstDay()) {
+            try {
+                const value = JSON.stringify({uid:currentUserUid, date:today, days, unique:weeklyUnique});
+                if (localStorage.getItem(WEEKLY_PREVIEW_KEY) !== value) localStorage.setItem(WEEKLY_PREVIEW_KEY, value);
+            } catch { /* The chart works without a local preview. */ }
+        }
+    }
+
+    function drawWeeklyStudy(data, weeklyUnique) {
+        const panel = document.getElementById('weekly-study');
+        panel.hidden = false;
+        panel.classList.remove('weekly-loading');
+        const totals = data.filter(day => day.count != null);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
-        const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
         const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         document.getElementById('fsrs-daily-modes').textContent =

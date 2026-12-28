@@ -60,6 +60,10 @@
         #fsrs-mission-summary { font-weight: 700; word-break:keep-all; font-size:clamp(11px,3vw,14px); letter-spacing:-.025em; text-wrap:balance; }
         .fsrs-daily-summary { margin-top: .7rem; }
         .fsrs-daily-summary p { margin: .25rem 0; }
+        #weekly-study.weekly-loading .fsrs-daily-plot { min-height:calc(4rem + 2.4em + .5rem); display:grid; align-items:center; }
+        #weekly-study.weekly-loading .fsrs-daily-plot > * { display:none; }
+        #weekly-study.weekly-loading .fsrs-daily-plot::before { content:"학습 기록을 불러오고 있어요."; text-align:center; color:#516781; }
+        #weekly-study.weekly-loading .fsrs-daily-summary { visibility:hidden; min-height:6em; }
         #weekly-study[hidden] { display:none !important; }
         #weekly-study { margin:0; min-width:0; grid-template-columns:minmax(0,1fr); border-color:#c7ddf5; text-align:left; }
         #weekly-study .fsrs-daily-summary { word-break:keep-all; font-variant-numeric:tabular-nums; }
@@ -92,7 +96,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261226-step1-print-v1"></script>
     <script defer src="beginner-courses.js?v=20261229-beginner-prompt"></script>
-    <script defer src="app.js?v=20261229-weekly-home"></script>
+    <script defer src="app.js?v=20261229-weekly-instant"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
