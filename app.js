@@ -9428,7 +9428,32 @@ function studyWritingSpacing(tokens, start, word) {
     return 0;
 }
 
+// Allow omitted emphasis only in familiar degree contexts.
+const writingDegreeWords = new Set((
+    'good great bad nice beautiful cute fun funny cool amazing awesome wonderful terrible awful ' +
+    'happy sad excited glad sorry grateful proud thankful lucky surprised nervous scared afraid ' +
+    'worried tired busy hungry thirsty bored boring interesting interested frustrated upset angry ' +
+    'hard easy difficult important helpful useful expensive cheap popular common strange weird ' +
+    'big small long short far close late early hot warm cold fast slow quickly slowly well ' +
+    'sweet kind smart simple ready comfortable uncomfortable confident disappointed embarrassing ' +
+    'embarrassed stressful stressed confusing confused quiet loud strong delicious heavy'
+).split(' '));
+function writingOptionalEmphasis(book, i) {
+    const word = book[i].word;
+    if (word !== 'really' && word !== 'so') return false;
+    const next = book[i+1]?.word;
+    if (!next || !i) return false;
+    const prev = book[i-1].word;
+    if (book.slice(0,i).some(t => /^(not|never|hardly|no)$|n't$/.test(t.word))) return false;
+    if (word === 'so' && book.slice(i+2).some(t => t.word === 'that')) return false;
+    if (word === 'really' && /^(like|likes|liked|love|loves|loved|enjoy|enjoys|enjoyed|want|wants|wanted|need|needs|needed|miss|misses|missed|appreciate|appreciated|hope|hoped)$/.test(next))
+        return /^(i|you|we|they|he|she|it)$/.test(prev);
+    return writingDegreeWords.has(next) &&
+        /^(am|is|are|was|were|be|been|feel|feels|felt|look|looks|looked|seem|seems|seemed|sound|sounds|sounded|get|gets|got|taste|tastes|tasted|work|works|worked|try|tried|a|an|the|and|but|i'm|you're|we're|they're|he's|she's|it's|that's)$/.test(prev);
+}
+
 function alignStudyWritingAnswer(text, input, book) {
+    const optional = book.map((_, j) => writingOptionalEmphasis(book, j));
     const width = book.length + 1;
     const distance = new Uint16Array((input.length + 1) * width);
     const steps = new Int32Array(distance.length);
@@ -9507,6 +9532,11 @@ function alignStudyWritingAnswer(text, input, book) {
                     }
                 }
             }
+            if (optional[j] && distance[at + 1] < best) {
+                best = distance[at + 1];
+                step = 1;
+                groupEdits.delete(at);
+            }
             distance[at] = best;
             steps[at] = step;
         }
@@ -9518,6 +9548,10 @@ function alignStudyWritingAnswer(text, input, book) {
     for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
         if (groupEdits.has(at)) {
             edits.push(...groupEdits.get(at));
+            continue;
+        }
+        if (steps[at] === 1 && optional[at % width]) {
+            notes.add('원문에는 ‘' + book[at % width].word + '’가 있어요.');
             continue;
         }
         if (steps[at] > 0) {
