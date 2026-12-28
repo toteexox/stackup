@@ -7183,7 +7183,7 @@ expressionSearchMore.addEventListener('click', () => {
         const totals = data.filter(day => day.tracked);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
         const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
-        const labels = ['미션', '추가 학습', '추가 툭탁연습', '줍줍', '변형', '작문'];
+        const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         document.getElementById('fsrs-daily-modes').textContent =
             labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
