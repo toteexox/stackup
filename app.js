@@ -1767,14 +1767,14 @@ function makeCertificationImage(mission, day, beginnerInfo = null) {
     canvas.height = 480;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.fillStyle = '#a1bffa';
+    ctx.fillStyle = beginnerInfo ? '#efb2c8' : '#a1bffa';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(30, 30, 840, 420);
-    ctx.fillStyle = '#164a96';
+    ctx.fillStyle = beginnerInfo ? '#90264f' : '#164a96';
     ctx.font = 'bold 32px sans-serif';
     ctx.fillText(beginnerInfo ? 'Stack Up · 왕초보' : 'Stack Up', 68, 88);
-    ctx.fillStyle = '#172641';
+    ctx.fillStyle = beginnerInfo ? '#432339' : '#172641';
     ctx.font = 'bold 48px sans-serif';
     const user = auth.currentUser;
     const account = user?.email?.split('@')[0] || '';
@@ -1797,7 +1797,7 @@ function makeCertificationImage(mission, day, beginnerInfo = null) {
         }
         parts.push('누적 ' + completed.size + '문장');
         ctx.fillText(parts.join('  ·  '), 68, 222, 760);
-        ctx.fillStyle = '#1557bc';
+        ctx.fillStyle = '#a32d5e';
         ctx.font = 'bold 30px sans-serif';
         if (english) ctx.fillText('✓ 잉글리스트 녹음 완료', 68, 305);
         if (gabriel.length) ctx.fillText('✓ 가브리엘 녹음 완료', 68, english ? 363 : 305);
