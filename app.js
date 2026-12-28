@@ -8464,7 +8464,7 @@ function isStudyWritingNameTypo(typed, original) {
 }
 
 const studyWritingTimePhrases = [
-    'over time', 'at first', 'in the beginning', 'in the end', 'in the past', 'these days',
+    'over time', 'at first', 'the other day', 'in the beginning', 'in the end', 'in the past', 'these days',
     'in the morning', 'in the afternoon', 'in the evening', 'at night', 'on weekends',
     'after work', 'before work', 'after school', 'before school', 'last night', 'this morning',
     'last week', 'next week', 'last year', 'next year', 'every day', 'every morning',
@@ -8606,11 +8606,27 @@ function compareStudyWritingAnswer(text, english) {
     for (const phrase of studyWritingTimePhrases) {
         const n = phrase.length;
         if (book.length < n + 2 || input.length <= n) continue;
+        // Keep fixed expressions such as "at first sight" together.
+        if (phrase[1] === 'first' && [book,input].some(tokens => startsWith(tokens,phrase) &&
+            /^(sight|glance|light|hand|base)$/.test(tokens[n]?.word))) continue;
         let alternative;
         if (startsWith(book, phrase) && startsWith(input.slice(-n), phrase)) {
             alternative = [...book.slice(n), ...book.slice(0, n)];
         } else if (startsWith(book.slice(-n), phrase) && startsWith(input, phrase)) {
             alternative = [...book.slice(-n), ...book.slice(0, -n)];
+        } else if (phrase[0] === 'at' && phrase[1] === 'first') {
+            // "I at first thought ..." also allows the phrase after a subject pronoun.
+            const medial = tokens => /^(i|you|he|she|it|we|they)$/.test(tokens[0]?.word) &&
+                startsWith(tokens.slice(1), phrase) && tokens.length > n + 1;
+            if (medial(input) && startsWith(book, phrase)) {
+                alternative = [book[n], ...book.slice(0,n), ...book.slice(n+1)];
+            } else if (medial(input) && startsWith(book.slice(-n), phrase)) {
+                alternative = [book[0], ...book.slice(-n), ...book.slice(1,-n)];
+            } else if (medial(book) && startsWith(input, phrase)) {
+                alternative = [...book.slice(1,n+1), book[0], ...book.slice(n+1)];
+            } else if (medial(book) && startsWith(input.slice(-n), phrase)) {
+                alternative = [book[0], ...book.slice(n+1), ...book.slice(1,n+1)];
+            } else continue;
         } else continue;
         const moved = alignStudyWritingAnswer(text, input, alternative);
         if (moved.edits.length < best.edits.length) best = moved;
