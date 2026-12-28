@@ -908,7 +908,9 @@ function renderStackUpHome() {
 }
 
 function renderRoundTracker(chapters) {
-    const activeWriting = unfinishedWriting(missionState).activeParts;
+    const writingProgress = unfinishedWriting(missionState);
+    renderDailyStudyChart(kstDay(), writingProgress);
+    const activeWriting = writingProgress.activeParts;
     const tracker = document.getElementById('tracker-chapters');
     tracker.replaceChildren();
     for (const chapter of chapters) {
@@ -1014,6 +1016,7 @@ function beginnerGraceDate(now = simulatedNow()) {
 }
 
 function renderBeginnerHome() {
+    renderDailyStudyChart(kstDay());
     const now = simulatedNow();
     const date = kstDay(now);
     displayedMissionGraceDay = beginnerGraceDate(now);
@@ -6800,6 +6803,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function showEntryScreen(preview = null, trackerReturn = null) {
+        if (preview) document.getElementById('weekly-study').hidden = true;
         visitBeginnerPage('home');
         closeQuizMic();
         const entryId = ++homeEntryId;
@@ -7163,9 +7167,12 @@ expressionSearchMore.addEventListener('click', () => {
             Number.isFinite(memory[key]?.due) && kstDay(memory[key].due) <= date).length;
     }
 
-    function renderDailyStudyChart(today) {
+    function renderDailyStudyChart(today, writingProgress) {
+        const panel = document.getElementById('weekly-study');
+        panel.hidden = !progressReady;
+        if (panel.hidden) return;
         const data = dailyStudiedCards(missionState, today, savedJubs);
-        for(const [date,answers] of unfinishedWriting(missionState).daily) for(const {id} of answers.values()){
+        for(const [date,answers] of (writingProgress || unfinishedWriting(missionState)).daily) for(const {id} of answers.values()){
             const row=data.find(d=>d.date===date);
             if(!row||!id||missionState.studyActivity?.[date]?.byMode?.writing?.includes(id))continue;
             row.byMode[5]++;
@@ -7176,14 +7183,17 @@ expressionSearchMore.addEventListener('click', () => {
         const totals = data.filter(day => day.tracked);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
         const weeklyUnique = new Set(totals.flatMap(day => [...day.sentences])).size;
-        const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
+        const labels = ['미션', '추가 학습', '추가 툭탁연습', '줍줍', '변형', '작문'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         document.getElementById('fsrs-daily-modes').textContent =
             labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
         const max = Math.max(1, ...totals.map(day => day.count));
-        const average = totals.length ? total / totals.length : 0;
-        document.getElementById('fsrs-daily-average').textContent =
-            `주간 고유 ${weeklyUnique}문장 / 하루평균 ${average.toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1})}문장`;
+        const summary = count => {
+            const average = (count / 7).toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1});
+            return `주간 학습 ${count}문장 · 하루 평균 ${average}문장`;
+        };
+        document.getElementById('fsrs-daily-average').textContent = summary(total);
+        document.getElementById('fsrs-weekly-unique').textContent = '중복 문장 제외 시 · ' + summary(weeklyUnique);
         document.getElementById('fsrs-daily-chart').replaceChildren(...data.map(({date, count, byMode}) => {
             const bar = element('li');
             const label = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
