@@ -22,6 +22,9 @@
     </script>
 
     <style>
+        #beginner-share-actions:empty { display:none; }
+        #beginner-share-actions:not(:empty) { display:flex; justify-content:flex-end; margin-top:8px; }
+        #beginner-certificate [hidden] { display:none !important; }
         .step-speaker { font-size:.82rem; font-weight:750; color:#38618b; margin-bottom:.22rem; }
         #app-startup-error {
             position: fixed; inset: 0; z-index: 10000; display: grid;
@@ -79,7 +82,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261226-step1-print-v1"></script>
     <script defer src="beginner-courses.js?v=20261229-beginner-prompt"></script>
-    <script defer src="app.js?v=20261229-beginner-card"></script>
+    <script defer src="app.js?v=20261229-beginner-scope"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -594,6 +597,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                         </div>
                         <div id="today-missions" class="home-missions"></div>
                         <p id="home-mission-notice" role="status" hidden></p>
+                        <div id="beginner-share-actions" class="study-actions"></div>
                         <div id="home-mission-audio" class="study-actions" hidden></div>
                     </section>
                     <section class="tracker-board" aria-labelledby="tracker-heading">

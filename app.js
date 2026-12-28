@@ -669,8 +669,7 @@ function beginnerMissionPending(date) {
     if (!keys.length) return false;
     const completed = missionState.beginnerDates?.[date] || {};
     if (keys.some(key => !completed[key])) return true;
-    if (missionState.beginnerReviewPlans?.[date]?.completedAt) return false;
-    const queue = beginnerReviewQueue(date, missionState, false);
+    const queue = beginnerReviewQueue(date, missionState, simulatedNow() >= missionDeadline(date));
     return queue.pending.length > 0 || queue.available.length > 0;
 }
 
@@ -984,7 +983,7 @@ function beginnerDueCards(cards, date, state) {
 }
 
 function beginnerReviewCards(date = kstDay(), state = missionState) {
-    return beginnerDueCards([...priorCards(date).values()], date, state);
+    return beginnerDueCards([...beginnerMissionCards(date).values()], date, state);
 }
 
 function optionalReviewProgress(left, plan) {
@@ -1045,12 +1044,15 @@ function renderBeginnerHome() {
     } else StackUpBeginnerCourses.addMissions(board, selectedDate);
     const recordings = document.getElementById('home-mission-audio');
     recordings.replaceChildren();
+    // Audio controls are hidden by beginner.css. Image sharing is independent of recordings.
+    const sharing = document.getElementById('beginner-share-actions');
+    sharing.replaceChildren();
     if (StackUpBeginnerCourses.missionKeys(selectedDate).length) {
-        const certify = missionButton('인증 카드', 'study-action mission-share-button',
+        const certify = missionButton('인증 카드 공유하기', 'study-action mission-share-button',
             () => openBeginnerCertificate(selectedDate));
         certify.disabled = !progressReady;
         certify.prepend(element('span','mission-share-icon','↑'));
-        recordings.append(certify);
+        sharing.append(certify);
     }
     for (const [program, label] of [['english', '잉글리스트'], ['gabriel', '가브리엘']]) {
         const clip = missionRecordings.get(progressRecordingKey({date: selectedDate, program}));
@@ -1071,7 +1073,7 @@ function renderBeginnerHome() {
     button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : count ? '완료' : ''));
     if (optionalReviewDay(selectedDate) && !makeup) {
         appendOptionalReview(board, left, missionReviewRecord(missionState, date), startBeginnerReview);
-    } else if (selectedDate >= StackUpBeginnerCourses.firstDay) board.append(button);
+    } else if (selectedDate > StackUpBeginnerCourses.firstDay) board.append(button);
     if (missionCalendar.open && calendarKind === 'certification') renderMissionCalendar();
     const tracker = document.getElementById('tracker-chapters');
     const legend = document.querySelector('.tracker-board .tracker-score-key');
@@ -1089,12 +1091,40 @@ function makeBeginnerVariantCard(entry) {
     return card;
 }
 
+// Keep independent study intact. Only the selected mission's earlier assignments
+// can enter a beginner FSRS queue, including when reopening a past date.
+let beginnerScopeCache;
+function beginnerMissionCards(date) {
+    const courses = StackUpBeginnerCourses;
+    const cards = new Map();
+    if (!date || date <= courses.firstDay) return cards;
+    if (beginnerScopeCache?.catalog !== studyCatalog || beginnerScopeCache?.date !== date) {
+        const units = new Set();
+        const end = utcDay(date);
+        for (let t=utcDay(courses.firstDay); t<end; t+=DAY_MS) {
+            for (const unit of courses.missionKeys(isoDay(t))) units.add(unit);
+        }
+        beginnerScopeCache = {catalog:studyCatalog, date, units};
+    }
+    for (const unit of beginnerScopeCache.units) {
+        if (!studyCatalog[unit]?.mystory) continue;
+        for (const card of makeChapterCards(unit, ['mystory'])) cards.set(cardKey(card),card);
+    }
+    return cards;
+}
+
+function scopedBeginnerReview(date, state, cards = beginnerMissionCards(date)) {
+    const review = state.beginnerReviewPlans?.[date];
+    const keys = [...new Set(review?.keys || [])].filter(key => cards.has(key));
+    return {...review, keys};
+}
+
 function beginnerReviewQueue(date, state = missionState, makeup = false) {
-    const review = missionReviewRecord(state, date);
-    const reserved = review?.keys || [];
+    const cards = beginnerMissionCards(date);
+    const review = scopedBeginnerReview(date,state,cards);
+    const reserved = review.keys;
     const used = new Set(reserved);
-    const candidates = [...priorCards(date).values(), ...savedJubs.filter(isVariantJub).map(makeBeginnerVariantCard)
-        .filter(card => used.has(cardKey(card)))];
+    const candidates = [...cards.values()];
     const today = makeup ? kstDay() : date;
     const due = beginnerDueCards(candidates, today, state).filter(card => {
         if (!makeup) return true;
@@ -1127,7 +1157,7 @@ async function startBeginnerReview(button, date = kstDay(), makeup = false) {
             const {reserved, available} = beginnerReviewQueue(date, previous, makeup);
             if (!available.length) return null;
             const keys = [...reserved, ...available.map(cardKey)];
-            return {stackUpHome: {beginnerReviewPlans: {[date]: {keys}}}};
+            return {stackUpHome: {beginnerReviewPlans: {[date]: {keys, completedAt:null}}}};
         }, {refreshHome: false});
         if (currentAppMode !== origin || !canRunReview(date, makeup, optional)) return;
         const {pending} = beginnerReviewQueue(date, state, makeup);
@@ -1700,7 +1730,7 @@ function openBeginnerCertificate(date) {
         if (!notice.open) notice.showModal();
         return;
     }
-    const review = missionState.beginnerReviewPlans?.[date];
+    const review = scopedBeginnerReview(date,missionState);
     const image = makeCertificationImage({date}, {review}, {plan, late:stages.makeup});
     if (!image) return showAppNotice('인증 카드를 만들지 못했어요. 다시 시도해 주세요.');
     const dialog = document.getElementById('beginner-certificate');
@@ -2321,7 +2351,8 @@ async function scoreDailyReview(session, card, status) {
         if (!canRunReview(session.date, session.makeup, session.optional, now)) {
             throw new Error('이 날짜의 복습을 다시 열어 주세요.');
         }
-        const review = missionReviewRecord(previous, session.date);
+        const review = beginnerCourse ? scopedBeginnerReview(session.date,previous)
+            : missionReviewRecord(previous, session.date);
         if (!review || !review.keys.includes(key)) return null;
         // Keep only one day's correction inputs. Recompute from the pre-rating state.
         const bases = (previous.reviewEditBases || []).filter(b => b.day === kstDay(now));
