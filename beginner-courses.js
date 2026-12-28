@@ -101,7 +101,7 @@
             button.id = id;
             button.disabled = !progressReady || !ready.length;
             const details = element('div', 'home-mission-copy');
-            details.append(element('span', 'home-mission-kicker', date === kstDay() ? '오늘의 진도' : '보충 진도'),
+            details.append(element('span', 'home-mission-kicker', date === kstDay() ? '오늘의 진도' : simulatedNow() < missionDeadline(date) ? '어제의 진도' : '보충 진도'),
                 element('strong', '', title), element('span', 'home-mission-detail', description));
             const state = !keys.length ? '오늘 배정 없음' : !remaining.length ? '완료'
                 : !ready.length ? '카드 준비 중' : '학습하기 ›';

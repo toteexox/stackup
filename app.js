@@ -423,7 +423,7 @@ function missionCertification(date, now, state = missionState) {
         const times = keys.map(key => entries[key] === true ? utcDay(date) - KST_OFFSET : Date.parse(entries[key]));
         const deadline = missionDeadline(date);
         if (times.every(time => Number.isFinite(time) && time <= now)) {
-            return times.every(time => time <= deadline) ? 'complete' : 'makeup';
+            return times.every(time => time < deadline) ? 'complete' : 'makeup';
         }
         return now >= deadline ? 'missed' : '';
     }
@@ -448,8 +448,8 @@ function certificationStages(date, now, state) {
     const progress = optional ? Boolean(state.weekendProgress?.[date] || state.days?.[date]?.recordedAt)
         : progressTimes.length > 0 && progressTimes.every(time => Number.isFinite(time) && time <= now);
     const review = Number.isFinite(reviewTime) && reviewTime <= now;
-    const makeup = !optional && (progress && progressTimes.some(time => time > deadline) ||
-        review && reviewTime > deadline);
+    const late = time => beginnerCourse ? time >= deadline : time > deadline;
+    const makeup = !optional && (progress && progressTimes.some(late) || review && late(reviewTime));
     return {progress, review, makeup, optional};
 }
 
@@ -984,14 +984,33 @@ function appendOptionalReview(board, left, plan, start) {
     board.append(button);
 }
 
+function beginnerGraceDate(now = simulatedNow()) {
+    const previous = kstDay(now - MISSION_GRACE_MS);
+    return previous !== kstDay(now) && previous >= StackUpBeginnerCourses.firstDay &&
+        StackUpBeginnerCourses.missionKeys(previous).length ? previous : '';
+}
+
 function renderBeginnerHome() {
-    const date = kstDay();
+    const now = simulatedNow();
+    const date = kstDay(now);
+    displayedMissionGraceDay = beginnerGraceDate(now);
     renderedHomeDate = renderedCalendarDay = date;
     const board = document.getElementById('today-missions');
     const selectedDate = beginnerMissionDate || date;
+    const grace = selectedDate === displayedMissionGraceDay;
+    const makeup = Boolean(beginnerMissionDate && now >= missionDeadline(selectedDate));
     document.getElementById('today-heading').textContent = beginnerMissionDate
-        ? '🔥 ' + selectedDate.slice(5).replace('-', '/') + ' 보충 미션' : '🔥 오늘의 미션';
-    document.getElementById('mission-back-today').hidden = !beginnerMissionDate;
+        ? '🔥 ' + selectedDate.slice(5).replace('-', '/') + (grace ? ' 미션 · 새벽 2시 마감' : ' 보충 미션')
+        : '🔥 오늘의 미션';
+    const switchDay = document.getElementById('mission-back-today');
+    switchDay.hidden = !beginnerMissionDate && !displayedMissionGraceDay;
+    switchDay.textContent = beginnerMissionDate ? '오늘의 미션으로' : '어제 미션 · 새벽 2시까지';
+    switchDay.onclick = beginnerMissionDate ? returnToCurrentMission : () => {
+        const previous = beginnerGraceDate();
+        if (previous) beginnerMissionDate = previous;
+        renderBeginnerHome();
+        document.getElementById('today-heading').focus();
+    };
     document.getElementById('review-settings-button').disabled = !progressReady;
     document.getElementById('progress-reset-button').disabled = !progressReady;
     board.replaceChildren();
@@ -1007,8 +1026,7 @@ function renderBeginnerHome() {
         if (clip) recordings.append(missionButton(label + ' 음성 파일 저장', 'study-action', () => downloadMissionFile(clip)));
     }
     recordings.hidden = !recordings.childElementCount;
-    const makeup = Boolean(beginnerMissionDate && simulatedNow() >= missionDeadline(selectedDate));
-    const reviewDate = makeup ? selectedDate : date;
+    const reviewDate = selectedDate;
     const queue = progressReady ? beginnerReviewQueue(reviewDate, missionState, makeup)
         : {reserved: [], pending: [], available: []};
     const left = queue.pending.length + queue.available.length;
@@ -1018,9 +1036,9 @@ function renderBeginnerHome() {
     const details = element('div', 'home-mission-copy');
     details.append(element('span', 'home-mission-kicker', '전일까지의 문장 카드'),
         element('strong', '', '툭탁 · FSRS 복습'),
-        element('span', 'home-mission-detail', count ? (makeup ? '보충 ' : '오늘 ') + count + '장 · 남은 ' + left + '장' : '복습할 카드가 없어요.'));
+        element('span', 'home-mission-detail', count ? (makeup ? '보충 ' : grace ? '어제 ' : '오늘 ') + count + '장 · 남은 ' + left + '장' : '복습할 카드가 없어요.'));
     button.append(details, element('span', 'home-mission-state', left ? '복습하기 ›' : count ? '완료' : ''));
-    if (optionalReviewDay(date) && !makeup) {
+    if (optionalReviewDay(selectedDate) && !makeup) {
         appendOptionalReview(board, left, missionReviewRecord(missionState, date), startBeginnerReview);
     } else if (selectedDate >= StackUpBeginnerCourses.firstDay) board.append(button);
     if (missionCalendar.open && calendarKind === 'certification') renderMissionCalendar();
@@ -1069,7 +1087,6 @@ function beginnerReviewQueue(date, state = missionState, makeup = false) {
 }
 
 async function startBeginnerReview(button, date = kstDay(), makeup = false) {
-    const today = kstDay();
     const optional = optionalReviewDay(date);
     if (!progressReady || button?.disabled || !canRunReview(date, makeup, optional)) return;
     const origin = currentAppMode;
@@ -1081,7 +1098,7 @@ async function startBeginnerReview(button, date = kstDay(), makeup = false) {
             const keys = [...reserved, ...available.map(cardKey)];
             return {stackUpHome: {beginnerReviewPlans: {[date]: {keys}}}};
         }, {refreshHome: false});
-        if (currentAppMode !== origin || today !== kstDay()) return;
+        if (currentAppMode !== origin || !canRunReview(date, makeup, optional)) return;
         const {pending} = beginnerReviewQueue(date, state, makeup);
         if (!pending.length) {
             showAppNotice('오늘 복습할 카드가 없어요.');
@@ -2099,7 +2116,7 @@ function canRunReview(date, makeup, optional, now = simulatedNow()) {
     if (!beginnerCourse) return canRunMission(date, makeup, now);
     if (date < StackUpBeginnerCourses.firstDay || isMissionRestDay(date)) return false;
     return makeup ? now >= missionDeadline(date) && StackUpBeginnerCourses.missionKeys(date).length > 0
-        : date === kstDay(now);
+        : date === kstDay(now) || date === beginnerGraceDate(now);
 }
 
 async function startDailyReview(mission, button) {
@@ -2404,9 +2421,10 @@ setInterval(() => {
         if (progressReady && entryScreen.style.display === 'flex') renderStackUpHome();
     }
     if (!progressReady || entryScreen.style.display !== 'flex') return;
-    if (!document.querySelector('dialog[open]')) offerPreviousMission(kstDay(), previousGraceMission());
-    if (renderedHomeDate !== (displayedHomeMission()?.date || kstDay()) || renderedCalendarDay !== kstDay() ||
-        displayedMissionGraceDay !== (previousGraceMission()?.date || '')) {
+    if (!beginnerCourse && !document.querySelector('dialog[open]')) offerPreviousMission(kstDay(), previousGraceMission());
+    const graceDay = beginnerCourse ? beginnerGraceDate() : (previousGraceMission()?.date || '');
+    if ((!beginnerCourse && renderedHomeDate !== (displayedHomeMission()?.date || kstDay())) || renderedCalendarDay !== kstDay() ||
+        displayedMissionGraceDay !== graceDay) {
         calendarMonth = '';
         renderStackUpHome();
     } else if (missionCalendar.open &&
