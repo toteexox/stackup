@@ -1667,7 +1667,11 @@ function makeCertificationImage(mission, day) {
     ctx.font = `bold ${fontSize}px sans-serif`;
     ctx.fillText(title, 68, 166, 760);
     ctx.font = '27px sans-serif';
-    ctx.fillText(mission.date + '  ·  Chapter ' + mission.chapter + '  ·  ' + mission.label, 68, 222);
+    // Only completed cards in this date's mission review, never independent practice.
+    const review = day?.review;
+    const completed = new Set((review?.keys || []).filter(key => review.done?.[key] === true));
+    ctx.fillText(mission.date + '  ·  Chapter ' + mission.chapter + '  ·  ' + mission.label +
+        '  ·  누적 ' + completed.size + '문장', 68, 222, 760);
     ctx.fillStyle = '#1557bc';
     ctx.font = 'bold 30px sans-serif';
     ctx.fillText('✓ 오늘 진도 녹음', 68, 305);
@@ -8327,6 +8331,131 @@ const studyWritingTimePhrases = [
     'every night', 'every weekend', 'yesterday', 'today', 'tomorrow', 'lately', 'recently', 'eventually'
 ].map(phrase => phrase.split(' '));
 
+// Compare a single shared predicate. This gives feedback only, never a grade.
+function writingBeFrames(text) {
+    const words = studyWritingTokens(text).flatMap(({word, forms}) => {
+        if (/^(i'm|(?:you|we|they)'re|(?:i|you|we|they)'ve|isn't|aren't|wasn't|weren't|haven't|hasn't)$/.test(word)) return forms[0];
+        if (/^(he|she|it)'s$/.test(word)) return [word.slice(0,-2), "'s"];
+        return [word];
+    });
+    const subject = /^(i|you|we|they|he|she|it)$/;
+    const verb = /^(am|is|are|was|were|have|has|'s)$/;
+    const frames = [];
+    for (let i=0; i+1<words.length; i++) {
+        let [who, aux] = words.slice(i,i+2);
+        const inverted = verb.test(who);
+        let j=i+2;
+        if (inverted) {
+            if (aux==='not') { aux=words[j++]; }
+            [who,aux]=[aux,who];
+        }
+        if (!subject.test(who) || !verb.test(aux)) continue;
+        const modifiers=[];
+        while (/^(not|never|ever|always|just|already|really|recently|still|also)$/.test(words[j])) modifiers.push(words[j++]);
+        const perfect = /^(have|has|'s)$/.test(aux) && words[j]==='been';
+        if (!perfect && /^(have|has)$/.test(aux)) continue;
+        if (perfect) j++;
+        const kind = perfect ? 'perfect' : /^(was|were)$/.test(aux) ? 'past' : 'present';
+        frames.push({who,kind,head:words[j],next:words[j+1],modifiers,words});
+        i=j-1;
+    }
+    return frames;
+}
+
+function studyWritingTenseHint(text, english) {
+    const input=writingBeFrames(text), book=writingBeFrames(english);
+    const differences=[];
+    for (const target of book) {
+        if (!target.head || !/^[a-z]/.test(target.head)) continue;
+        const matches=input.filter(f => f.who===target.who && f.head===target.head &&
+            (!/^(a|an|the|at|in|on|to|so|very)$/.test(f.head) || f.next===target.next));
+        if (matches.length===1 && matches[0].kind!==target.kind) differences.push([matches[0],target]);
+    }
+    if (differences.length!==1) return '';
+    const [given,target]=differences[0];
+    const context=target.words.join(' ');
+    const experience=target.head==='to' || target.modifiers.some(x=>x==='ever'||x==='never');
+    const duration=/\b(how long|since|all (day|night|week|morning|my life)|forever|for (?:[a-z0-9]+ ){0,5}(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?|time|while))\b/.test(context);
+    const from={
+        present:'지금의 상황에 초점을 뒀어요.',
+        past:'과거의 한때에 초점을 뒀어요.',
+        perfect:'과거와 현재를 연결해서 썼어요.'
+    }[given.kind];
+    let hint;
+    if (target.kind==='perfect') {
+        if (experience && !duration) hint='교재는 지금까지의 경험을 묻거나 말해요. 현재완료로 표현해 보세요.';
+        else if (duration && /^(working|living|teaching|dating|smoking|studying|waiting|learning|coughing|donating|doing|looking|trying|saying|running|playing|watching|reading|practicing|taking|using)$/.test(target.head))
+            hint='교재는 과거부터 지금까지 계속해 온 행동과 그 기간을 강조해요. 현재완료진행형을 떠올려 보세요.';
+        else if (duration) hint='교재는 과거부터 지금까지 이어진 기간을 강조해요. 현재완료로 표현해 보세요.';
+        else hint='교재는 과거의 일과 지금의 상황을 연결해요. 현재완료를 떠올려 보세요.';
+    } else if (target.kind==='past') {
+        hint='교재는 과거의 특정 시점을 기준으로 해요. be동사를 과거형으로 바꿔 보세요.';
+    } else {
+        hint='교재는 현재를 기준으로 해요. be동사의 현재형을 써 보세요.';
+    }
+    return '💡 시제 힌트 · '+from+' '+hint;
+}
+
+const writingWordClues = new Map([
+    ['borrow lend', '빌리는 사람과 빌려주는 사람 중 누가 주어인지 확인해 보세요.'],
+    ['bring take', '물건을 말하는 쪽으로 가져오는지, 다른 곳으로 가져가는지 떠올려 보세요.'],
+    ['come go', '말하는 사람이나 듣는 사람이 있는 쪽으로 오는지, 다른 곳으로 가는지 확인해 보세요.'],
+    ['teach learn', '주어가 가르치는 쪽인지 배우는 쪽인지 확인해 보세요.'],
+    ['hear listen', '소리가 들리는 상황인지, 귀 기울여 듣는 행동인지 생각해 보세요.'],
+    ['say tell', '말한 내용에 초점을 두는지, 누구에게 말했는지를 바로 덧붙이는지 확인해 보세요.'],
+    ['look see watch', '시선을 돌리는 행동, 눈에 보이는 것, 한동안 지켜보는 행동 중 어떤 뜻인지 떠올려 보세요.'],
+    ['bored boring', '지루함을 느끼는 쪽인지, 지루함을 느끼게 하는 쪽인지 확인해 보세요.'],
+    ['interested interesting', '흥미를 느끼는 쪽인지, 흥미를 불러일으키는 쪽인지 확인해 보세요.'],
+    ['excited exciting', '설렘을 느끼는 쪽인지, 설렘을 일으키는 쪽인지 생각해 보세요.'],
+    ['much many', '뒤에 오는 명사를 하나씩 셀 수 있는지 확인해 보세요.'],
+    ['your you\'re', '소유를 나타내는지, 주어와 be동사를 줄여 쓴 것인지 확인해 보세요.'],
+    ['its it\'s', '소유를 나타내는지, 주어와 동사를 줄여 쓴 것인지 확인해 보세요.']
+]);
+function studyWritingWordHint(changes) {
+    if (!changes?.length) return '';
+    const article = w => ['a','an','the'].includes(w);
+    const prep = w => ['in','on','at','to','for','from','with','of','by','about','since','during','until','into','over','through','between','without'].includes(w);
+    const hints = new Map();
+    for (const {typed:a,target:b} of changes) {
+        let label='', clue='';
+        if (article(a) || article(b)) {
+            label='관사';
+            if (article(a) && article(b)) {
+                clue=a!=='the' && b!=='the'
+                    ? '바로 뒤에 오는 단어를 소리 내 보세요. 첫 글자가 아니라 첫소리가 모음인지 자음인지가 중요해요.'
+                    : '여럿 중 하나를 말하는지, 상대도 어느 것인지 알 수 있는 대상을 가리키는지 생각해 보세요.';
+            } else if (!a) {
+                clue=b==='the' ? '교재에는 이 자리에 관사가 있어요. 상대도 어떤 대상을 말하는지 알 수 있는지 생각해 보세요.'
+                    : '관사가 빠졌어요. 하나를 가리키는 표현이라면 뒤에 오는 단어의 첫소리도 확인해 보세요.';
+            } else if (!b) clue='교재에서는 이 자리에 관사를 쓰지 않아요. 관사 없이 쓰는 표현인지 확인해 보세요.';
+            else clue='교재와 명사 앞의 표현이 달라요. 관사가 필요한 자리인지 확인해 보세요.';
+        } else if (a && b && changes.some(x=>x.target===a && x.typed===b)) {
+            label='어순'; clue='같은 단어가 다른 자리에 있어요. 빨간 표시가 있는 부분의 순서를 확인해 보세요.';
+        } else if (prep(a) && prep(b)) {
+            label='전치사';
+            clue=[a,b].every(w=>['since','for'].includes(w))
+                ? '시작 시점을 말하는지, 얼마나 오래 이어졌는지 말하는지 구분해 보세요.'
+                : '교재와 전치사가 달라요. 앞뒤 단어를 한 덩어리로 읽어 보세요.';
+        } else if (!a && prep(b)) {
+            label='표현'; clue='연한 빨간 자리에 짧은 연결어가 빠졌어요. 앞뒤 단어를 함께 읽어 보세요.';
+        } else if (a && b) {
+            label='단어';
+            for (const [pair, tip] of writingWordClues) {
+                const words=pair.split(' ');
+                if (words.includes(a) && words.includes(b)) { clue=tip; break; }
+            }
+            if (!clue && (a+'s'===b || b+'s'===a || a+'es'===b || b+'es'===a))
+                clue='단어 끝이 달라요. 명사라면 단수·복수를, 동사라면 주어에 맞는 형태를 확인해 보세요.';
+            if (!clue && changes.length===1) clue='밑줄 친 단어가 교재 표현과 달라요. 한국어 문장에서 이 단어가 맡은 뜻을 다시 떠올려 보세요.';
+        } else if (changes.length===1) {
+            label='단어'; clue=a?'밑줄 친 단어는 교재 문장에 없어요. 이 단어를 빼고 다시 읽어 보세요.':'연한 빨간 자리에 단어가 빠졌어요. 앞뒤를 이어 읽어 보세요.';
+        }
+        if (clue && !hints.has(label)) hints.set(label,'💡 '+label+' 힌트 · '+clue);
+        if (hints.size===2) break;
+    }
+    return [...hints.values()].join('\n');
+}
+
 function compareStudyWritingAnswer(text, english) {
     const input = studyWritingTokens(text);
     const book = studyWritingTokens(english);
@@ -9227,7 +9356,7 @@ function alignStudyWritingAnswer(text, input, book) {
         }
     }
 
-    const edits = [];
+    const edits = [], changes = [];
     const spellings = new Set();
     const notes = new Set();
     for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
@@ -9246,6 +9375,8 @@ function alignStudyWritingAnswer(text, input, book) {
             spellings.add(original.spelling);
             continue;
         }
+        changes.push({typed: steps[at] === -1 ? '' : token.word,
+            target: steps[at] === -width ? '' : original.word});
         if (steps[at] === -1 && at % width < book.length) {
             const position = token?.start ?? text.length;
             if (!edits.at(-1)?.missing || edits.at(-1).start !== position) {
@@ -9253,7 +9384,7 @@ function alignStudyWritingAnswer(text, input, book) {
             }
         } else edits.push(token);
     }
-    return {filled: input.length > 0, edits, spellings: [...spellings], notes: [...notes]};
+    return {filled: input.length > 0, edits, changes, spellings: [...spellings], notes: [...notes]};
 }
 
 function syncStudyWritingUnderlines(input) {
@@ -9573,9 +9704,11 @@ function checkStudyWriting(event, restoring = false) {
         field.setAttribute('data-grade', grade);
         input.setAttribute('aria-invalid', String(edits.length > 0));
         renderStudyWritingUnderlines(input, edits);
+        const hint = result.filled && !correct
+            ? studyWritingTenseHint(input.value, english) || studyWritingWordHint(result.changes) : '';
         let message = !result.filled ? '빈칸에 영어 문장을 써 주세요.'
-            : correct ? '맞았어요!' : '빨간 표시를 확인하고 수정한 뒤 다시 채점해 보세요.';
-        if (edits.some(edit => edit.missing)) message += '\n연한 빨간 음영은 단어가 빠진 자리예요.';
+            : correct ? '맞았어요!' : hint || '빨간 표시를 확인하고 수정한 뒤 다시 채점해 보세요.';
+        if (!hint && edits.some(edit => edit.missing)) message += '\n연한 빨간 음영은 단어가 빠진 자리예요.';
         if (result.notes.length) message += '\n' + result.notes.join('\n');
         if (result.spellings.length) message += '\n교재 표기 · ' + result.spellings.join(', ');
         const feedback = element('p', 'study-writing-feedback', lines.length > 1 && speaker ? speaker + ' · ' + message : message);
