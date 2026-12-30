@@ -4262,12 +4262,7 @@ function deepSearch(s){
     popup.children[0].append(done);
     function paint(){
         const n=deepSources(s).length;
-        title.textContent='표현 검색 · '+n+'/3';
-        search.disabled=n>=3;
-        if(search.disabled){
-            results.replaceChildren(element('p','','예문 3개를 선택했어요.'));
-            done.focus();return;
-        }
+        title.textContent='표현 검색 · '+n+'문장 선택';
         const q=normalizeExpressionSearch(search.value);
         const found=catalog.filter(c=>!selected.has(normalizeExpressionSearch(c.english))&&
             (!q||normalizeExpressionSearch(c.english+' '+c.korean+' '+c.area).includes(q)));
@@ -4278,14 +4273,18 @@ function deepSearch(s){
             const page=found.slice(cursor,cursor+50);cursor+=page.length;
             for(const c of page){
                 const pick=missionButton('','deep-result',()=>{
-                    if(deepSources(s).length>=3)return;
-                    const spare=s.cards.find(x=>x.sourceId&&!deepHasScene(x));
-                    if(spare){
-                        Object.assign(spare,c,{id:spare.id,nuance:''});delete spare.sourceId;
-                    }else s.cards.push(deepNewCard(c));
+                    if(selected.has(normalizeExpressionSearch(c.english)))return;
+                    // Refresh only the shared analysis. Keep all surviving exercises and IDs.
+                    if((s.note||s.cards.some(x=>x.nuance))&&
+                        !confirm('예문을 추가하면 뉘앙스와 표현노트만 초기화돼요. 기존 상황과 작문, 첨삭, 채점 결과는 유지돼요. 추가할까요?'))return;
+                    for(const card of s.cards)card.nuance='';
+                    s.cards.push(deepNewCard(c));
+                    s.note='';
+                    s.passed=[1];
+                    deepStatus.textContent='';
                     selected.add(normalizeExpressionSearch(c.english));
                     deepRenderEditor();paint();
-                    if(!search.disabled){search.focus({preventScroll:true});search.select?.();}
+                    search.focus({preventScroll:true});search.select?.();
                 });
                 pick.append(element('strong','',c.english),element('span','',c.korean),element('small','',c.area+' · CH '+c.chapter));
                 results.append(pick);
@@ -4369,42 +4368,47 @@ function deepRetryForm(cards,onFinish=null){
     render(!practice&&cards.every(c=>c.retryChecked&&studyWritingTokens(c.retry||'').length));
 }
 function deepExercise(c,i,retry,fields,practice=false,reopen=null){
-    const card=element('section','deep-card dd-exercise');
+    const card=element('section','deep-card dd-exercise dd-compact');
+    const title=(c.original?'기본 예문 ':'작문 ')+(c.number||i+1);
     const problem=element('div','dd-problem');
-    if(c.original){
-        if(c.situation)problem.append(deepContext('뉘앙스',c.situation));
-        problem.append(deepContext('한글 뜻',c.intent,true));
-    }else problem.append(deepContext('나의 상황',c.situation),deepContext('내가 전달하고 싶은 말',c.intent,true,c.english));
+    if(c.situation?.trim())problem.append(element('span','dd-compact-hint',c.situation));
+    const line=element('div','dd-compact-line');
+    line.append(element('strong','',c.intent));
+    if(!c.original&&c.english)line.append(deepIcon('💡','원래 예문 보기',()=>deepPopup('원래 예문',element('strong','dd-example',c.english))));
+    problem.append(line);
     const area=element('div','dd-answer');
     const key=retry?'retry':'draft';
     function paint(){
         const checked=retry?c.retryChecked:c.final;
         if(checked&&c[key]?.trim()&&c.final){
-            area.replaceChildren(element('small','',retry?'다시 쓴 문장':'나의 작문'),deepFeedback(c[key],c.final,retry));
+            area.replaceChildren(deepFeedback(c[key],c.final,retry));
             if(!practice)area.append(missionButton('수정하기','dd-edit',reopen||(()=>edit(true))));
         }else edit(false);
     }
     function edit(focus){
-        const field=deepInput(retry?'다시 쓰기':'나의 작문',c[key],v=>{
+        const field=deepInput('',c[key],v=>{
             if(c[key]!==v){
                 c.retryChecked=false;
                 if(!retry)c.final='';
             }
             c[key]=v;
         },true,'영어로 작성해 주세요.');
+        const input=field.querySelector('textarea');
+        input.setAttribute('aria-label',title+(retry?' 다시 쓰기':' 영어 작문'));
+        field.replaceChildren(input);
         area.replaceChildren(field);
-        if(focus)field.querySelector('textarea').focus();
+        if(focus)input.focus();
     }
     fields.push(paint);paint();
-    card.append(element('strong','dd-ribbon',(c.original?'기본 예문 ':'작문 ')+(c.number||i+1)),problem,area);
+    card.append(element('strong','dd-ribbon',title),problem,area);
     deepBody.append(card);
 }
 function deepMissing(s,through){
     const sources=deepSources(s);
     if(through<1)return null;
-    if(!sources.length||sources.length>3||sources.some(c=>!c.english?.trim())||
+    if(!sources.length||sources.some(c=>!c.english?.trim())||
         new Set(sources.map(c=>normalizeExpressionSearch(c.english))).size!==sources.length)
-        return {step:1,message:'Step 1에서 서로 다른 예문을 1~3개 선택해 주세요.'};
+        return {step:1,message:'Step 1에서 서로 다른 예문을 한 문장 이상 선택해 주세요.'};
     if(through>=2){
         const i=sources.findIndex(c=>!c.nuance?.trim());
         if(i>=0)return {step:2,index:i,message:'Step 2의 '+(i+1)+'번 예문에 뉘앙스를 입력해 주세요.'};
@@ -4538,22 +4542,17 @@ function deepRenderEditor() {
     const sources=deepSources(s);
     if(step===1){
         const search=missionButton('표현 검색 🔍','deep-button deep-primary',()=>deepSearch(s));
-        search.disabled=sources.length>=3;
         heading.append(search);
-        deepBody.append(element('small','dd-count','선택 '+sources.length+'/3 · 한 문장으로도 시작할 수 있어요.'));
+        deepBody.append(element('small','dd-count',sources.length+'문장 선택'));
         sources.forEach((c,i)=>{
             const panel=deepExample(c,i);
             panel.append(deepIcon('×',(i+1)+'번 표현 삭제',()=>{
                 const group=deepGroup(s,c);
-                const other=sources.find(x=>x!==c);
-                if(other){
-                    if(!confirm('이 예문과 뉘앙스를 삭제할까요? 작성한 상황과 작문은 유지돼요.'))return;
-                    for(const x of group)Object.assign(x,deepReference(other));
-                    s.cards=[...s.cards.filter(x=>!group.includes(x)),...group.filter(deepHasScene)];
-                }else{
-                    if(group.some(x=>x.draft||x.intent||x.situation||x.nuance||x.final)&&!confirm('마지막 예문과 작성한 상황, 작문을 함께 지울까요?'))return;
-                    s.cards=[];
-                }
+                if(group.some(x=>x.nuance||deepHasScene(x)||x.retryChecked)&&
+                    !confirm('이 예문과 연결된 뉘앙스, 상황, 작문, 첨삭과 채점 결과를 함께 삭제할까요?'))return;
+                s.cards=s.cards.filter(x=>!group.includes(x));
+                s.passed=[1,2,3,4,5].filter(n=>deepDone(n,s));
+                deepStatus.textContent='';
                 deepRenderEditor();
             }));
             deepBody.append(panel);
