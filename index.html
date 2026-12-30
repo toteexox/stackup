@@ -60,24 +60,24 @@
         #fsrs-mission-summary { font-weight: 700; word-break:keep-all; font-size:clamp(11px,3vw,14px); letter-spacing:-.025em; text-wrap:balance; }
         .fsrs-daily-summary { margin-top: .7rem; }
         .fsrs-daily-summary p { margin: .25rem 0; }
-        #weekly-study.weekly-loading .fsrs-daily-plot { min-height:calc(4rem + 2.4em + .5rem); display:grid; align-items:center; }
-        #weekly-study.weekly-loading .fsrs-daily-plot > * { display:none; }
-        #weekly-study.weekly-loading .fsrs-daily-plot::before { content:"학습 기록을 불러오고 있어요."; text-align:center; color:#516781; }
-        #weekly-study.weekly-loading .fsrs-daily-summary { visibility:hidden; min-height:6em; }
-        #weekly-study[hidden] { display:none !important; }
-        #weekly-study { margin:0; min-width:0; grid-template-columns:minmax(0,1fr); border-color:#c7ddf5; text-align:left; }
-        #weekly-study .fsrs-daily-summary { word-break:keep-all; font-variant-numeric:tabular-nums; }
-        #fsrs-weekly-unique { color:#435872; }
-        #weekly-study #fsrs-daily-modes { margin-top:.55rem; padding-top:.55rem; border-top:1px solid #dae5f0; }
-        #fsrs-daily-average { font-weight: 700; }
+        :is(#weekly-study,#my-weekly-study).weekly-loading .fsrs-daily-plot { min-height:calc(4rem + 2.4em + .5rem); display:grid; align-items:center; }
+        :is(#weekly-study,#my-weekly-study).weekly-loading .fsrs-daily-plot > * { display:none; }
+        :is(#weekly-study,#my-weekly-study).weekly-loading .fsrs-daily-plot::before { content:"학습 기록을 불러오고 있어요."; text-align:center; color:#516781; }
+        :is(#weekly-study,#my-weekly-study).weekly-loading .fsrs-daily-summary { visibility:hidden; min-height:6em; }
+        :is(#weekly-study,#my-weekly-study)[hidden] { display:none !important; }
+        :is(#weekly-study,#my-weekly-study) { margin:0; min-width:0; grid-template-columns:minmax(0,1fr); border-color:#c7ddf5; text-align:left; }
+        :is(#weekly-study,#my-weekly-study) .fsrs-daily-summary { word-break:keep-all; font-variant-numeric:tabular-nums; }
+        :is(#fsrs-weekly-unique,#my-fsrs-weekly-unique) { color:#435872; }
+        :is(#weekly-study,#my-weekly-study) :is(#fsrs-daily-modes,#my-fsrs-daily-modes) { margin-top:.55rem; padding-top:.55rem; border-top:1px solid #dae5f0; }
+        :is(#fsrs-daily-average,#my-fsrs-daily-average) { font-weight: 700; }
         .fsrs-daily-plot { position: relative; margin: .55rem 0; }
         .fsrs-daily-trend { position: absolute; inset: calc(1.4em + .25rem) 0 auto; width: 100%; height: 4rem; overflow: visible; pointer-events: none; z-index: 1; }
         .fsrs-daily-trend polyline { fill: none; stroke: #b45129; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-        #fsrs-daily-points ellipse { fill: #b45129; stroke: #fff; stroke-width: 1.1; vector-effect: non-scaling-stroke; }
+        :is(#fsrs-daily-points,#my-fsrs-daily-points) ellipse { fill: #b45129; stroke: #fff; stroke-width: 1.1; vector-effect: non-scaling-stroke; }
         .fsrs-review-pending { color: #244775; font-weight: 700; }
-        #fsrs-daily-chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
-        #fsrs-daily-chart li { display: grid; grid-template-rows: 1.4em 4rem auto; gap: .25rem; text-align: center; }
-        #fsrs-daily-chart time { font-size: .78em; }
+        :is(#fsrs-daily-chart,#my-fsrs-daily-chart) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0; }
+        :is(#fsrs-daily-chart,#my-fsrs-daily-chart) li { display: grid; grid-template-rows: 1.4em 4rem auto; gap: .25rem; text-align: center; }
+        :is(#fsrs-daily-chart,#my-fsrs-daily-chart) time { font-size: .78em; }
         .fsrs-daily-column { display: flex; align-items: end; width: min(72%, 2.75rem); margin: 0 auto; border-bottom: 1px solid #b5c6da; }
         .fsrs-daily-fill { display: block; width: 100%; background: #4a75aa; border-radius: .25rem .25rem 0 0; }
         #app-startup-error[hidden] { display: none; }
@@ -96,7 +96,7 @@
     <link rel="stylesheet" href="beginner.css?v=20261219-weekend-audio">
     <script defer src="beginner.js?v=20261226-step1-print-v1"></script>
     <script defer src="beginner-courses.js?v=20261229-beginner-prompt"></script>
-    <script defer src="app.js?v=20261229-weekly-instant"></script>
+    <script defer src="app.js?v=20261230-local-sync-17"></script>
     <style>
         .study-chapter-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
         .study-chapter-heading > h2 { flex:1; min-width:0; }
@@ -468,6 +468,261 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
  #member-admin .admin-member-metrics{font-size:12px}
 }
 </style>
+<style>
+#collection-switch[hidden],#collection-saved[hidden]{display:none!important}
+
+.deep-receipt{color:#33624d;overflow-wrap:anywhere}
+.deep-feedback{display:grid;gap:10px;overflow-wrap:anywhere}
+#deep-dive-dialog textarea,#deep-dive-dialog input{background:white;color:#202535;-webkit-text-fill-color:#202535;caret-color:#202535;opacity:1;font-size:16px}
+#deep-dive-dialog textarea::placeholder,#deep-dive-dialog input::placeholder{-webkit-text-fill-color:#777}
+.deep-home[hidden],#deep-dive-dialog [hidden]{display:none!important}
+.deep-home{border:1px solid #ddd;border-radius:14px;padding:14px;margin:14px 0;background:#fff;color:#242424}
+.deep-home-heading,.deep-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.deep-home-heading h3,.deep-dialog-header h2{margin:0;font-size:1.15rem}
+.deep-home-heading span{font-size:.82rem;color:#666;text-align:right}
+.deep-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.deep-actions>.deep-button{flex:1;min-width:0}
+.deep-button{font:inherit;font-size:.9rem;line-height:1.25;display:inline-flex;align-items:center;justify-content:center;text-align:center;background:#fff;color:#333;border:1px solid #d2d2d2;border-radius:10px;min-height:40px;padding:8px 12px;cursor:pointer;text-decoration:none;white-space:normal}
+.deep-button:disabled{opacity:.45;cursor:not-allowed}
+.deep-primary,.deep-active{background:#eee7f7;color:#62468b;border-color:#d6c6ec;font-weight:700}
+.deep-set{border-top:1px solid #eee;margin-top:10px;padding-top:10px}
+.deep-set strong,.deep-set small{display:block;overflow-wrap:anywhere}
+.deep-set p{margin:5px 0;font-size:.9rem;overflow-wrap:anywhere}
+.deep-set small{font-size:.78rem;color:#777}
+#deep-assist,#deep-dive-dialog{box-sizing:border-box;width:min(94vw,650px);max-width:650px;max-height:90dvh;padding:18px;border:1px solid #ddd;border-radius:16px;background:#fff;color:#222;overflow-y:auto;overscroll-behavior:contain}
+#deep-assist::backdrop,#deep-dive-dialog::backdrop{background:rgba(0,0,0,.36)}
+#deep-dive-dialog h3{margin:12px 0;font-size:1.05rem}
+.deep-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0 0}
+.deep-steps button{appearance:none;border:0;background:transparent;cursor:pointer;min-width:0;height:34px;padding:0;border-radius:6px}
+.deep-steps button::before{content:"";display:block;height:6px;background:#e4e5ea;border-radius:6px}
+.deep-steps button.filled::before{background:#d5c3ef}
+.deep-steps button[aria-current]::before{background:#613693}
+.deep-steps button:focus-visible{outline:2px solid #8558b5}
+.deep-steps button:hover::before{box-shadow:0 0 0 2px #d8c8ed}
+.deep-final{color:#195caa;overflow-wrap:anywhere}
+.deep-revision{display:grid;gap:4px;min-width:0}
+.deep-markup{line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:7px}
+.deep-change del{color:#b7283a;text-decoration:line-through 2px #cf3143}
+.deep-change ins{color:#bc2138;font-weight:700;text-decoration:none}
+.deep-change del+ins{margin-inline-start:.35em}
+#deep-dive-body{display:flex;flex-direction:column;gap:10px}
+.deep-field{display:flex;flex-direction:column;gap:6px;font-size:.9rem;font-weight:600;min-width:0}
+.deep-field input,.deep-field textarea,.deep-search,.deep-copy-box{font:inherit;box-sizing:border-box;width:100%;min-width:0;border:1px solid #ddd;border-radius:8px;padding:10px;background:#fff;color:#222}
+.deep-field textarea{resize:vertical;min-height:70px;font-weight:400}
+.deep-selected{padding:10px;background:#f7f4fb;border-radius:10px}
+.deep-source{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;overflow-wrap:anywhere}
+.deep-source .deep-button{flex:none}
+.deep-results{max-height:230px;overflow:auto;border:1px solid #eee;border-radius:10px}
+.deep-result{display:flex;flex-direction:column;align-items:flex-start;gap:4px;width:100%;font:inherit;text-align:left;padding:12px;background:#fff;color:#222;border:0;border-bottom:1px solid #eee;cursor:pointer;overflow-wrap:anywhere}
+.deep-result:disabled{opacity:.55}
+.deep-result span,.deep-result small,.deep-card small{color:#666;font-size:.85rem}
+.deep-card{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid #ddd;border-radius:12px}
+.deep-card strong{overflow-wrap:anywhere}
+.deep-context{background:#f8f8f8;border-radius:12px;padding:17px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.deep-context small{color:#777;font-size:.9rem}
+.deep-context strong{font-size:1rem;line-height:1.6}
+.deep-intent{background:#faf3e1}
+.deep-speak{text-align:center;color:#747474;white-space:pre-line;line-height:1.8}
+.deep-progress{text-align:right;color:#777;margin:0}
+.deep-modes,.deep-ratings{display:flex;gap:8px}
+.deep-ratings .deep-button{flex:1}
+.deep-ratings .good{color:#225b9b;background:#e9f2ff}.deep-ratings .hard{color:#865e10;background:#fff5da}.deep-ratings .again{color:#a53c3c;background:#fff0f0}
+.deep-script{width:100%;border-radius:30px}
+
+#deep-dive-dialog .deep-dialog-header{gap:4px;flex-wrap:wrap;position:sticky;top:0;z-index:3;background:white;padding-block:3px;box-shadow:0 -18px white}
+#deep-dive-dialog .deep-dialog-header h2{font-size:clamp(15px,4vw,19px);white-space:nowrap}
+#deep-dive-close{font-size:22px;padding:4px 8px;border:none;color:#515868}
+#dd-tools,.dd-row,.dd-step,.jub-info-icons,.dd-services{display:flex;align-items:center;gap:8px}
+.jub-collection-tools .jub-info-icons{justify-content:flex-end;gap:2px;width:max-content}
+.jub-info-icons .study-context-button{position:static;transform:none;margin:0}
+#dd-tools{margin-left:auto;gap:3px}
+.dd-row{justify-content:space-between}
+.dd-icon{display:inline-grid;place-items:center;font:inherit;line-height:1;color:#414c63;background:transparent;border:none;border-radius:50%;padding:0;width:36px;height:36px;flex:none;font-size:20px;cursor:pointer}
+.dd-icon:hover:enabled{background:#eef1fa}
+.dd-step{flex-wrap:wrap;margin-bottom:4px}
+#deep-dive-dialog .dd-step h3,#dd-name{margin:0;line-height:1.4;font-size:1rem}
+.dd-step button{margin-left:auto;padding:6px 10px;min-height:36px}
+.dd-badge{padding:6px 10px;border-radius:9px;background:#63409b;color:white;font-size:14px;font-weight:700}
+#deep-dive-body .deep-card{border:2px solid #cfbee6;background:#faf8ff;border-radius:16px;padding:14px;gap:12px}
+#deep-dive-body .deep-card+.deep-card{margin-top:8px}
+.deep-card .deep-context:not(.deep-intent){background:white}
+.deep-card .dd-add{background:transparent;color:#43434a;border:1px solid #c7c8cd}
+.deep-context small.dd-row{color:#646069;min-height:24px}
+.deep-context .dd-icon{margin:-6px 0}
+#deep-assist[open]{display:flex;flex-direction:column;gap:12px;width:min(94vw,560px)}
+#deep-assist>*{flex:none}
+#deep-assist textarea,#deep-assist input{background:#fff;color:#202535;-webkit-text-fill-color:#202535;opacity:1;font-size:16px;line-height:1.45}
+#deep-assist .deep-copy-box{background:#f6f7fb;font-size:14px;resize:vertical}
+.dd-services a{flex:1;gap:5px;padding:6px 3px;min-width:0;font-size:14px}
+.dd-services b{color:#13816b;font-size:19px}
+.dd-services a:nth-child(2) b{color:#496ee3}
+.dd-services a:last-child b{color:#c25c35}
+.deep-receipt:empty{display:none}
+.dd-example{overflow-wrap:anywhere;line-height:1.6;text-align:left}
+#mission-calendar .berry-earned{position:relative;color:#593395;background:#efe8fb;border-radius:50%;overflow:visible}
+.berry-count{position:absolute;right:-5px;bottom:-4px;font:bold 11px/16px sans-serif;min-width:16px;border-radius:10px;background:#7649a8;color:#fff;text-align:center}
+@media(max-width:410px){
+ #deep-dive-dialog,#deep-assist{padding:12px}
+ .dd-services{gap:4px}.dd-services a{font-size:12px;gap:2px}
+ #deep-dive-body .deep-card{padding:10px}
+ .dd-step h3{flex:1}
+}
+#deep-dive-status{position:sticky;bottom:0;background:white;color:#785125;font-size:.88rem;min-height:1.2em;margin:8px 0 0}
+
+#collection-switch{display:flex;gap:0;margin:14px 0 0;padding:0;border:1px solid #dcdce6;border-bottom:0;border-radius:14px 14px 0 0;background:#eaebf2}
+#collection-switch button{background:transparent;color:#566074;border:none;border-radius:13px 13px 0 0;padding:13px 5px;border-bottom:1px solid #dcdce6}
+#collection-switch button[aria-pressed=true]{background:white;color:#613693;font-weight:700;border-color:white;box-shadow:inset 0 3px #7548a6}
+#collection-switch:not([hidden])~:is(#collection-saved,#deep-dive-home){box-sizing:border-box;border:1px solid #dcdce6;border-top:none;border-radius:0 0 14px 14px;margin:0 0 14px;padding:clamp(8px,2vw,16px);background:white}
+#deep-dive-dialog[open][data-mode=editor]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:min(88vh,760px);height:min(88dvh,760px);max-height:92dvh;overflow:hidden;margin:auto}
+#deep-dive-dialog .deep-dialog-header{position:static;box-shadow:none}
+#dd-tools .dd-icon{font-size:16px}
+#deep-dive-close,#dd-tools .dd-icon{width:34px;min-height:34px;height:34px}
+#dd-top .deep-steps{margin:1px 0 5px}
+#dd-top .deep-steps button::before{height:7px;background:#e1e3e8}
+#dd-top .deep-steps button.filled::before{background:#d0b4f1}
+#dd-top .deep-steps button[aria-current]::before{background:#6425a0}
+#dd-top .dd-step{min-height:38px;margin-bottom:10px}
+#deep-dive-dialog[data-mode=editor] #deep-dive-body{min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 3px 12px 0;scrollbar-gutter:stable}
+#deep-dive-body>*{flex-shrink:0;min-width:0}
+.dd-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:9px}
+[data-mode=editor] .dd-footer{border-top:1px solid #eee8f7}
+.dd-footer #deep-dive-status{position:static;margin:0;font-size:.82rem;line-height:1.4}
+.dd-next{color:white;background:#65349b;border:0;font-weight:700;min-width:88px}
+.dd-count{color:#635970;padding:6px 0}
+#deep-assist[open][data-view="search"]{
+    position:fixed;inset:0;margin:auto;
+    height:min(76vh,640px);height:min(76dvh,640px);
+    display:grid;grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr);overflow:hidden;
+}
+#deep-assist[data-view="search"] .deep-results{
+    min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+#deep-assist .deep-results>p{margin:24px 12px;color:#686775;text-align:center}
+@media(max-height:460px){
+    #deep-assist[open][data-view="search"]{height:90dvh;gap:6px;padding-block:9px}
+}
+#deep-dive-body .dd-example-card{position:relative;background:#f3edff;border:2px solid #d4c1ec}
+.dd-example-card:has(>.dd-icon){padding-right:44px!important}
+.dd-example-card>.dd-icon{position:absolute;right:5px;top:5px}
+.dd-group{display:grid;gap:9px;margin-bottom:10px}
+#deep-dive-body .dd-scene{background:white;border:1px solid #dad4e7;border-left:3px solid #c9a8ee;margin:0 0 0 12px}
+.dd-group .dd-add{margin-left:12px}
+#deep-dive-body .dd-exercise{padding:0;gap:0;overflow:hidden;background:white}
+.dd-ribbon{display:block;background:#eae0fa;color:#51297e;padding:10px 15px}
+.dd-problem{background:#f9f7fe;padding:4px 14px 10px}
+#deep-dive-body .dd-problem .deep-context{background:transparent;gap:3px;padding:6px 0;border-radius:0}
+.dd-problem .deep-context+.deep-context{border-top:1px solid #e6e0f1}
+.dd-answer{padding:14px;display:grid;gap:7px;border-top:1px solid #e5dcef}
+.dd-answer .deep-field textarea{min-height:88px}
+.dd-edit{justify-self:end;align-self:end;color:#604e77;border:none;background:transparent;font:inherit;font-size:.85rem;padding:6px;cursor:pointer;text-decoration:underline}
+.dd-feedback{display:grid;gap:5px;overflow-wrap:anywhere;line-height:1.6}
+.dd-feedback .deep-change ins:only-child{margin-inline:.15em}
+@media(max-height:500px){#deep-dive-dialog[open][data-mode=editor]{height:96dvh;max-height:96dvh;padding-block:5px}#dd-top .deep-steps button{height:23px}#dd-top .dd-step{margin-bottom:3px}}
+
+#deep-dive-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+#deep-dive-list:empty{display:none}
+#deep-dive-home{container-type:inline-size}
+#deep-dive-list .deep-set{display:flex;flex-direction:column;gap:10px;margin:0;padding:14px;border:1px solid #ded6eb;background:#fbfaff;border-radius:14px;min-width:0}
+.dd-set-meta{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.dd-set-meta small{font-variant-numeric:tabular-nums;color:#656577}
+.dd-rounds{font-size:.8rem;color:#633496;font-weight:700;border-radius:14px;background:#eee5fb;padding:4px 9px}
+.deep-set strong{font-size:1rem;line-height:1.45;color:#29243c}
+.deep-set .deep-actions{margin:auto 0 0;flex-wrap:nowrap;gap:6px}
+.deep-set .deep-actions .deep-button{padding:7px 5px;min-height:36px}
+.deep-set .deep-actions .deep-button:last-child{flex:0 0 auto;padding-inline:10px;background:transparent;border-color:transparent;color:#696579}
+@container (max-width:580px){#deep-dive-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#deep-dive-list .deep-set{padding:10px}}
+@container (max-width:335px){#deep-dive-list{grid-template-columns:1fr}#deep-dive-create{font-size:.8rem;padding:6px}}
+
+#dd-fire{background:#fb6868;color:white;min-width:50px;border:none;cursor:pointer;min-height:40px;border-radius:10px;font-size:20px}
+#dd-fire:disabled{opacity:.58;cursor:default}
+#deep-dive-list .deep-set{padding:0;gap:0;background:#f8f9fc;border:1px solid #dce1eb;overflow:hidden}
+#deep-dive-list .deep-set[data-selected=true]{background:#f2edff;border-color:#9372c7}
+.dd-pick{display:flex;flex-direction:column;align-items:center;position:relative;isolation:isolate;gap:6px;flex:1;padding:12px 10px;text-align:center;cursor:pointer}
+.dd-pick:has(:disabled){cursor:default}
+.dd-pick .dd-set-meta{width:100%;margin-bottom:6px}
+.dd-pick input[type=checkbox]{appearance:auto;display:block;width:19px;height:19px;margin:0;accent-color:#7044a4;cursor:inherit}
+.dd-pick .tracker-stamp{position:absolute;inset:54% auto auto 50%;transform:translate(-50%,-50%);font-size:78px;line-height:1;font-weight:900;color:#527ccc;opacity:.13;z-index:-1;pointer-events:none}
+.dd-pick strong,.dd-total{color:#304a70;font-weight:800;line-height:1.35}
+.dd-pick .tracker-scores{display:flex;gap:5px;align-items:center;justify-content:center;font-weight:800;flex-wrap:wrap}
+.dd-pick [data-rating="술술"]{color:#23803b}.dd-pick [data-rating="버벅"]{color:#cc8300}.dd-pick [data-rating="막힘"]{color:#d3313d}.dd-pick [data-rating="unrated"]{color:#202531}
+#deep-dive-list .deep-set .deep-actions{gap:0;border-top:1px solid #dedfeb}
+#deep-dive-list .deep-set .deep-actions button{border:0;border-radius:0;background:transparent;flex:1;font-size:.85rem;color:#4c5162}
+#deep-dive-list .deep-set .deep-actions button+button{border-left:1px solid #dedfeb}
+#deep-dive-list .deep-set .deep-actions button:hover{background:#ebe6fa}
+#dd-talk{box-sizing:border-box;margin:auto;width:min(94vw,600px);max-height:92dvh;padding:clamp(14px,3vw,24px);border:none;border-radius:20px;background:white;color:#233b5b;text-align:center;overflow:auto}
+#dd-talk::backdrop{background:#16203b66}
+#dd-talk[open]{display:flex;flex-direction:column;gap:14px}
+#dd-talk>*{flex-shrink:0;overflow-wrap:anywhere}
+#dd-talk [hidden],#dd-talk audio{display:none!important}
+.dd-position,.dd-msg{color:#58667a;font-size:.9rem}
+.dd-flash{display:flex;flex-direction:column;justify-content:center;border:2px solid #a6bfee;border-radius:18px;overflow:hidden;gap:12px;padding:22px 0 0}
+.dd-flash small{color:#647289;padding:0 16px;line-height:1.5}
+.dd-flash strong{padding:0 16px 10px;color:#21609d;font-size:1.3rem;line-height:1.5}
+.dd-reveal{white-space:normal;font:inherit;font-size:1rem;min-height:130px;padding:18px;background:#f6f9ff;border:0;border-top:2px dashed #d9dee7;color:#405982;cursor:pointer;overflow-wrap:anywhere}
+.dd-reveal.visible{color:#25823f;-webkit-text-fill-color:#25823f;font-weight:800;font-size:1.4rem;background:white;line-height:1.45;opacity:1;cursor:default}
+.dd-record{display:flex;gap:10px;justify-content:center}
+#dd-talk .deep-button{font-weight:700;min-height:44px}
+.dd-finished{font-size:1.3rem;padding-top:20px}
+
+button.whale-link,.quiz-card-top-korean-zone button.whale-link,.card button.whale-link{
+ display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;
+ font:normal 21px/1 system-ui;padding:0;cursor:pointer;border:0;background:transparent;
+ box-shadow:none;filter:grayscale(1);opacity:.48;transition:opacity .15s,filter .15s
+}
+button.whale-link[data-noted=true],.quiz-card-top-korean-zone button.whale-link[data-noted=true],.card button.whale-link[data-noted=true]{filter:none;opacity:1}
+button.whale-link::before,button.whale-link::after{content:none!important}
+button.whale-link:focus-visible{outline:2px solid #7654a5;outline-offset:1px}
+.quiz-prompt .whale-note{line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;word-break:keep-all}
+#deep-dive-body .dd-linked .dd-example-card{border-color:#8962bd}
+#deep-dive-body .dd-linked .dd-add{margin:0;min-height:40px}
+
+#deep-dive-list .deep-set{position:relative}
+#deep-dive-list .deep-set[data-writing=true] .dd-set-meta{padding-left:30px;box-sizing:border-box}
+.dd-draft-link{position:absolute;z-index:2;top:4px;left:2px;display:grid;place-items:center;width:38px;height:36px;border:0;background:transparent;cursor:pointer;padding:0}
+.dd-draft-link .tracker-writing-active{font-size:17px;width:20px;height:20px;animation:dd-writing-wave 1.6s ease-out infinite}
+@keyframes dd-writing-wave{0%{box-shadow:0 0 0 0 #8760c680}90%,100%{box-shadow:0 0 0 9px #8760c600}}
+@media(prefers-reduced-motion:reduce){.dd-draft-link .tracker-writing-active{animation:none}}
+.dd-title-preview{font-weight:800;color:#304a70;background:#f5f7fc;border-radius:12px;padding:16px 10px;text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+#deep-dive-list .dd-pick strong{word-break:keep-all;text-wrap:balance;overflow-wrap:anywhere}
+
+#dd-categories{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:10px;color:#c5bfd0}
+#dd-categories button{background:transparent;border:0;color:#626071;min-height:36px;width:auto;padding:5px 9px;border-radius:9px;font-size:.94rem;overflow-wrap:anywhere;cursor:pointer}
+#dd-categories button[aria-pressed=true],#dd-categories button:hover{color:#603195;background:#f2ecfc;font-weight:700}
+#dd-categories button:last-child{font-size:1.3rem;color:#653e9b}
+.dd-category{display:block;box-sizing:border-box;max-width:100%;padding:7px;border:1px solid #ded7eb;border-radius:9px;color:#573882;background:white;font-size:16px}
+#deep-dive-list .dd-category{width:calc(100% - 20px);margin:0 10px 9px;font-size:.85rem}
+.dd-whale-set{display:grid;gap:6px;padding:15px;border-radius:15px;border:1px solid #d7c9ed;background:#faf8ff;color:#292434;overflow-wrap:anywhere}
+.dd-whale-set strong{color:#56368a;font-size:1.08rem}
+.dd-whale-set small{color:#696474}
+.dd-whale-set ol{margin:6px 0;padding-left:1.6em}
+.dd-whale-set li{line-height:1.5;padding:5px 0}
+.dd-whale-set li::marker{color:#7049a0;font-weight:bold}
+#deep-assist:has(.dd-whale-set){overflow-y:auto}
+
+#dd-pdf{margin-left:auto;white-space:nowrap}
+.deep-home-heading{flex-wrap:wrap}
+#deep-dive-body .dd-note{display:grid;gap:8px;padding:14px;background:#f2f3f6;border-radius:13px;color:#414350;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+#deep-dive-body .dd-note summary{font-weight:700;cursor:pointer}
+#deep-dive-body details.dd-note{display:block}
+.dd-summary section{display:grid;gap:5px;line-height:1.5;overflow-wrap:anywhere}
+.dd-summary section+section{border-top:1px solid #d5c3ed;padding-top:12px}
+.dd-summary strong{color:#382255}
+.dd-summary section.dd-linked{border-left:3px solid #8057b2;padding-left:9px}
+.dd-summary section small{color:#594077;font-size:.94rem}
+#deep-dive-body .dd-scene{margin:0}
+.dd-scene>.dd-row strong{color:#5e368d}
+#deep-dive-body>.dd-add{color:#43434a;background:white;border:1px solid #ccc}
+#deep-dive-body .dd-note [hidden]{display:none!important}
+#deep-dive-body .dd-note-part{margin-top:10px}
+#deep-dive-body .dd-note-part strong{display:block;font-weight:800;color:#272637;margin-bottom:2px}
+#deep-dive-body .dd-note .dd-row>strong{font-weight:800}
+.dd-filter-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.dd-filter-row #dd-categories{min-width:0}
+#dd-select-all{margin-top:10px;flex:none;min-height:36px;font:inherit;font-size:.87rem;font-weight:700;color:#633599;background:transparent;border:0;padding:4px 0 4px 6px;cursor:pointer}
+#dd-select-all:hover:enabled{text-decoration:underline}
+#dd-select-all:disabled{color:#92909a;cursor:default}
+</style>
 </head>
 
 <body class="lang-ko hide-details app-starting">
@@ -659,6 +914,21 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                     <section class="mypage-card mypage-chapters mypage-overall" aria-labelledby="overall-stats-title">
                         <h3 id="overall-stats-title">📊 나의 학습</h3>
                         <dl id="my-learning-summary" class="my-learning-summary"></dl>
+                    <section id="my-weekly-study" hidden class="chapter-stat-item fsrs-panel" aria-labelledby="my-study-activity-title">
+                        <h4 id="my-study-activity-title">최근 7일 학습 트래커</h4>
+                        <div class="fsrs-daily-plot">
+                            <ol id="my-fsrs-daily-chart" aria-label="최근 7일간 날짜별 연습 문장 수"></ol>
+                            <svg class="fsrs-daily-trend" viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true">
+                                <polyline id="my-fsrs-daily-trend" points=""></polyline>
+                                <g id="my-fsrs-daily-points"></g>
+                            </svg>
+                        </div>
+                        <div class="fsrs-daily-summary">
+                            <p id="my-fsrs-daily-average"></p>
+                            <p id="my-fsrs-weekly-unique" title="7일 동안 같은 문장은 한 번만 세고 7로 나눠요."></p>
+                            <p id="my-fsrs-daily-modes" title="같은 문장을 여러 모드에서 연습하면 각 모드에 표시돼요. 각 날짜의 막대는 당일 중복을 제외해요."></p>
+                        </div>
+                    </section>
                         <section class="chapter-stat-item" aria-labelledby="study-writing-history-title">
                             <h4 id="study-writing-history-title">📝 최근 7일 작문 현황 <span id="writing-today-count"></span></h4>
                             <p id="writing-refresh-status" role="status" hidden>계정 기록을 불러오지 못해 이 기기에 남아 있는 작문 기록을 표시해요.</p>
@@ -725,14 +995,31 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                     <section class="jub-grape-board" aria-labelledby="jub-grape-title">
                         <div class="jub-grape-heading">
                             <h3 id="jub-grape-title">🍇 포도 모으기</h3>
-                            <button type="button" class="study-action" aria-haspopup="dialog" aria-controls="mission-calendar" onclick="openMissionCalendar('jubs')">줍줍 달력</button>
+                            <button type="button" class="study-action" aria-haspopup="dialog" aria-controls="mission-calendar" onclick="openMissionCalendar('jubs')">포도알 달력</button>
                             <p id="jub-grape-status" role="status"></p>
                         </div>
                         <div class="jub-grape-actions">
                             <ol id="jub-grape-slots" aria-label="포도판" tabindex="-1"></ol>
                         </div>
-                        <p>하루에 서로 다른 문장을 3개 이상 담으면 포도알 1개를 받아요. 3개를 모을 때마다 퀴즈를 풀수 있어요<br>포도알 5개를 모으면 🍇를 눌러 2송이를 수확해요. 1송이로 서브미션(FSRS 복습)을 할 수 있어요.</p>
+                        <p>줍줍은 하루에 서로 다른 3문장을 담으면 포도알 1개, Deep Dive는 작문 수와 관계없이 각 학습을 처음 완료할 때마다 포도알 1개를 받아요.<br>포도알 3개마다 문장 배열 퀴즈가 열리고, 5개를 모으면 2송이를 수확해요. 한 송이로 오늘의 줍줍 · Deep Dive 통합 복습을 시작할 수 있어요.</p>
                     </section>
+                    <div id="collection-switch" class="deep-actions" role="group" aria-label="학습 목록" hidden>
+                        <button type="button" class="deep-button" id="collection-jub" aria-pressed="true" aria-controls="collection-saved" onclick="selectCollectionView('jub')">🧺 줍줍</button>
+                        <button type="button" class="deep-button" id="collection-deep" aria-pressed="false" aria-controls="deep-dive-home" onclick="selectCollectionView('deep')">🐳 Deep Dive</button>
+                    </div>
+                    <section id="deep-dive-home" class="deep-home" hidden aria-label="Deep Dive">
+                        <div class="deep-home-heading">
+                            <button type="button" id="deep-dive-create" class="deep-button deep-primary" onclick="deepOpenEditor()">＋ Deep Dive 추가하기</button>
+                            <button type="button" id="dd-pdf" class="jub-list-action sentence-pdf-button" disabled onclick="deepPrint()">📄 PDF</button>
+                            <button type="button" class="jub-list-action sentence-study-button" id="dd-fire" disabled aria-label="선택한 학습 툭탁 연습">🔥</button>
+                        </div>
+                        <div class="dd-filter-row">
+                            <nav id="dd-categories" aria-label="Deep Dive 카테고리"></nav>
+                            <button id="dd-select-all" type="button" onclick="toggleAllDeep()" disabled aria-pressed="false">전체 선택</button>
+                        </div>
+                        <div id="deep-dive-list"></div>
+                    </section>
+                    <div id="collection-saved">
                     <div id="jub-chapter-buttons" aria-label="줍줍 챕터 선택"></div>
                     <div class="jub-list-heading">
                         <h3 id="jub-collection-count">모은 문장</h3>
@@ -742,6 +1029,7 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
                         </div>
                     </div>
                     <div id="jub-collection-list"></div>
+                    </div>
                 </section>
 
                 <div id="quiz-setup-area">
@@ -930,6 +1218,16 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
         </div>
     </form>
 </dialog>
+<dialog id="dd-talk" aria-label="Deep Dive 툭탁 연습"></dialog>
+<dialog id="deep-assist" aria-labelledby="dd-name"></dialog>
+<dialog id="deep-dive-dialog" aria-labelledby="deep-dive-title">
+    <header class="deep-dialog-header"><h2 id="deep-dive-title">🐳 Deep Dive</h2><div id="dd-tools" hidden></div><button type="button" id="deep-dive-close" class="deep-button" aria-label="닫기">×</button></header>
+    <div id="dd-top"></div>
+    <div id="deep-dive-body"></div>
+    <div class="dd-footer">
+    <p id="deep-dive-status" role="status" aria-live="polite"></p>
+    <div id="dd-action"></div></div>
+</dialog>
 <dialog id="jub-puzzle-dialog" class="quiz-tool-dialog" aria-labelledby="jub-puzzle-title">
     <section class="jub-puzzle">
         <div class="jub-editor-header">
@@ -1030,28 +1328,6 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
 
 
 
-<dialog id="quiz-memo-dialog" class="quiz-tool-dialog" aria-labelledby="quiz-memo-title">
-    <form onsubmit="saveCardMemo(event)">
-        <span class="quiz-memo-caption">상황 이해 훈련 카드</span>
-        <h2 id="quiz-memo-title">대사를 듣고 다음을 생각해 보세요.</h2>
-        <ol class="quiz-memo-prompts">
-            <li><b>지금 무슨 일이 일어나고 있지?</b><span>눈에 보이는 사실만 적어요. 해석은 나중에 해도 돼요.</span></li>
-            <li><b>화자는 상대방에게 무엇을 해 주고 싶지?</b><span>위로하기, 부담 덜어 주기, 설득하기, 거절하기, 관심 표현하기 등.</span></li>
-            <li><b>왜 이 말을 지금 했을까?</b><span>상대방의 어떤 말이나 행동에 대한 반응인지 떠올려 보세요.</span></li>
-            <li><b>상대방은 이 말을 듣고 어떻게 받아들일까?</b><span>안심할 수도, 부담을 덜 수도, 서운할 수도 있어요.</span></li>
-        </ol>
-        <p id="quiz-memo-script" class="quiz-memo-script"></p>
-        <div id="quiz-memo-tip"></div>
-        <label for="quiz-memo-text">📝 나의 상황 메모</label>
-        <textarea id="quiz-memo-text" rows="4" maxlength="2000" placeholder="이 문장이 쓰이는 상황과 느낌을 자유롭게 메모해 보세요."></textarea>
-        <p id="quiz-memo-error" role="alert"></p>
-        <div class="study-actions">
-            <button type="button" class="study-action" onclick="this.closest('dialog').close()">닫기</button>
-            <button type="submit" class="study-action mission-share-button">메모 저장</button>
-        </div>
-    </form>
-</dialog>
-
 <dialog id="quiz-auto-dialog" class="quiz-tool-dialog" aria-labelledby="quiz-auto-title">
     <form onsubmit="startQuizAutoStudy(event)">
         <h2 id="quiz-auto-title">🤖 Auto Study</h2>
@@ -1098,7 +1374,6 @@ body:not(.hide-details):not(.quiz-mode-active).lang-ko .beginner-study-dialogue 
             <label><input type="checkbox" name="achievement"><span><span aria-hidden="true">📊</span> <strong>성취도</strong><small>카드 평가와 안키 복습 기록</small></span></label>
             <label><input type="checkbox" name="jubs"><span><span aria-hidden="true">🧺</span> <strong>줍줍 문장</strong><small>원문 그대로 담아둔 문장</small></span></label>
             <label><input type="checkbox" name="variants"><span><span aria-hidden="true">✏️</span> <strong>변형문장</strong><small>영어 원문을 바꿔 담아둔 문장</small></span></label>
-            <label><input type="checkbox" name="memos"><span><span aria-hidden="true">📝</span> <strong>상황 메모</strong><small>문장 카드에 저장한 메모</small></span></label>
         </fieldset>
         <p role="alert"></p>
         <div class="study-actions">
@@ -1642,7 +1917,7 @@ button[aria-pressed="true"]:not(.pin):hover,.primary:hover:not(:disabled) { back
 :host([hidden]) { display:none !important; }
 .frame-main { width:100%; padding:0 0 30px; }
 #save-status:empty { display:none; }
-.writing-save-row { display:flex; justify-content:flex-end; margin:8px 0 0; padding-inline-end:7px; }
+.writing-save-row { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin:8px 0 0; padding-inline-end:7px; }
 #hint-add { height:32px; min-height:32px; padding:6px 12px; border-radius:10px; border:0; background:#fff; color:#1d4ed8; box-shadow:0 2px 8px #182e521f; font-size:13px; font-weight:700; }
 #hint-add:active { transform:scale(.95); }
 #workbook-refs li { text-align:center; justify-items:center; }
@@ -1724,7 +1999,10 @@ button[aria-pressed="true"]:not(.pin):hover,.primary:hover:not(:disabled) { back
     </div>
     <textarea id="english" rows="5" lang="en" aria-labelledby="answer-label" placeholder="떠오르는 영어로 한 문장부터 써 보세요."></textarea>
    </section>
-   <div class="writing-save-row"><button type="button" class="primary" id="writing-save" disabled>저장</button></div>
+   <div class="writing-save-row">
+    <button type="button" id="answer-download" disabled>음성저장하기</button>
+    <button type="button" class="primary" id="writing-save" disabled>저장</button>
+   </div>
   </article>
   <nav class="index" id="chapter-index" aria-label="챕터 인덱스"></nav>
  </div>

@@ -360,18 +360,221 @@ function clearMissionState() {
     dailyReview = null;
 }
 
-async function updateMissionState(makePatch, { refreshHome = true } = {}) {
-    if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
-    const uid = currentUserUid;
-    const result = await transactProgress(uid, document => {
-        const data = withSharedJubProgress(document);
+// Durable, account-scoped outbox. Only individual user actions are persisted.
+let studyOutbox = null, studySchedulePending=false;
+function activeBox(box=studyOutbox) {
+    return !!box && box===studyOutbox && box.uid===currentUserUid && !testMode;
+}
+function syncBadge(box) {
+    if(!activeBox(box))return;
+    let b=document.getElementById('study-sync-status');
+    if(!b){
+        if(!box.items.length&&!box.conflicts.length)return;
+        b=document.createElement('button');b.id='study-sync-status';b.type='button';
+        b.style.cssText='position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5000;border:1px solid #d6dce9;border-radius:18px;background:white;color:#40516d;font-size:12px;padding:6px 10px';
+        document.body.append(b);
+    }
+    b.hidden=!box.items.length&&!box.conflicts.length;
+    b.textContent=box.items.length?(box.failed?'↻ 기기에 저장됨 · 다시 동기화':box.running?'☁ 동기화 중…':'💾 기기에 저장됨'):'⚠ 다른 기록 확인';
+    b.onclick=()=>{
+        if(box.items.length){void syncStudy();return;}
+        if(!box.conflicts.length)return;
+        if(confirm('학습 기록이 변경되어 일부 입력을 반영하지 못했어요. 서버 기록은 유지했어요. 미반영 내용을 파일로 받으시겠어요?')){
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(new Blob([JSON.stringify(box.conflicts.map(v=>v.event),null,2)],{type:'application/json'}));
+            a.download='StackUp_unsynced.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        }
+    };
+}
+function resetStudySync(){
+    clearTimeout(studyOutbox?.timer);studyOutbox=null;
+    document.getElementById('study-sync-status')?.remove();
+}
+function scheduleStudy(box){
+    if(!activeBox(box)||box.timer||!box.items.length)return;
+    box.timer=setTimeout(()=>{box.timer=null;if(activeBox(box))void syncStudy();},30000);
+}
+function restoreStudySync(data){
+    resetStudySync();
+    if(testMode||!currentUserUid)return data;
+    const prefix=coursePreference('stackup_outbox_v1_')+encodeURIComponent(currentUserUid)+':';
+    const box=studyOutbox={uid:currentUserUid,prefix,items:[],conflicts:[],serial:0};
+    try{
+        for(let i=0;i<localStorage.length;i++){
+            const key=localStorage.key(i);
+            if(!key?.startsWith(prefix))continue;
+            try{
+                const row=JSON.parse(localStorage.getItem(key));
+                if(row?.event)(row.conflict?box.conflicts:box.items).push({...row,key});
+            }catch(e){console.warn('저장 대기 기록 읽기 실패',e);}
+        }
+    }catch(e){box.disabled=true;}
+    box.items.sort((a,b)=>a.serial-b.serial);
+    for(const row of box.items){
+        box.serial=Math.max(box.serial,row.serial);
+        try{const {patch}=studyAction(data,row.event);if(patch)data=mergeMissionMaps(data,patch);}
+        catch(e){/* Recheck against a fresh transaction before resolving a conflict. */}
+    }
+    syncBadge(box);
+    if(box.items.length)setTimeout(()=>{if(activeBox(box))void syncStudy();},0);
+    return data;
+}
+function dailyVersion(home,date,key){
+    const r=missionReviewRecord(home,date);
+    return JSON.stringify([home.recordingRatingsResetAt,!!r?.done?.[key],r?.ratings?.[key],home.memory?.[key]?.last_review,home.practiceReviews?.[key]?.memory?.last_review]);
+}
+function draftVersion(set){
+    return JSON.stringify([!!set,set?.updatedAt,set?.completedAt,!!set?.deleted,set?.categoryId,!!set?.editDraft]);
+}
+function studyAction(data,e,localOnly=false){
+    const state=data.stackUpDeepDive||{};
+    if(e.kind==='draft'){
+        const old=state.sets?.[e.input.id];
+        if(old?.updatedAt===e.now&&old?.step===e.input.step&&!old.completedAt&&old.title===e.input.title.trim()&&
+            (old.note||'')===(e.input.note||'')&&JSON.stringify(old.cards)===JSON.stringify(e.input.cards))return {value:{state,rewards:data.jubRewards||{}}};
+        if(draftVersion(old)!==e.base)throw Error('다른 기기에서 학습 내용이 변경됐어요.');
+        return deepSavePatch(data,e.input,false,e.now,e.day);
+    }
+    if(e.kind==='talk'){
+        const c=state.sets?.[e.item.s.id]?.cards?.[e.item.i];
+        if(c?.talkSession!==e.item.c.talkSession&&c?.talkSession!==e.sessionId && (c?.talkSession||e.item.c.talkSession))throw Error('발화 평가가 변경됐어요.');
+        return talkPatch(data,e.item,e.sessionId,e.label);
+    }
+    if(e.kind==='sub')return subRatingPatch(data,e.card,e.rating,e.date,e.now);
+    if(e.kind!=='daily')throw Error('알 수 없는 기록이에요.');
+    const {session,card,status,now}=e,key=cardKey(card);
+    if(!localOnly)data=withSharedJubProgress(data);
+    const home=data.stackUpHome||{},review=missionReviewRecord(home,session.date);
+    if(dailyVersion(home,session.date,key)!==e.base){
+        if(review?.done?.[key]&&review.ratings?.[key]===status)return {value:{state:home}};
+        throw Error('다른 기기에서 복습 기록이 변경됐어요.');
+    }
+    const result=missionChange(data,previous=>dailyRatingPatch(previous,session,card,status,now),now,true);
+    // Replaying a late upload must not remove a newer day's correction history.
+    const bases=home.reviewEditBases||[];
+    if(result.patch?.stackUpHome?.reviewEditBases && bases.some(b=>b.day>kstDay(now))){
+        result.patch.stackUpHome.reviewEditBases=bases;
+    }
+    return result;
+}
+function queueStudy(event){
+    const box=studyOutbox,uid=currentUserUid;
+    if(!activeBox(box)||box.disabled)return transactProgress(uid,data=>studyAction(data,event));
+    const local={stackUpHome:missionState,cardStats,stackUpDeepDive:deepDiveState,jubRewards,jubs:savedJubs};
+    const {patch,value}=studyAction(local,event,true);
+    if(!patch)return value;
+    const key=box.prefix+deepId(),serial=Math.max(Date.now()*1000,box.serial+1);
+    try{
+        const raw=JSON.stringify({event,serial});
+        localStorage.setItem(key,raw);
+        box.items.push({event:JSON.parse(raw).event,key,serial});box.serial=serial;
+    }catch(e){
+        return beforeStudyWrite().then(()=>{
+            if(!activeBox(box))throw Error('계정이 변경됐어요.');
+            return transactProgress(uid,data=>studyAction(data,event));
+        });
+    }
+    syncBadge(box);scheduleStudy(box);
+    if(box.items.length>=5&&!box.failed)void syncStudy();
+    return value;
+}
+function studyBatch(document,rows){
+    let data=document,patch=null;
+    const conflicts=[];
+    // An earlier attempt can commit before the tab receives its acknowledgement.
+    const acknowledged=new Map();
+    for(const {event:e} of rows){
+        if(e.kind!=='draft')continue;
+        const set=document.stackUpDeepDive?.sets?.[e.input.id];
+        const saved=set?.completedAt?set.editDraft:set;
+        if(set?.updatedAt===e.now&&saved?.step===e.input.step&&saved?.title===e.input.title.trim()&&
+            (saved.note||'')===(e.input.note||'')&&JSON.stringify(saved.cards)===JSON.stringify(e.input.cards))
+            acknowledged.set(e.input.id,e.now);
+    }
+    for(const row of rows){
+        const e=row.event;
+        if(e.kind==='draft'&&acknowledged.get(e.input.id)>=e.now)continue;
+        let result;
+        try{result=studyAction(data,row.event);}
+        catch(error){
+            if(error.constructor!==Error)throw error;
+            conflicts.push(row.key);continue;
+        }
+        if(!result.patch)continue;
+        patch=mergeMissionMaps(patch||{},result.patch);
+        data=mergeMissionMaps(data,result.patch);
+    }
+    return {patch,value:{data,conflicts}};
+}
+async function syncStudy(){
+    const box=studyOutbox;
+    if(!activeBox(box)||!box.items.length)return true;
+    if(box.running)return box.running;
+    if(studySchedulePending && !beginnerCourse && box.items.some(r=>r.event.kind==='daily'&&r.event.session.date>currentRound.at(-1).date)){
+        box.failed=true;syncBadge(box);scheduleStudy(box);return false;
+    }
+    clearTimeout(box.timer);box.timer=null;
+    if(navigator.onLine===false){box.failed=true;syncBadge(box);scheduleStudy(box);return false;}
+    box.failed=false;
+    box.running=Promise.resolve().then(async()=>{
+        let conflict=false,touchedHome=false,touchedDeep=false;
+        while(activeBox(box)&&box.items.length){
+            const rows=box.items.slice(0,20);
+            touchedHome ||= rows.some(r=>r.event.kind==='daily');
+            touchedDeep ||= rows.some(r=>r.event.kind!=='daily');
+            const {data,conflicts}=await transactProgress(box.uid,doc=>{
+                if(!activeBox(box))throw Error('계정이 변경됐어요.');
+                return studyBatch(doc,rows);
+            });
+            if(!activeBox(box))return false;
+            if(conflicts.length)conflict=true;
+            for(const row of rows){
+                if(conflicts.includes(row.key)){
+                    conflict=true;
+                    localStorage.setItem(row.key,JSON.stringify({...row,conflict:true}));
+                    box.conflicts.push(row);
+                }else localStorage.removeItem(row.key);
+                box.items.shift();
+            }
+            if(!box.items.length&&progressReady){
+                if(touchedHome||conflict){
+                    const latest=withSharedJubProgress(data);
+                    missionState=latest.stackUpHome||{};cardStats=latest.cardStats||{};
+                    if(beginnerCourse)expressionSearchCatalog=null;
+                }
+                if(touchedDeep||conflict)deepDiveState=data.stackUpDeepDive||{};
+                if(conflict){
+                    showAppNotice('다른 기록과 겹쳐 서버 기록을 유지했어요. 왼쪽 아래에서 미반영 내용을 확인해 주세요.');
+                    if(!deepDialog.open)deepRenderHome();
+                    if(dailyReview&&!dailyReview.done){
+                        dailyReview.ratings={...missionReviewRecord(missionState,dailyReview.date)?.ratings};
+                        if(quizPlayArea.style.display==='block')renderQuizCard();
+                    }
+                }
+            }
+        }
+        return activeBox(box)&&!conflict;
+    }).catch(e=>{box.failed=true;console.warn('동기화 대기',e);return false;})
+      .finally(()=>{box.running=null;syncBadge(box);scheduleStudy(box);});
+    syncBadge(box);
+    return box.running;
+}
+async function beforeStudyWrite(){
+    if(!await syncStudy())throw Error('기기에 저장한 내용을 동기화한 뒤 다시 시도해 주세요.');
+}
+window.addEventListener('online',()=>void syncStudy());
+window.addEventListener('pagehide',()=>void syncStudy());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)void syncStudy();});
+
+function missionChange(document,makePatch,now=simulatedNow(),shared=false){
+        const data = shared?document:withSharedJubProgress(document);
         const oldState = data.stackUpHome || {};
-        const promotion = promotePracticeReviews(oldState);
+        const promotion = promotePracticeReviews(oldState,now);
         const state = promotion ? mergeMissionMaps(oldState, promotion) : oldState;
         const change = makePatch(state, data);
         const patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
         if (patch?.cardStats) {
-            const day = kstDay();
+            const day = kstDay(now);
             const entries = [...(state.ratingHistory?.[day] || [])];
             const known = new Set(entries.map(item => item.key));
             for (const key of Object.keys(patch.cardStats)) {
@@ -386,7 +589,13 @@ async function updateMissionState(makePatch, { refreshHome = true } = {}) {
             });
         }
         return { patch, value: { state, patch } };
-    });
+}
+async function updateMissionState(makePatch, { refreshHome = true } = {}) {
+    if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
+    const uid = currentUserUid;
+    if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
+    if(uid!==currentUserUid)throw Error('계정이 변경됐어요.');
+    const result=await transactProgress(uid,document=>missionChange(document,makePatch));
     if (uid !== currentUserUid) throw new Error('로그인 정보가 바뀌었어요.');
     missionState = mergeMissionMaps(result.state, result.patch?.stackUpHome || {});
     if (beginnerCourse && result.patch?.stackUpHome?.rounds) expressionSearchCatalog = null;
@@ -619,7 +828,7 @@ function openMissionCalendar(kind = 'certification') {
     calendarKind = kind;
     calendarTrigger = document.activeElement;
     document.getElementById('mission-calendar-heading').textContent = kind === 'jubs'
-        ? '줍줍 달력' : '인증 현황';
+        ? '포도알 달력' : '인증 현황';
     renderMissionCalendar();
     missionCalendar.showModal();
 }
@@ -803,7 +1012,7 @@ function renderStackUpHome() {
         const missions = [
             [mission.lessons.length > 1 ? mission.lessons.map(l => 'CH ' + l.chapter + ' ' + l.label).join(' · ') : 'CH ' + mission.chapter + '　' + MISSION_PART_TITLES[mission.part], mission.makeup ? '진도 녹음하기' : '오늘의 진도 녹음하기', day?.recordedAt,
                 event => startHomeMission('record', event.currentTarget)],
-            ['누적 복습하기', '전일까지의 문장카드', day?.review?.completedAt,
+            ['누적 복습하기', '전일까지의 교재 문장', day?.review?.completedAt,
                 event => startHomeMission('review', event.currentTarget)]
         ];
         if (firstRoundDay(mission.date)) missions.pop();
@@ -871,26 +1080,18 @@ function renderStackUpHome() {
         }
     }
 
-    const jubMission = missionButton('', 'home-mission home-sub-mission', event => startJubDailyReview(today, event.currentTarget));
+    const jubMission = missionButton('', 'home-mission home-sub-mission', () => deepStartReview());
     const jubDetails = element('div', 'home-mission-copy');
     const jubHeading = element('div', 'home-sub-mission-heading');
     const separator = element('span', '', '⎮');
     separator.setAttribute('aria-hidden', 'true');
     jubHeading.append(element('span', 'home-mission-kicker', '서브미션'), separator,
-        element('strong', '', '줍줍문장 복습'));
-    jubDetails.append(jubHeading, element('span', 'home-mission-detail', '현재 ' + currentJubBunches(jubRewards) + '송이'));
-    if (progressReady) {
-        const { selected, practiceCount } = jubReviewPlan(today);
-        const activity = practiceCount ? `오늘 추가 연습 ${practiceCount}장` : `오늘 학습 ${selected.keys.length}장`;
-        jubDetails.append(element('span', 'home-mission-review-count', `복습 대상 ${selected.candidateCount}장 · ${activity}`));
-    }
-    const start = element('span', 'home-mission-state', '🍇 사용');
-    const arrow = element('span', 'home-mission-arrow', '›');
-    arrow.setAttribute('aria-hidden', 'true');
-    start.append(arrow);
+        element('strong', '', '줍줍 · Deep Dive 복습'));
+    jubDetails.append(jubHeading, element('span', 'home-mission-detail'));
+    const start = element('span', 'home-mission-state');
+    jubMission.id='home-deep-review';
     jubMission.append(jubDetails, start);
-    jubMission.disabled = !progressReady || !canStartJubSubMission(today);
-    if (progressReady && jubMission.disabled) jubMission.title = '포도 1송이부터 참여할 수 있어요.';
+    refreshDeepMission(jubMission);
     if (!mission?.makeup) {
         if (optionalReviewDay(today)) {
             const plan = progressReady ? cumulativeReviewPlan(today, priorCards(today)) : null;
@@ -1271,13 +1472,12 @@ function renderMissionCalendar() {
         dayCell.append(number);
         dayCell.classList.toggle('today', date === today);
         if (jubs) {
-            const count = progressReady ? Math.min(additionsPerGrape, jubRewards.days?.[date]?.length || 0) : 0;
-            dayCell.setAttribute('aria-label', month + 1 + '월 ' + dayNumber + '일, 줍줍 ' + count + '개');
-            if (count) {
-                number.classList.add('jub-calendar-grape');
-                number.dataset.grapes = String(count);
-                number.style.setProperty('--grape-angle', (count / additionsPerGrape * 360) + 'deg');
-                number.title = '줍줍 ' + count + '/' + additionsPerGrape;
+            const count = progressReady ? grapesOnDay(jubRewards,date) : 0;
+            dayCell.setAttribute('aria-label', month + 1 + '월 ' + dayNumber + '일, 포도알 ' + count + '개');
+            if(count){
+                number.classList.add('berry-earned');
+                number.title='포도알 '+count+'개';
+                number.append(element('small','berry-count',String(count)));
             }
         }
         if (canOpen) number.setAttribute('aria-label', `${month + 1}월 ${dayNumber}일 미션 열기`);
@@ -1287,7 +1487,7 @@ function renderMissionCalendar() {
         if (date === today) dayCell.setAttribute('aria-current', 'date');
     }
     const legend = element('p', 'cert-legend');
-    if (jubs) legend.textContent = '서로 다른 문장 3개를 줍줍하면 포도알이 채워져요.';
+    if (jubs) legend.textContent = '보라색 숫자는 그날 모은 포도알 개수예요.';
     else {
         legend.append(element('span', 'complete', '○ 진도 · ● 복습'), element('span', 'makeup', '△ 보충 진도 · ▲ 보충 복습'),
             element('span', 'missed', '× 미완료'), element('span', '', '주말·공휴일 자율 학습도 표시돼요.'));
@@ -1870,6 +2070,13 @@ function priorCards(date) {
         if (publishedRound && date >= publishedRound.start && mission.date < publishedRound.start) continue;
         for (const card of mission.lessons.flatMap(l => makeChapterCards(l.chapter, [l.part]))) cards.set(cardKey(card), card);
     }
+    // Only restore personal cards already assigned by the previous version.
+    const assigned=new Set(missionState.days?.[date]?.review?.keys||[]);
+    if(assigned.size)for(const jub of savedJubs){
+        if(!jub?.eng||!jub.kor)continue;
+        const card=makeJubCard(jub),key=cardEvaluationKey(card);
+        if(assigned.has(key)&&!cards.has(key))cards.set(key,{...card,mainReviewKey:key});
+    }
     return cards;
 }
 
@@ -2167,9 +2374,9 @@ function reviewRatingsForDate(state, ratings, date) {
     return eligible;
 }
 
-function promotePracticeReviews(state) {
+function promotePracticeReviews(state,now=simulatedNow()) {
     // Keep yesterday's list consistent until its Korean-time grace period ends.
-    const date = kstDay(simulatedNow() - MISSION_GRACE_MS);
+    const date = kstDay(now - MISSION_GRACE_MS);
     const finished = Object.entries(state.practiceReviews || {}).filter(([, entry]) => entry && entry.effectiveDay <= date);
     if (!finished.length) return null;
     const memory = reviewMemoryForDate(state, date);
@@ -2216,6 +2423,10 @@ function cumulativeReviewPlan(date, sourceCards, state = missionState, ratings =
     ));
     const missing = available.length !== savedKeys.length;
     const emptyFirstReview = date === FIRST_REVIEW_MISSION && cards.size > 0 && available.length === 0;
+    // A removed bookmark must not add new work to an already certified day.
+    if(existing?.completedAt&&!emptyFirstReview&&missing){
+        return {existing,settings,available,refresh:false,keys:available,candidateCount:available.length};
+    }
     const refresh = emptyFirstReview || (existing?.completedAt ? missing : !existing?.keys || missing || existing.candidateCount > cards.size);
     if (!refresh && Number.isInteger(existing?.candidateCount)) {
         return {
@@ -2342,22 +2553,14 @@ async function recordCompletedQuizRounds(cards, completed, origin) {
     return true;
 }
 
-async function scoreDailyReview(session, card, status) {
-    const key = cardKey(card);
-    if (session.practiceOnly) {
-        session.done[key] = true;
-        session.ratings[key] = status;
-        renderQuizCard();
-        return;
-    }
-    const now = simulatedNow();
-    await updateMissionState(previous => {
+function dailyRatingPatch(previous,session,card,status,now){
+    const key=cardKey(card);
         if (!canRunReview(session.date, session.makeup, session.optional, now)) {
             throw new Error('이 날짜의 복습을 다시 열어 주세요.');
         }
         const review = beginnerCourse ? scopedBeginnerReview(session.date,previous)
             : missionReviewRecord(previous, session.date);
-        if (!review || !review.keys.includes(key)) return null;
+        if (!review || !review.keys.includes(key)) throw Error('복습 목록이 바뀌었어요. 다시 열어 주세요.');
         // Keep only one day's correction inputs. Recompute from the pre-rating state.
         const bases = (previous.reviewEditBases || []).filter(b => b.day === kstDay(now));
         if (review.done?.[key]) {
@@ -2373,7 +2576,7 @@ async function scoreDailyReview(session, card, status) {
                 ...(beginnerCourse ? {beginnerReviewPlans:{[session.date]:correction}} :
                     {days:{[session.date]:{review:correction}}})}};
         }
-        if (review.completedAt) return null;
+        if (review.completedAt) throw Error('완료된 복습이에요. 다시 열어 주세요.');
         const memorized = reviewMemoryForDate(previous, kstDay(now))[key] ||
             scheduledReviewInputs(session.date, new Map([[key, card]]), previous).memory[key];
         // The test clock can be moved back after a later review has already been saved.
@@ -2414,10 +2617,25 @@ async function scoreDailyReview(session, card, status) {
             ...(!hasLaterReview && { cardStats: { [key]: status } }),
             stackUpHome: homePatch
         };
-    }, {refreshHome: false});
+}
+async function scoreDailyReview(session, card, status, now = simulatedNow()) {
+    const key = cardKey(card);
+    if (session.practiceOnly) {
+        session.done[key] = true;
+        session.ratings[key] = status;
+        return;
+    }
+    if(!progressReady||!currentUserUid)throw Error('회원 기록을 불러오는 중이에요.');
+    const uid=currentUserUid;
+    const result=await queueStudy({kind:'daily',session:{date:session.date,makeup:session.makeup,optional:session.optional,
+        ratings:{[key]:session.ratings[key]}},card,status,now,base:dailyVersion(missionState,session.date,key)});
+    if(uid!==currentUserUid)return;
+    missionState=mergeMissionMaps(result.state,result.patch?.stackUpHome||{});
+    if(result.patch?.cardStats)Object.assign(cardStats,result.patch.cardStats);
+    if(beginnerCourse&&result.patch?.stackUpHome?.rounds)expressionSearchCatalog=null;
     if (dailyReview !== session) return;
     session.ratings[key] = missionReviewRecord(missionState, session.date)?.ratings?.[key] || status;
-    if (cardKey(quizPool[currentQuizIndex]) === key) renderQuizCard();
+
 }
 
 function jubReviewPlan(date) {
@@ -2503,10 +2721,13 @@ async function scoreJubDailyReview(session, card, status) {
 function closeDailyReview() {
     const session = dailyReview;
     if (session?.pendingRatings?.size) {
-        session.ratingQueue.then(() => { if (dailyReview === session) closeDailyReview(); });
+        Promise.all([...session.pendingRatings.values()].map(item=>item.finished)).then(results=>{
+            if(dailyReview===session&&results.every(Boolean))closeDailyReview();
+        });
         return;
     }
     if (document.getElementById('status-choice-grp')?.dataset.saving || dailyReview?.finishing) return;
+    void syncStudy();
     if (dailyReview?.kind === 'jubReview' && quizPool.length && quizPool.every(card => dailyReview.done[cardKey(card)])) {
         void completeJubReview();
     } else {
@@ -2692,13 +2913,20 @@ function watchSchedule(uid, profile) {
         installThirdRound(roundDraft);
         return;
     }
+    studySchedulePending=true;
     roundDraft = profile.missionPlanDraft;
     stopScheduleWatch = roundRef().onSnapshot(snapshot => {
         if (uid !== currentUserUid || testMode || snapshot.metadata.hasPendingWrites) return;
         installThirdRound(snapshot.data());
+        studySchedulePending=false;
+        if(activeBox()&&studyOutbox.items.some(r=>r.event.kind==='daily'))void syncStudy();
         if (progressReady && entryScreen.style.display === 'flex') renderStackUpHome();
         if (adminDialog.open) showPublishedRound();
     }, () => {
+        if(uid===currentUserUid&&activeBox()&&studyOutbox.items.length){
+            studyOutbox.failed=true;syncBadge(studyOutbox);
+            showAppNotice('미션 일정을 불러오지 못했어요. 저장 대기 기록은 이 기기에 남아 있어요. 다시 접속해 주세요.');
+        }
         if (uid === currentUserUid && adminDialog.open) showPublishedRound();
     });
 }
@@ -2883,7 +3111,7 @@ function renderAdminMembers() {
         const ratings = Object.values(data.cardStats || {}).filter(rating => ['술술', '버벅', '막힘'].includes(rating)).length;
         const saved = Array.isArray(data.jubs) ? data.jubs : [];
         const { penalties, completed, totalMissions, jubs, variants, memos } =
-            learningRecordSummary({ days }, saved, data.cardMemos || {}, now);
+            learningRecordSummary({ days }, saved, {}, now);
         const review = days[kstDay(now)]?.review;
         const row = element('article', 'admin-member');
         const detail = element('div', 'admin-member-detail');
@@ -2893,9 +3121,9 @@ function renderAdminMembers() {
         metrics.append(element('span', 'admin-penalties', `⚠️ 패널티 ${penalties}회`),
             element('span', 'admin-learning', `📚 학습률 ${ratings}/${totalCards}장 (${percent(ratings, totalCards)}%)`),
             element('span', 'admin-missions', `🎯 미션 완료 ${completed}/${totalMissions}일 (${percent(completed, totalMissions)}%)`),
-            element('span', '', `줍줍 완료 ${earnedJubGrapes(rewards)}일`),
+            element('span', '', `줍줍 완료 ${completedJubDays(rewards)}일`),
             element('span', 'admin-grapes', `누적 🍇 ${totalJubBunches(rewards)}송이`),
-            element('span', '', `🧺 줍줍 ${jubs}장`), element('span', '', `✏️ 변형문장 ${variants}장`), element('span', '', `📝 메모 ${memos}개`));
+            element('span', '', `🧺 줍줍 ${jubs}장`), element('span', '', `✏️ 변형문장 ${variants}장`), element('span', '', `🐳 뉘앙스 ${whaleNotes(data.stackUpDeepDive||{}).length}개`));
         const memberName = element('strong', '', name);
         const memberLabel = element('label', 'admin-member-name');
         const checkbox = element('input');
@@ -3293,6 +3521,1407 @@ let jubHarvestPending = false;
 let jubRewardDisplayDay;
 let jubPuzzle;
 
+/* jub-deep-dive.js — separate optional study data, shared grape wallet */
+const DEEP_GRAPES_PER_SET = 1;
+const DEEP_LIMIT = 30;
+const DEEP_RETENTION = .90;
+let deepDiveState = {};
+let deepEditor = null;
+let deepBusy = false;
+let deepMode = 'both';
+let deepRevealed = false;
+const deepDialog = document.getElementById('deep-dive-dialog');
+const deepBody = document.getElementById('deep-dive-body');
+const deepTitle = document.getElementById('deep-dive-title');
+const deepStatus = document.getElementById('deep-dive-status');
+function deepSets(state = deepDiveState) {
+    return Object.values(state.sets || {}).filter(s => s && !s.deleted && Array.isArray(s.cards));
+}
+function deepCards(state = deepDiveState) {
+    return deepSets(state).filter(s => s.completedAt).flatMap(s => s.cards.map(c => ({...c, setId:s.id, setName:s.title})));
+}
+function subCards(state=deepDiveState,jubs=savedJubs,home=missionState){
+    const cards=deepCards(state);
+    for(const item of jubs){
+        if(!item?.eng?.trim()||!item.kor?.trim()||!item.ch)continue;
+        const date=Date.parse(item.createdAt);
+        const day=item.jubReviewDay||(Number.isFinite(date)?kstDay(date):null);
+        const key=cardKey(makeJubCard(item)),id='saved_'+key;
+        const saved=state.jubHistory?.[id];
+        const memory=saved?(saved.final===item.eng&&saved.intent===item.kor?saved.memory:null):home.memory?.[key];
+        cards.push({id,kind:'jub',final:item.eng,intent:item.kor,ipa:item.ipa||'',memory:memory||null,
+            readyDay:day?isoDay(utcDay(day)+DAY_MS):'1970-01-01'});
+    }
+    return cards;
+}
+function deepDue(state = deepDiveState, date = kstDay(), jubs=savedJubs,home=missionState) {
+    const due=subCards(state,jubs,home).filter(c=>c.readyDay<=date&&
+        (!c.memory||kstDay(c.memory.due)<=date)&&(!c.memory?.last_review||kstDay(c.memory.last_review)<date))
+        .sort((a,b)=>(a.memory?.due??utcDay(a.readyDay))-(b.memory?.due??utcDay(b.readyDay)));
+    const saved=due.filter(c=>c.kind==='jub'),written=due.filter(c=>c.kind!=='jub');
+    const mixed=[];
+    for(let i=0;i<Math.max(saved.length,written.length);i++){
+        if(written[i])mixed.push(written[i]);
+        if(saved[i])mixed.push(saved[i]);
+    }
+    return mixed;
+}
+function deepTodayCount(state = deepDiveState, date = kstDay()) {
+    return Math.min(3, (state.studyDays?.[date] || []).length);
+}
+function deepDayPlan(state = deepDiveState, date = kstDay()) {
+    return state.reviewDays?.[date] || null;
+}
+function deepPending(plan, state = deepDiveState) {
+    const map = new Map(subCards(state).map(c => [c.id,c]));
+    return (plan?.keys || []).filter(id => !plan.done?.[id] && map.has(id)).map(id => map.get(id));
+}
+function deepCatalog() {
+    const entries=getExpressionSearchCatalog().map(entry=>whaleSource(entry.card));
+    for(const j of savedJubs.filter(j=>j?.eng&&j.ch))entries.push(whaleSource(makeJubCard(j)));
+    return entries.filter(e=>e.english?.trim());
+}
+function deepId() {
+    return 'd'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,11);
+}
+function deepClone(value) { return JSON.parse(JSON.stringify(value)); }
+function refreshDeepMission(button=document.getElementById('home-deep-review')){
+    if(!button||beginnerCourse)return;
+    const plan=progressReady&&deepDayPlan();
+    const left=!progressReady?0:plan?deepPending(plan).length:Math.min(DEEP_LIMIT,deepDue().length);
+    const bunches=currentJubBunches(jubRewards);
+    button.disabled=!left||(!plan&&bunches<1);
+    button.querySelector('.home-mission-detail').textContent=progressReady?
+        '현재 '+bunches+'송이 · '+(plan?'남은 ':'복습 대상 ')+left+'장':'불러오는 중…';
+    button.querySelector('.home-mission-state').textContent=!progressReady?'…':plan?
+        (left?'이어하기 ›':'완료'):!left?'대기':'🍇 1송이';
+    button.title=left&&!plan&&bunches<1?'포도 1송이가 필요해요.':'';
+}
+let deepFilter='';
+function deepCategories(state=deepDiveState){
+    return Object.entries(state.categories||{}).filter(([,c])=>c?.name&&!c.deleted)
+        .sort((a,b)=>a[1].createdAt-b[1].createdAt);
+}
+function deepCategorySelect(id){
+    const select=element('select','dd-category');
+    select.setAttribute('aria-label','카테고리');
+    for(const [key,c] of [['',{name:'미분류'}],...deepCategories()]){
+        const opt=element('option','',c.name);opt.value=key;select.append(opt);
+    }
+    select.value=id||'';
+    return select;
+}
+async function deepCategoryWrite(build,after){
+    const uid=currentUserUid;
+    if(!uid||!progressReady||deepBusy)return;
+    deepBusy=true;
+    try{
+        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
+        if(uid!==currentUserUid)return;
+        const state=await transactProgress(uid,data=>{
+            const current=data.stackUpDeepDive||{},delta=build(current);
+            return {patch:{stackUpDeepDive:delta},value:mergeMissionMaps(current,delta)};
+        });
+        if(uid!==currentUserUid)return;
+        deepDiveState=state;after();deepRenderHome();
+    }finally{deepBusy=false;}
+}
+function deepCategoryDialog(id){
+    const current=deepDiveState.categories?.[id];
+    const field=deepInput('카테고리 이름',current?.name,()=>{},false,'예) 일상 회화');
+    const input=field.querySelector('input');input.maxLength=32;
+    const error=element('small','deep-receipt');error.setAttribute('role','alert');
+    const key=id||deepId();
+    async function commit(remove){
+        const name=input.value.trim();
+        if(remove&&!confirm('카테고리를 삭제할까요? 학습은 미분류로 남아요.'))return;
+        try{
+            await deepCategoryWrite(state=>{
+                const old=state.categories?.[key];
+                if(id&&(!old||old.deleted))throw Error('이미 삭제된 카테고리예요.');
+                if(remove){
+                    const sets={};
+                    for(const s of deepSets(state))if(s.categoryId===key)sets[s.id]={categoryId:null};
+                    return {categories:{[key]:{deleted:true}},...(Object.keys(sets).length?{sets}:{})};
+                }
+                if(!name||['전체','미분류','＋','+'].includes(name))throw Error('다른 이름을 입력해 주세요.');
+                if(deepCategories(state).some(([k,c])=>k!==key&&c.name.toLowerCase()===name.toLowerCase()))throw Error('이미 있는 이름이에요.');
+                return {categories:{[key]:{name,createdAt:old?.createdAt||simulatedNow()}}};
+            },()=>{deepFilter=remove?'':key;popup.close();});
+        }catch(e){error.textContent=e.message||'저장하지 못했어요.';}
+    }
+    const buttons=element('div','deep-actions');
+    if(id)buttons.append(missionButton('삭제','deep-button',()=>commit(true)));
+    buttons.append(missionButton(id?'이름 변경':'추가','deep-button deep-primary',()=>commit(false)));
+    const popup=deepPopup(id?'카테고리 관리':'카테고리 추가하기',field,error,buttons);
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commit(false);}});
+    input.focus();
+}
+function deepCategoryBar(){
+    const bar=document.getElementById('dd-categories'),items=deepCategories();
+    if(!items.some(([id])=>id===deepFilter))deepFilter='';
+    bar.replaceChildren();
+    for(const [id,c] of [['',{name:'전체'}],...items]){
+        const tab=missionButton(c.name,'dd-tab',()=>{deepFilter=id;deepRenderHome();});
+        tab.setAttribute('aria-pressed',String(deepFilter===id));
+        bar.append(tab);
+        if(id&&id===deepFilter)bar.append(deepIcon('⚙','카테고리 관리',()=>deepCategoryDialog(id)));
+    }
+    const plus=deepIcon('＋','카테고리 추가하기',()=>deepCategoryDialog());
+    plus.disabled=!progressReady;
+    bar.append(element('span','','|'),plus);
+}
+function deepEdited(set,draft){
+    if(!Array.isArray(draft?.cards))return false;
+    const fields=['id','key','english','nuance','situation','intent','draft','final','retry','retryChecked'];
+    const content=s=>JSON.stringify([s.title,s.note||"",s.cards.map(c=>fields.map(k=>c[k]||''))]);
+    return content(set)!==content(draft);
+}
+function deepWriting(set){
+    return !set.completedAt;
+}
+function deepListOrder(a,b){
+    return Number(deepWriting(b))-Number(deepWriting(a))||(b.updatedAt||0)-(a.updatedAt||0);
+}
+function deepTitleParts(set){
+    if(set.titleKo||set.titleEn)return [set.titleKo||'',set.titleEn||''];
+    const old=(set.title||'').trim();
+    const split=old.match(/^(.+?)\s*\/\s*(.+)$/);
+    if(split&&/[가-힣]/.test(split[1])&&/[A-Za-z]/.test(split[2]))return [split[1].trim(),split[2].trim()];
+    return /[가-힣]/.test(old)?[old,'']:['',old];
+}
+function deepRounds(set){
+    if(!set?.completedAt)return 0;
+    if(Number.isSafeInteger(set.talkRounds))return Math.max(0,set.talkRounds);
+    return Number.isSafeInteger(set.rounds)?Math.max(0,set.rounds-1):0;
+}
+function deepRenderHome() {
+    refreshDeepMission();
+    refreshWhales();
+    const host = document.getElementById('deep-dive-home');
+    if (!host) return;
+    host.hidden = collectionView!=='deep';
+    document.getElementById('deep-dive-create').disabled = !progressReady;
+    const list=document.getElementById('deep-dive-list');
+    deepCategoryBar();
+    const sets=deepSets().filter(s=>!deepFilter||s.categoryId===deepFilter).sort(deepListOrder);
+    for(const key of talkSelection)if(!sets.some(s=>s.id===key&&talkReady(s)))talkSelection.delete(key);
+    list.replaceChildren(...sets.map(talkTile));
+    syncTalkChoice();
+}
+const talkSelection=new Set();
+const talkLabels=['술술','버벅','막힘'];
+const talkDialog=document.getElementById('dd-talk');
+let talkSession=null;
+function talkReady(set){
+    return !!(set?.completedAt&&!set.deleted&&set.cards?.length&&set.cards.every(c=>c.final?.trim()&&c.intent?.trim()));
+}
+function talkCounts(set){
+    const counts=talkLabels.map(label=>set.cards.filter(c=>c.talkRating===label).length);
+    return [...counts,set.cards.length-counts.reduce((a,b)=>a+b,0)];
+}
+function visibleTalkSets(){
+    return deepSets().filter(s=>(!deepFilter||s.categoryId===deepFilter)&&talkReady(s));
+}
+function toggleAllDeep(){
+    if(!progressReady)return;
+    const visible=visibleTalkSets(),clear=visible.every(s=>talkSelection.has(s.id));
+    talkSelection.clear();
+    if(!clear)for(const s of visible)talkSelection.add(s.id);
+    deepRenderHome();
+}
+function syncTalkChoice(){
+    const all=document.getElementById('dd-select-all');
+    if(all){
+        const eligible=visibleTalkSets();
+        all.disabled=!progressReady||!eligible.length;
+        const selected=eligible.length>0&&eligible.every(s=>talkSelection.has(s.id));
+        all.textContent=selected?'전체 해제':'전체 선택';
+        all.setAttribute('aria-pressed',String(selected));
+    }
+    const b=document.getElementById('dd-fire');
+    b.disabled=!progressReady||!talkSelection.size;
+    const pdf=document.getElementById('dd-pdf');
+    if(pdf){pdf.disabled=b.disabled;pdf.title=talkSelection.size?'선택한 학습 PDF 저장':'완료한 학습을 먼저 선택해 주세요.';}
+    b.title=talkSelection.size?'선택한 '+talkSelection.size+'개 툭탁 연습':'연습할 학습을 선택해 주세요.';
+    b.setAttribute('aria-label',b.title);
+}
+function talkTile(s){
+    const row=element('article','deep-set');
+    const body=element('label','dd-pick');
+    const ready=talkReady(s);
+    const check=element('input','');check.type='checkbox';check.disabled=!ready;check.checked=ready&&talkSelection.has(s.id);
+    const writing=deepWriting(s);
+    const title=s.editDraft?.title||s.title||s.editDraft?.cards?.[0]?.english||s.cards[0]?.english||'새 학습';
+    check.setAttribute('aria-label',title+' 툭탁 선택');
+    check.onchange=()=>{
+        if(check.checked)talkSelection.add(s.id);else talkSelection.delete(s.id);
+        row.dataset.selected=String(check.checked);syncTalkChoice();
+    };
+    row.dataset.selected=String(check.checked);
+    const date=writing?s.updatedAt:(s.completedAt||s.updatedAt);
+    const meta=element('span','dd-set-meta');
+    const when=element('small','',date?String(kstDay(date)).replaceAll('-','.'):'');
+    when.title=writing?'최근 저장일':'첫 완료일';
+    meta.append(when,check);
+    if(writing){
+        row.dataset.writing='true';
+        const resume=missionButton('','dd-draft-link',()=>deepOpenEditor(s.id));
+        resume.title='작성 중 · 이어하기';
+        resume.setAttribute('aria-label',title+' 작성 이어하기');
+        resume.append(element('span','tracker-writing-active','📝'));
+        row.append(resume);
+    }
+    const n=deepRounds(s);
+    const stamp=element('span','tracker-stamp',String(n));
+    stamp.setAttribute('aria-label','툭탁 '+n+'회독');
+    const counts=element('span','tracker-scores');
+    talkCounts(s).forEach((value,i)=>{
+        if(i)counts.append(element('span','tracker-divider',' / '));
+        const score=element('span','tracker-score',String(value));
+        score.dataset.rating=talkLabels[i]||'unrated';score.title=talkLabels[i]||'미평가';
+        score.setAttribute('aria-label',score.title+' '+value+'문장');counts.append(score);
+    });
+    body.append(meta,stamp,element('strong','',title),element('span','dd-total',ready?s.cards.length+'문장':s.completedAt?'첨삭 문장 확인 필요':'작성 중'),counts);
+    const actions=element('div','deep-actions');
+    actions.append(missionButton(writing?'이어하기':'수정','deep-button',()=>deepOpenEditor(s.id)),
+        missionButton('삭제','deep-button',()=>deepDelete(s.id)));
+    row.append(body);
+    if(deepCategories().length){
+        const select=deepCategorySelect(s.categoryId);
+        select.setAttribute('aria-label',title+' 카테고리');
+        select.onchange=async()=>{
+            const id=select.value;
+            if(deepBusy){select.value=s.categoryId||'';return;}
+            select.disabled=true;
+            try{
+                await deepCategoryWrite(state=>{
+                    if(!state.sets?.[s.id]||state.sets[s.id].deleted)throw Error('학습을 찾을 수 없어요.');
+                    if(id&&!deepCategories(state).some(([k])=>k===id))throw Error('카테고리를 찾을 수 없어요.');
+                    return {sets:{[s.id]:{categoryId:id||null}}};
+                },()=>{if(deepFilter)deepFilter=id;});
+            }catch(e){select.value=s.categoryId||'';alert(e.message||'분류를 저장하지 못했어요.');}
+            finally{select.disabled=false;}
+        };
+        row.append(select);
+    }
+    row.append(actions);return row;
+}
+function releaseTalkAudio(){
+    const audio=talkSession?.audio;
+    if(audio){audio.onplay=audio.onpause=audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();}
+    if(talkSession?.url){URL.revokeObjectURL(talkSession.url);talkSession.url=null;}
+}
+function closeTalk(){
+    if(!talkSession)return;
+    releaseTalkAudio();
+    const capture=talkSession.capture;
+    talkSession=null;
+    if(capture&&activeCapture===capture)stopRecording();
+    if(progressReady)deepRenderHome();
+}
+function startTalk(){
+    if(!currentUserUid||!progressReady||deepBusy||activeCapture||talkSession)return;
+    const sets=deepSets().filter(s=>talkSelection.has(s.id)&&talkReady(s)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+    if(!sets.length)return;
+    const queue=sets.flatMap(s=>s.cards.map((c,i)=>({s,c,i})));
+    talkSession={uid:currentUserUid,id:deepId(),queue,index:0,busy:false};
+    renderTalk();talkDialog.showModal();
+}
+function talkPatch(data,item,sessionId,label){
+    const {s,c,i}=item,state=data.stackUpDeepDive||{},live=state.sets?.[s.id];
+    if(!talkReady(live)||live.cards.length!==s.cards.length||live.cards.some((v,k)=>{
+        const before=s.cards[k];return v.id!==before.id||v.final!==before.final||v.situation!==before.situation||v.intent!==before.intent;
+    }))throw Error('학습 내용이 변경됐어요. 목록을 새로고침해 주세요.');
+    if(!talkLabels.includes(label)||live.cards[i]?.id!==c.id)throw Error('평가할 문장을 확인해 주세요.');
+    const last=i===s.cards.length-1;
+    if(live.lastTalk===sessionId)return {value:state};
+    if(deepRounds(live)!==deepRounds(s))throw Error('다른 곳에서 회독을 완료했어요. 새로고침해 주세요.');
+    const cards=live.cards.map((v,k)=>k===i?{...v,talkRating:label,talkSession:sessionId}:v);
+    const change={cards};
+    if(last){
+        if(!cards.every(v=>v.talkSession===sessionId))throw Error('다른 연습 기록과 겹쳤어요. 이 세트를 다시 시작해 주세요.');
+        change.talkRounds=deepRounds(live)+1;change.lastTalk=sessionId;
+    }
+    const delta={sets:{[s.id]:change}};
+    return {patch:{stackUpDeepDive:delta},value:mergeMissionMaps(state,delta)};
+}
+function renderTalk(){
+    const t=talkSession,item=t.queue[t.index];
+    const exit=deepIcon('×','툭탁 닫기',()=>talkDialog.close());
+    const top=element('div','dd-row');
+    top.append(element('strong','','🐳 Deep Dive · 툭탁'),exit);
+    talkDialog.replaceChildren(top);talkDialog.scrollTop=0;
+    if(!item){
+        const count=new Set(t.queue.map(x=>x.s.id)).size;
+        talkDialog.append(element('strong','dd-finished',count+'개 학습 · '+t.queue.length+'문장 완료'),
+            element('p','','완료한 학습마다 회독을 1회씩 더했어요.'),missionButton('닫기','deep-button deep-primary',()=>talkDialog.close()));
+        return;
+    }
+    const {s,c}=item;
+    const card=element('section','dd-flash');
+    const reveal=missionButton('영어 문장 보기','dd-reveal',()=>{
+        reveal.textContent=c.final;reveal.className='dd-reveal visible';reveal.disabled=true;
+        grades.hidden=false;
+    });
+    card.append(element('small','',c.situation),element('strong','',c.intent),reveal);
+    const controls=element('div','dd-record');
+    const audio=t.audio=element('audio','');audio.preload='auto';t.capture=null;
+    const message=element('small','dd-msg','먼저 영어로 말한 뒤 문장을 확인해 보세요.');
+    message.setAttribute('role','status');
+    const mic=missionButton('🎙️ 녹음','deep-button',()=>{
+        if(t.capture&&activeCapture===t.capture){stopRecording();return;}
+        if(activeCapture||t.busy)return;
+        audio.pause();
+        beginCapture({accept:(blob,dataUrl)=>{
+            if(talkSession!==t||t.audio!==audio||!talkDialog.open)return;
+            releaseTalkAudio();
+            audio.onplay=audio.onpause=audio.onended=t.sync;
+            audio.src=dataUrl||(t.url=URL.createObjectURL(blob));
+            message.textContent='녹음한 목소리를 들어보세요.';
+        }});
+        t.capture=activeCapture;t.sync();
+    });
+    const play=missionButton('🎧 듣기','deep-button',async()=>{
+        if(!audio.paused){audio.pause();return;}
+        try{audio.currentTime=0;await audio.play();}catch{message.textContent='재생하지 못했어요. 다시 녹음해 주세요.';}
+    });
+    const grades=element('div','deep-ratings');grades.hidden=true;
+    const buttons=talkLabels.map((label,i)=>missionButton(label,'deep-button '+['good','hard','again'][i],async()=>{
+        if(t.busy||activeCapture||talkSession!==t||t.queue[t.index]!==item||t.uid!==currentUserUid)return;
+        t.busy=true;t.sync();audio.pause();message.textContent='저장 중…';
+        const next=t.index+1<t.queue.length;
+        const prior={nodes:Array.from(talkDialog.children),audio,url:t.url,sync:t.sync};
+        if(next){
+            t.index++;t.url=null;renderTalk();
+        }
+        try{
+            const state=await queueStudy({kind:'talk',item,sessionId:t.id,label});
+            if(!next)void syncStudy();
+            if(currentUserUid!==t.uid||talkSession!==t)return;
+            deepDiveState=state;t.busy=false;
+            if(next)t.sync();
+            else{releaseTalkAudio();t.index++;t.sync=null;renderTalk();}
+        }catch(e){
+            if(talkSession!==t)return;
+            if(next){
+                releaseTalkAudio();t.index--;t.audio=prior.audio;t.url=prior.url;t.sync=prior.sync;
+                talkDialog.replaceChildren(...prior.nodes);
+            }
+            t.busy=false;message.textContent=e.message||'저장하지 못했어요. 다시 평가해 주세요.';t.sync?.();
+        }finally{
+            if(next&&t.audio!==prior.audio){
+                prior.audio.onplay=prior.audio.onpause=prior.audio.onended=null;
+                prior.audio.removeAttribute('src');
+                if(prior.url)URL.revokeObjectURL(prior.url);
+            }
+        }
+    }));
+    grades.append(...buttons);
+    t.sync=()=>{
+        const capturing=activeCapture&&activeCapture===t.capture;
+        if(t.busy)message.textContent='저장 중…';
+        else if(message.textContent==='저장 중…')message.textContent='먼저 영어로 말한 뒤 문장을 확인해 보세요.';
+        mic.disabled=t.busy||!!activeCapture?.stopping;
+        mic.textContent=capturing?(activeCapture.started?'⏹ 녹음 중지':'마이크 준비 중…'):audio.src?'🎙️ 재녹음':'🎙️ 녹음';
+        play.disabled=t.busy||!!activeCapture||!audio.src;
+        play.textContent=audio.paused?'🎧 듣기':'⏸ 일시정지';
+        exit.disabled=t.busy;
+        for(const b of buttons)b.disabled=t.busy||!!activeCapture;
+    };
+    audio.onplay=audio.onpause=audio.onended=t.sync;
+    t.sync();controls.append(mic,play,audio);
+    talkDialog.append(element('div','dd-position',s.title+' · '+(t.index+1)+' / '+t.queue.length),card,controls,message,grades);
+}
+talkDialog.addEventListener('cancel',e=>{if(talkSession?.busy)e.preventDefault();});
+talkDialog.addEventListener('close',()=>{closeTalk();void syncStudy();});
+document.getElementById('dd-fire').onclick=startTalk;
+let collectionView='jub';
+function selectCollectionView(view){
+    collectionView=view;
+    document.getElementById('collection-switch').hidden=false;
+    for(const key of ['jub','deep'])document.getElementById('collection-'+key).setAttribute('aria-pressed',String(collectionView===key));
+    document.getElementById('collection-saved').hidden=collectionView!=='jub';
+    deepRenderHome();
+}
+function deepSources(s){
+    return s.cards.filter((c,i)=>s.cards.findIndex(x=>(x.sourceId||x.id)===(c.sourceId||c.id))===i);
+}
+function deepGroup(s,c){
+    return s.cards.filter(x=>(x.sourceId||x.id)===(c.sourceId||c.id));
+}
+function deepNewCard(c){
+    return {...c,id:deepId(),nuance:'',situation:'',intent:'',draft:'',final:''};
+}
+const deepStages=['표현 검색','뉘앙스 파악','나의 상황 / 전달 의도 작성','작문해보기','다시 작문해보기'];
+function deepStep(set) {
+    if (!set) return 1;
+    if (set.flow===5) return Math.max(1,Math.min(5,set.step||1));
+    return set.completedAt ? 5 : ([1,1,3,4][set.step]||1);
+}
+function whaleText(value){
+    return String(value||'').normalize('NFKC').replace(/[‘’]/g,"'").replace(/\s+/g,' ').trim().toLowerCase().replace(/[.]$/,'');
+}
+function whaleSource(card){
+    const jub=card.type==='jubjub';
+    const lines=card.data.dialogue||[];
+    const english=lines.map(row=>row.eng).filter(Boolean).join(' ')||sentenceText(card.data);
+    const korean=lines.map(row=>row.kor).filter(Boolean).join(' ')||card.data.trans||'';
+    return {key:jub?'jub:'+card.idx:'source:'+card.wk+':'+card.type+':'+card.idx,
+        english,korean,chapter:card.wk||'',
+        area:jub?'줍줍':(card.typeBadge||PART_LABELS[card.type]||'Stack Up')};
+}
+function whaleIndex(state=deepDiveState){
+    if(whaleIndex.state===state)return whaleIndex.map;
+    const map=new Map();
+    for(const set of deepSets(state).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))){
+        const view=set.editDraft?.cards?set.editDraft:set;
+        for(const source of deepSources(view)){
+            const text=whaleText(source.english);
+            if(!text)continue;
+            const link={setId:set.id,sourceId:source.id,key:source.key,title:view.title||set.title||source.english,
+                nuance:source.nuance?.trim()||'',source};
+            if(!map.has(text))map.set(text,[]);
+            map.get(text).push(link);
+        }
+    }
+    whaleIndex.state=state;whaleIndex.map=map;return map;
+}
+function whaleNotes(state=deepDiveState){
+    return [...whaleIndex(state).values()].map(group=>group.find(link=>link.nuance)).filter(Boolean);
+}
+function whaleLinks(source){
+    const links=whaleIndex().get(whaleText(source.english))||[];
+    const noted=links.filter(link=>link.nuance);
+    return (noted.length?noted:links.slice()).sort((a,b)=>Number(b.key===source.key)-Number(a.key===source.key));
+}
+function whaleMemo(card){
+    return whaleLinks(whaleSource(card))[0]?.nuance||'';
+}
+function whaleLabel(link){
+    return link?.nuance?'Deep Dive · '+link.title+' · 최종 문장 보기':link?'Deep Dive 뉘앙스 작성하기':'Deep Dive 시작하기';
+}
+function whaleMarkup(source,cls,attrs){
+    const link=whaleLinks(source)[0],label=escapeCardText(whaleLabel(link)).replaceAll('"','&quot;');
+    return '<button type="button" class="'+cls+' whale-link" data-noted="'+Boolean(link?.nuance)+'" '+attrs+
+        ' aria-haspopup="dialog" title="'+label+'" aria-label="'+label+'">🐳</button>';
+}
+function refreshWhales(){
+    for(const button of document.querySelectorAll('.whale-link')){
+        let source=button.whaleSource;
+        if(button.id==='quiz-memo-edit'){
+            const card=quizPool[currentQuizIndex];
+            if(!card)continue;
+            source=whaleSource(card);
+            const prompt=document.querySelector('#quiz-card-element .quiz-prompt');
+            if(prompt&&quizMemoMode)prompt.innerHTML=quizPromptMarkup(card,whaleMemo(card));
+        }else if(button.dataset.studyMemoIndex!==undefined){
+            source=studyWhaleSource(button);
+        }
+        if(!source)continue;
+        const link=whaleLinks(source)[0];
+        button.dataset.noted=String(!!link?.nuance);
+        button.title=whaleLabel(link);button.setAttribute('aria-label',button.title);
+    }
+}
+function studyWhaleSource(button){
+    const {whaleChapter:wk,whaleType:type,studyMemoIndex:idx}=button.dataset;
+    const data=partItems(wk,type)[Number(idx)];
+    return data&&whaleSource({wk,type,idx,data});
+}
+function openWhale(source){
+    if(!source||!progressReady||deepBusy||activeCapture||deepDialog.open)return;
+    const auto=isAutoQuizMode;
+    if(auto)endAutoQuiz();
+    stopAll();
+    if(auto)renderQuizCard();
+    const links=whaleLinks(source);
+    if(links[0]?.nuance){
+        for(const link of whaleIndex().get(whaleText(source.english))||[])if(!link.nuance)links.push(link);
+    }
+    if(!links.length)return deepOpenEditor(null,{source});
+    const launch=link=>deepOpenEditor(link.setId,null,link);
+    if(links.length===1&&!links[0].nuance)return launch(links[0]);
+    const groups=new Map();
+    for(const link of links)if(!groups.has(link.setId))groups.set(link.setId,link);
+    const blocks=[];
+    for(const link of groups.values()){
+        const set=deepDiveState.sets[link.setId];
+        const block=element('section','dd-whale-set');
+        const date=set.createdAt||set.completedAt||set.updatedAt;
+        const label=set.createdAt?'생성일':set.completedAt?'첫 완료일':'최근 저장일';
+        block.append(element('strong','',set.title||link.title),
+            element('small','',date?label+' · '+String(kstDay(date)).replaceAll('-','.'):'날짜 미기록'));
+        const list=element('ol','');
+        const finals=set.cards.map(c=>c.final?.trim()).filter(Boolean);
+        for(const line of finals)list.append(element('li','',line));
+        block.append(finals.length?list:element('p','','아직 저장된 최종 문장이 없어요.'));
+        const add=missionButton(link.nuance?'＋ 작문 추가':'뉘앙스 작성하기','deep-button',()=>{popup.close();launch(link);});
+        add.setAttribute('aria-label',link.title+' '+add.textContent);
+        block.append(add);blocks.push(block);
+    }
+    const popup=deepPopup('🐳 연결된 Deep Dive',...blocks);
+}
+function whaleEntries(){
+    const catalog=[...getExpressionSearchCatalog(),...savedJubs.filter(j=>j.eng).map(j=>expressionSearchEntry(makeJubCard(j),'줍줍'))];
+    const exact=new Map(),byText=new Map();
+    for(const entry of catalog){
+        const src=whaleSource(entry.card);
+        exact.set(src.key,entry);
+        if(!byText.has(whaleText(src.english)))byText.set(whaleText(src.english),entry);
+    }
+    return whaleNotes().map(({source,nuance})=>{
+        const text=whaleText(source.english),match=exact.get(source.key);
+        const entry=whaleText(match?.english)===text?match:byText.get(text);
+        return {...(entry||{card:null,area:'Deep Dive',english:source.english,korean:source.korean||'',
+            englishSearch:normalizeExpressionSearch(source.english),koreanSearch:normalizeExpressionSearch(source.korean)}),memo:nuance};
+    });
+}
+function deepOpenEditor(id,seed,link) {
+    if (!deepDialog || !progressReady || deepBusy) return;
+    const saved=id && deepDiveState.sets?.[id];
+    deepEditor = saved ? deepClone(saved) : {id:deepId(), title:'',cards:[], step:1, completedAt:null,createdAt:simulatedNow(),categoryId:deepFilter||null};
+    const draft=deepEdited(deepEditor,deepEditor.editDraft)?deepEditor.editDraft:null;
+    delete deepEditor.editDraft;
+    if(draft) Object.assign(deepEditor,draft);
+    // Former versions padded Step 3 with empty copies. Keep every source and any started exercise.
+    deepEditor.cards=deepEditor.cards.filter(c=>!c.sourceId||deepHasScene(c)||!deepEditor.cards.some(x=>x.id===c.sourceId));
+
+    if(!saved&&seed)deepEditor.cards.push(deepNewCard(seed.source||{key:'jub:'+seed.id,english:seed.eng,korean:seed.kor||'',chapter:seed.ch||'',area:'줍줍'}));
+    if(!deepEditor.completedAt && deepEditor.title===deepEditor.cards.map(c=>c.english).join(' / ').slice(0,160)) deepEditor.title='';
+    deepEditor.step=deepEditor.completedAt&&!draft?1:deepStep(deepEditor);
+    if(link)deepEditor.step=link.nuance?3:2;
+    const missing=deepMissing(deepEditor,deepEditor.step-1);
+    if(missing)deepEditor.step=missing.step;
+    deepEditor.passed??=Array.from({length:deepEditor.completedAt?5:deepEditor.step-1},(_,i)=>i+1);
+    deepEditor.flow=5;
+    deepStatus.textContent='';
+    deepRenderEditor();
+    if (!deepDialog.open) deepDialog.showModal();
+    if(missing){
+        deepCheck(missing.step);
+    }else if(link){
+        const index=deepSources(deepEditor).findIndex(c=>c.id===link.sourceId);
+        const target=link.nuance?deepBody.children[0]?.children[index]:deepBody.children[index];
+        if(target){
+            target.classList.add('dd-linked');
+            target.scrollIntoView({block:'start'});
+            deepStatus.textContent='🐳 '+link.title;
+        }
+    }
+}
+function deepInput(label, value, change, multi=true, placeholder='') {
+    const wrap=element('label','deep-field');
+    const input=element(multi?'textarea':'input','');
+    if(multi) input.rows=2; else input.type='text';
+    input.value=value||''; input.placeholder=placeholder; input.maxLength=multi?3000:160;
+    input.addEventListener('input',()=>change(input.value));
+    wrap.append(element('span','',label),input);
+    return wrap;
+}
+function deepPrompt(kind) {
+    const compare=kind==='compare';
+    const cards=compare?deepSources(deepEditor):deepEditor.cards;
+    const instructions=compare?[
+        '미국 영어 회화 코치처럼 자연스러운 한국어로 설명해 줘. 아래 세 부분을 순서대로 작성해 줘.',
+        cards.length===1
+            ? '먼저 “핵심 표현과 뉘앙스”에서 이 예문의 중심 표현을 한 줄로 제시해 줘. 예문별 특징에는 입력한 예문만 사용해 줘. 비슷한 표현은 아래 비교 항목에서 따로 소개해 줘.'
+            : '먼저 “핵심 표현과 뉘앙스”에서 '+cards.length+'개 예문이 공유하는 표현이나 문장 틀을 한 줄로 제시해 줘. 달라지는 부분은 ~로 표시하고, 공통점이 약하면 억지로 묶지 마.',
+        '이 첫 부분에서만 핵심 표현을 굵게 한 줄로 쓰고, 아래 소제목을 각각 굵게 표시해 줘. 소제목 바로 아래에 쉬운 한국어로 짧은 1~2문장을 쓰고 항목 사이에는 빈 줄을 넣어 줘. 긴 문단, 표, 같은 뜻의 반복은 피해 줘.',
+        '**한눈에 보는 뜻** — 한국어로 자연스럽게 옮기면 어떤 뜻인지.',
+        '**말하는 사람의 마음** — 어떤 의도로 말하고 듣는 사람에게는 어떻게 들릴 수 있는지.',
+        '**이럴 때 써요** — 일상에서 이 말이 자연스럽게 나오는 장면 하나를 구체적으로.',
+        '**비슷한 표현과의 차이** — 같은 상황에서 쓸 수 있는 다른 영어 표현 하나를 골라 영어로 직접 적어 줘. 첫 문장은 그 비교 표현으로 시작하고, 그 표현을 고르면 어떤 의도나 느낌이 더 두드러지는지 설명해 줘. 필요하면 둘째 문장에서 학습 표현과 대조해 줘. 의미가 겹치면 억지로 차이를 만들지 마.',
+        '**기억할 점** — 이 말만으로는 단정할 수 없는 부분이나 흔한 오해 한 가지. 문맥에 따라 달라지면 분명히 밝혀 줘.',
+        '다음 “예문별 특징”에서는 입력 순서대로 번호와 영어 원문을 쓰고 그 아래에 각 예문만의 뉘앙스를 쉬운 한국어 1~2문장으로 설명해 줘. 화자가 무엇을 전하려는지, 특정 단어나 맥락이 어떤 느낌을 더하는지만 자연스럽게 풀어 줘. 공통 설명, 질문별 분석, 추가 예문이나 문법 항목을 반복하지 마.',
+        '마지막에 “Deep Dive 복사용” 제목을 쓰고, 예문별로 화자가 언제 어떤 의도로 말하는지 핵심 뉘앙스만 자연스러운 한국어 한 문장으로 정리해 줘. 각 줄은 40자 안팎으로 쓰고, 번호가 붙은 줄에는 공통 분석을 반복하지 마. 이 줄들에는 번호 외에 항목명, 영어 원문, 문법 설명, 상황 예시와 기억할 포인트는 넣지 마.'
+    ]:[
+        '각 작문이 내가 적은 상황과 전달 의도에 맞고 미국 영어로 자연스러운지 살펴봐 줘. 문장별로 잘한 점과 필요한 수정 이유만 한국어로 짧게 알려 줘.',
+        '끝에 “Deep Dive 복사용” 제목을 쓰고, 내 의도를 유지한 최종 영어 문장만 한 줄씩 적어 줘. 이미 자연스러우면 원문 그대로 포함해 줘. 번역이나 수정 기호는 넣지 마.'
+    ];
+    const format=compare
+        ? [
+            '복사용 부분은 하나의 일반 텍스트 코드 블록에 넣어 줘. 처음 '+cards.length+'줄은 1. 부터 번호를 붙인 예문별 뉘앙스만 써 줘. 영어 원문을 생략하라는 지시는 이 번호가 붙은 줄에만 적용해 줘.',
+            '다음 줄에 [표현 노트]를 단독으로 쓰고, 한눈에 보는 뜻, 이럴 때 써요, 비슷한 표현과의 차이, 기억할 점 순서로 네 소제목을 그대로 써 줘. 각 소제목 바로 아래에 쉬운 한국어로 1~2문장씩 설명해 줘. 번호와 강조 기호는 생략해 줘.',
+            '뜻과 상황에는 화자의 마음을 담아 줘. 글자 수에 맞추려고 핵심 정보를 생략하지 말고, 이미 설명한 내용은 반복하지 마.',
+            '“비슷한 표현과의 차이”에는 본문에서 소개한 다른 영어 표현을 맨 앞에 그대로 적고, 그 표현이 특히 강조하는 의미나 쓰임을 한국어로 이어 써 줘. 학습 표현 자체의 뜻은 반복하지 마. 길이를 줄이려고 비교 표현을 빼거나 한국어로만 바꾸지 마.',
+            '출력 전에 복사용 블록의 비교 항목에 본문과 동일한 영어 비교 표현이 있는지 확인하고 빠졌으면 보완해 줘. 블록 뒤에 추가 설명은 생략해 줘.'
+        ].join('\n')
+        : '복사용 부분은 하나의 일반 텍스트 코드 블록 안에 입력 순서대로 1번부터 번호와 마침표를 붙여 정확히 '+cards.length+'줄만 넣어 줘. 제목은 블록 밖에 두고 그 뒤에 설명을 덧붙이지 마.';
+    return [...instructions,format,
+        '',...cards.map((c,i)=>(i+1)+'. '+(compare?c.english:'참고 예문 · '+deepSources(deepEditor).map(x=>x.english).join(' / ')+'\n상황 · '+(c.situation||'')+'\n의도 · '+(c.intent||'')+'\n나의 작문 · '+(c.draft||'')))].join('\n');
+}
+function deepAnalysis(text){
+    const blocks=[...text.matchAll(/\x60{3}[^\n]*\n([\s\S]*?)\x60{3}/g)];
+    const body=blocks.at(-1)?.[1]??text.split(/Deep Dive 복사용[^\n]*\n/i).at(-1);
+    const parts=body.split(/^[ \t]*\[표현\s*노트\][ \t]*\r?$/m);
+    return {lines:parts[0],note:parts.slice(1).join('\n').trim()};
+}
+function deepLines(text,count) {
+    const blocks=[...text.matchAll(/\x60{3}[^\n]*\n([\s\S]*?)\x60{3}/g)];
+    const content=blocks.length?blocks.at(-1)[1]:text.split(/Deep Dive 복사용[^\n]*\n/i).at(-1);
+    const lines=content.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(lines.length!==count)return null;
+    const parts=lines.map(x=>x.match(/^(?:\*\*)?(\d+)[.)、]\s*(?:\*\*)?\s*(.*)$/));
+    const numbered=parts.some(Boolean);
+    if(numbered&&parts.some((m,i)=>Number(m?.[1])!==i+1))return null;
+    const values=numbered?parts.map(m=>m[2].trim()):lines;
+    return values.every(x=>x&&x.length<=3000)?values:null;
+}
+function deepIcon(symbol,label,action){
+    const b=missionButton(symbol,'dd-icon',action);
+    b.title=label;b.setAttribute('aria-label',label);return b;
+}
+function deepPopup(title,...nodes){
+    const popup=document.getElementById('deep-assist');
+    const head=element('div','dd-row');
+    const name=element('h3','',title);name.id='dd-name';
+    head.append(name,deepIcon('×','닫기',()=>popup.close()));
+    popup.dataset.view=nodes[0]?.className==='deep-search'?'search':'other';
+    popup.replaceChildren(head,...nodes);
+    popup.showModal();popup.scrollTop=0;
+    return popup;
+}
+function deepFinish(){
+    const s=deepEditor;
+    if(s.step!==5)return;
+    if(!deepCheck(5))return;
+    const [ko,en]=deepTitleParts(s);
+    const korean=deepInput('한글 해석',ko,()=>{},false,'~라고 생각했어');
+    const english=deepInput('영어 표현',en,()=>{},false,'I thought ~');
+    const first=korean.querySelector('input'),second=english.querySelector('input');
+    first.enterKeyHint='next';second.enterKeyHint='done';
+    const preview=element('div','dd-title-preview');
+    const error=element('small','deep-receipt');
+    error.setAttribute('role','alert');
+    const sync=()=>{
+        preview.textContent=[first.value.trim(),second.value.trim()].filter(Boolean).join(' / ');
+        preview.hidden=!preview.textContent;
+        error.textContent='';
+    };
+    for(const field of [first,second])field.addEventListener('input',sync);
+    sync();
+    const save=missionButton('저장하고 완료하기','deep-button deep-primary',()=>{
+        const titleKo=first.value.trim(),titleEn=second.value.trim();
+        if(!titleKo||!titleEn){
+            error.textContent=!titleKo?'한글 해석을 입력해 주세요.':'영어 표현을 입력해 주세요.';
+            (!titleKo?first:second).focus();return;
+        }
+        if(category)s.categoryId=category.value||null;
+        s.titleKo=titleKo;s.titleEn=titleEn;s.title=titleKo+' / '+titleEn;
+        popup.close();return deepSave(true);
+    });
+    first.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();second.focus();}});
+    second.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save.click();}});
+    const category=deepCategories().length?deepCategorySelect(s.categoryId):null;
+    const popup=deepPopup('🐳 공부한 표현',korean,english,preview,...(category?[category]:[]),error,save);
+    first.focus();
+}
+function deepBulk(s,key,fields,noteField){
+    if(key==='final'&&s.cards.some(c=>!c.draft?.trim())){
+        const first=s.cards.findIndex(c=>!c.draft?.trim());
+        deepPopup('AI 첨삭',element('p','',(first+1)+'번 작문을 먼저 작성해 주세요.'));
+        return;
+    }
+    const prompt=element('textarea','deep-copy-box');
+    prompt.value=deepPrompt(key==='final'?'writing':'compare');prompt.readOnly=true;prompt.rows=7;
+    prompt.setAttribute('aria-label','AI 프롬프트');
+    const header=element('div','dd-row');
+    header.append(element('strong','','프롬프트'),deepIcon('⧉','프롬프트 복사',async()=>{
+        try{await navigator.clipboard.writeText(prompt.value);receipt.textContent='프롬프트를 복사했어요.';}
+        catch{prompt.focus();prompt.select();receipt.textContent='선택된 내용을 직접 복사해 주세요.';}
+    }));
+    const links=element('div','dd-services');
+    for(const [label,icon,url] of [['ChatGPT','◎','https://chatgpt.com/'],['Gemini','✦','https://gemini.google.com/app'],['Claude','✳','https://claude.ai/new']]){
+        const a=element('a','deep-button');a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+        a.append(element('b','',icon),element('span','',label));a.title=label+' 새 창에서 열기';links.append(a);
+    }
+    const writing=key==='final';
+    const targets=writing?s.cards:deepSources(s);
+    const count=targets.length;
+    const bulk=deepInput(writing?'첨삭 문장 붙여넣기 · '+count+'줄':'뉘앙스와 표현 노트 붙여넣기','',()=>{},true,
+        writing?'AI 답변의 복사용 부분을 붙여 넣으세요.':'번호가 붙은 뉘앙스와 [표현 노트]를 한 번에 붙여 넣으세요.');
+    const box=bulk.querySelector('textarea');
+    if(writing&&targets.some(c=>c.final)){
+        box.value=targets.map((c,i)=>(i+1)+'. '+(c.final||'').replace(/\s+/g,' ')).join('\n');
+        box.addEventListener('focus',()=>box.select(),{once:true});
+    }
+    box.rows=Math.min(7,count+1);
+    box.maxLength=3200*count+10000;
+    const receipt=element('small','deep-receipt');
+    receipt.setAttribute('role','status');
+    let applied='';
+    function apply(force=false){
+        if(!box.value.trim()||(!force&&box.value===applied))return true;
+        const parsed=writing?{lines:box.value}:deepAnalysis(box.value);
+        const values=deepLines(parsed.lines,count);
+        if(parsed.note?.length>10000){receipt.textContent='표현 노트를 10,000자 이내로 줄여 주세요.';return false;}
+        if(!values){
+            receipt.textContent='복사용 문장을 순서대로 '+count+'줄 붙여 넣어 주세요.';
+            box.focus();return false;
+        }
+        values.forEach((v,i)=>{
+            if(writing){
+                const c=targets[i];
+                if(c.final!==v)c.retryChecked=false;
+                c.final=v;
+                fields[i]();
+            }else{
+                fields[i].querySelector('textarea').value=v;
+                deepGroup(s,targets[i]).forEach(c=>c.nuance=v);
+            }
+        });
+        if(parsed.note){s.note=parsed.note;noteField.value=s.note;noteField.showNote?.();}
+        applied=box.value;
+        deepStatus.textContent='';
+        receipt.textContent=writing?'최종 문장 '+count+'개에 반영했어요. 처음 쓴 작문은 그대로예요.':'뉘앙스 '+count+'개'+(parsed.note?'와 표현 노트':'')+'를 반영했어요.';
+        return true;
+    }
+    box.addEventListener('input',e=>{
+        receipt.textContent='';
+        if(!box.value.trim())applied='';
+        if(e.inputType==='insertFromPaste')apply();
+    });
+    box.addEventListener('paste',()=>setTimeout(()=>{
+        if(popup.open&&box.isConnected&&box.value.trim()&&applied!==box.value)apply();
+    },0));
+    const done=missionButton('답변 반영하고 닫기','deep-button deep-primary',()=>{
+        if(!box.value.trim()){receipt.textContent='먼저 답변을 붙여 넣어 주세요.';box.focus();return;}
+        if(apply()) {popup.close();return deepSave(false,s.step);}
+    });
+    const popup=deepPopup(writing?'AI 첨삭 · 작문':'AI 분석 · 뉘앙스',links,bulk,receipt,header,prompt,done);
+}
+function deepToolbar(step){
+    const bar=document.getElementById('dd-tools');
+    bar.hidden=!step;
+    deepDialog.dataset.mode=step?'editor':'review';
+    document.getElementById('dd-top').replaceChildren();
+    document.getElementById('dd-action').replaceChildren();
+    if(!step)return;
+    bar.replaceChildren(deepIcon('💾','임시 저장',()=>deepSave(false,step)));
+}
+function deepSearch(s){
+    const search=element('input','deep-search');search.autofocus=true;
+    search.type='search';search.placeholder='한글 또는 영어로 검색';
+    search.setAttribute('aria-label','표현 검색');
+    const results=element('div','deep-results');
+    results.setAttribute('aria-label','표현 검색 결과');
+    const catalog=deepCatalog(), selected=new Set(s.cards.map(c=>normalizeExpressionSearch(c.english)));
+    const popup=deepPopup('표현 검색 🔍',search,results);
+    function paint(){
+        const q=normalizeExpressionSearch(search.value);
+        const found=catalog.filter(c=>!selected.has(normalizeExpressionSearch(c.english))&&
+            (!q||normalizeExpressionSearch(c.english+' '+c.korean+' '+c.area).includes(q)));
+        let cursor=0;
+        results.replaceChildren();results.scrollTop=0;
+        if(!found.length)results.append(element('p','','검색 결과가 없어요.'));
+        function more(){
+            const page=found.slice(cursor,cursor+50);cursor+=page.length;
+            for(const c of page){
+                const pick=missionButton('','deep-result',()=>{
+                    if(deepSources(s).length>=3)return;
+                    const spare=s.cards.find(x=>x.sourceId);
+                    if(spare){
+                        Object.assign(spare,c,{id:spare.id,nuance:''});delete spare.sourceId;
+                    }else s.cards.push(deepNewCard(c));
+                    popup.close();deepRenderEditor();
+                });
+                pick.append(element('strong','',c.english),element('span','',c.korean),element('small','',c.area+' · CH '+c.chapter));
+                results.append(pick);
+            }
+            if(cursor<found.length){
+                const button=missionButton('더 보기','deep-button',()=>{button.remove();more();});
+                results.append(button);
+            }
+        }
+        more();
+    }
+    search.oninput=paint;paint();search.focus({preventScroll:true});
+}
+function deepExample(c,i){
+    const panel=element('section','deep-card dd-example-card');
+    panel.append(element('strong','',(i+1)+'. '+c.english));
+    if(c.korean)panel.append(element('small','',c.korean));
+    return panel;
+}
+function deepFeedback(text,final,showHints=true){
+    const r=compareStudyWritingAnswer(text,final);
+    const box=element('div','dd-feedback');
+    box.setAttribute('role','status');
+    if(!r.filled){box.append(element('small','','영어 문장을 입력해 주세요.'));return box;}
+    if(!r.edits.length){
+        box.append(element('strong','deep-final',text));
+        if(text.trim()!==final.trim())box.append(element('small','','첨삭 문장 · '+final));
+    }else{
+        const line=element('div','deep-markup');
+        let pos=0;
+        for(const part of r.corrections){
+            line.append(element('span','',text.slice(pos,part.start)));
+            const change=element('span','deep-change');
+            if(part.end>part.start)change.append(element('del','',text.slice(part.start,part.end)));
+            if(part.target)change.append(element('ins','',part.target));
+            line.append(change);
+            pos=part.end;
+        }
+        line.append(element('span','',text.slice(pos)));
+        box.append(line);
+        const hint=showHints&&(studyWritingTenseHint(text,final)||studyWritingWordHint(r.changes));
+        if(hint)box.append(element('small','',hint));
+    }
+    for(const note of r.notes)box.append(element('small','',note.replace('원문에는','첨삭 문장에는')));
+    if(r.spellings.length)box.append(element('small','','이름 표기 · '+r.spellings.join(', ')));
+    return box;
+}
+function deepExercise(c,i,retry,fields){
+    const card=element('section','deep-card dd-exercise');
+    const problem=element('div','dd-problem');
+    problem.append(deepContext('나의 상황',c.situation),deepContext('내가 전달하고 싶은 말',c.intent,true,deepSources(deepEditor).map(x=>x.english).join('  /  ')));
+    const area=element('div','dd-answer');
+    const key=retry?'retry':'draft';
+    function paint(){
+        const checked=retry?c.retryChecked:c.final;
+        if(checked&&c[key]?.trim()&&c.final){
+            area.replaceChildren(element('small','',retry?'다시 쓴 문장':'나의 작문'),deepFeedback(c[key],c.final,retry),
+                missionButton('수정하기','dd-edit',()=>edit(true)));
+        }else edit(false);
+    }
+    function edit(focus){
+        const field=deepInput(retry?'다시 쓰기':'나의 작문',c[key],v=>{
+            if(c[key]!==v){
+                c.retryChecked=false;
+                if(!retry)c.final='';
+            }
+            c[key]=v;
+        },true,'영어로 작성해 주세요.');
+        area.replaceChildren(field);
+        if(focus)field.querySelector('textarea').focus();
+    }
+    fields.push(paint);paint();
+    card.append(element('strong','dd-ribbon','작문 '+(i+1)),problem,area);
+    deepBody.append(card);
+}
+function deepMissing(s,through){
+    const sources=deepSources(s);
+    if(through<1)return null;
+    if(!sources.length||sources.length>3||sources.some(c=>!c.english?.trim())||
+        new Set(sources.map(c=>normalizeExpressionSearch(c.english))).size!==sources.length)
+        return {step:1,message:'Step 1에서 서로 다른 예문을 1~3개 선택해 주세요.'};
+    if(through>=2){
+        const i=sources.findIndex(c=>!c.nuance?.trim());
+        if(i>=0)return {step:2,index:i,message:'Step 2의 '+(i+1)+'번 예문에 뉘앙스를 입력해 주세요.'};
+    }
+    if(through>=3){
+        const i=s.cards.findIndex(c=>!c.situation?.trim()||!c.intent?.trim());
+        if(i>=0){
+            const intent=!!s.cards[i].situation?.trim();
+            return {step:3,index:2*i+Number(intent),message:'Step 3의 '+(i+1)+'번 작문에 '+(intent?'전달하고 싶은 말을':'나의 상황을')+' 입력해 주세요.'};
+        }
+    }
+    if(through>=4){
+        const i=s.cards.findIndex(c=>!c.draft?.trim()||!c.final?.trim());
+        if(i>=0)return {step:4,message:'Step 4의 '+(i+1)+'번 '+(s.cards[i].draft?.trim()?'작문에 AI 첨삭 결과를 반영해 주세요.':'작문을 작성해 주세요.')};
+    }
+    if(through>=5){
+        const i=s.cards.findIndex(c=>c.retryChecked!==true||!studyWritingTokens(c.retry||'').length);
+        if(i>=0)return {step:5,message:'Step 5의 '+(i+1)+'번 문장을 다시 쓰고 채점해 주세요.'};
+    }
+    return null;
+}
+function deepDone(step,s){return !deepMissing(s,step);}
+function deepCheck(through){
+    const missing=deepMissing(deepEditor,through);
+    if(!missing)return true;
+    deepStatus.textContent=missing.message;
+    if(missing.step===deepEditor.step&&missing.index!==undefined)
+        deepBody.querySelectorAll('textarea')[missing.index]?.focus();
+    return false;
+}
+function deepNoteParts(value){
+    const labels=['한눈에 보는 뜻','말하는 사람의 마음','이럴 때 써요','비슷한 표현과의 차이','비슷한 표현','기억할 점'];
+    const entries=[];
+    for(const raw of (value||'').split(/\r?\n/)){
+        const clean=raw.replace(/\*\*/g,'').trim();
+        if(!clean)continue;
+        const plain=clean.replace(/^(?:[-•#]+|\d+[.)]|💡|💬|🔍|📌)\s*/u,'');
+        const label=labels.find(k=>plain.startsWith(k)&&(!plain[k.length]||/[\s:：—–-]/.test(plain[k.length])));
+        if(label)entries.push({label,body:plain.slice(label.length).replace(/^[\s:：—–-]+/,'')});
+        else if(entries.length)entries.at(-1).body+='\n'+clean;
+        else entries.push({body:clean});
+    }
+    return entries;
+}
+function deepNoteView(value){
+    const view=element('div','dd-note-view');
+    for(const {label,body} of deepNoteParts(value)){
+        const section=element('div','dd-note-part');
+        if(label)section.append(element('strong','',label));
+        if(body.trim())section.append(element('div','',body.trim()));
+        view.append(section);
+    }
+    return view;
+}
+function deepReference(c){
+    return {sourceId:c.sourceId||c.id,key:c.key||'',area:c.area||'',chapter:c.chapter||'',english:c.english,korean:c.korean||'',nuance:c.nuance||''};
+}
+function deepHasScene(c){
+    return !!(c.situation||c.intent||c.draft||c.final||c.retry);
+}
+function deepScenes(s,sources){
+    const box=element('section','deep-card dd-example-card dd-summary');
+    sources.forEach((c,i)=>{
+        const entry=element('section','');
+        entry.append(element('strong','',(i+1)+'. '+c.english));
+        if(c.korean)entry.append(element('span','',c.korean));
+        entry.append(element('small','',c.nuance));
+        box.append(entry);
+    });
+    deepBody.append(box);
+    if(s.note?.trim()){
+        const note=element('details','dd-note');
+        note.append(element('summary','','📑 표현노트'),deepNoteView(s.note));
+        deepBody.append(note);
+    }
+    // Keep one source per example for compatibility with older sets and whale links.
+    function appendScene(){
+        const ref=deepReference(sources[0]);
+        s.cards.push({...deepNewCard(ref),nuance:ref.nuance});
+    }
+    deepBody.append(element('small','dd-count','선택한 예문 '+sources.length+'개 · 기본 상황 '+sources.length+'개. 필요한 만큼 작문을 추가할 수 있어요.'));
+    s.cards.forEach((c,i)=>{
+        const panel=element('section','deep-card dd-scene');
+        const header=element('div','dd-row');
+        header.append(element('strong','','상황 '+(i+1)));
+        if(s.cards.length>sources.length)header.append(missionButton('삭제','dd-edit',()=>{
+            if(deepHasScene(c)&&!confirm('이 상황과 작문을 삭제할까요?'))return;
+            const refs=sources.map(deepReference);
+            s.cards.splice(i,1);
+            // Preserve the display order of examples independently of the removed exercise.
+            s.cards.forEach((item,n)=>{
+                Object.assign(item,refs[n]||refs[0]);
+                if(n<refs.length)delete item.sourceId;
+                else item.sourceId=s.cards[0].id;
+            });
+            deepRenderEditor();
+        }));
+        const update=(key,v)=>{
+            if(v!==c[key]){c.final='';c.retryChecked=false;}
+            c[key]=v;
+        };
+        panel.append(header,deepInput('나의 상황',c.situation,v=>update('situation',v),true,'구체적인 상황을 떠올려 보세요.'),
+            deepInput('내가 전달하고 싶은 말',c.intent,v=>update('intent',v),true,'상대에게 어떤 의미를 전달할까요?'));
+        deepBody.append(panel);
+    });
+    deepBody.append(missionButton('＋ 작문 추가','deep-button dd-add',()=>{
+        appendScene();deepRenderEditor();
+        deepBody.querySelectorAll('textarea')[(s.cards.length-1)*2]?.focus();
+    }));
+}
+
+function deepRenderEditor() {
+    const s=deepEditor; if(!s) return;
+    const step=s.step||1;
+    deepTitle.textContent='🐳 Deep Dive';deepToolbar(step);
+    deepDialog.scrollTop=0;deepBody.scrollTop=0;
+    const track=element('div','deep-steps');
+    track.setAttribute('role','group');
+    track.setAttribute('aria-label','Deep Dive 단계 이동');
+    deepStages.forEach((label,i)=>{
+        const bar=missionButton('',deepDone(i+1,s)?'filled':'',()=>deepGo(i+1));
+        bar.title=(i+1)+'. '+label;
+        bar.setAttribute('aria-label',bar.title);
+        if(i+1===step)bar.setAttribute('aria-current','step');
+        track.append(bar);
+    });
+    const heading=element('div','dd-step');
+    heading.append(element('span','dd-badge','Step '+step),element('h3','',deepStages[step-1]));
+    document.getElementById('dd-top').replaceChildren(track,heading);
+    deepBody.replaceChildren();
+    const sources=deepSources(s);
+    if(step===1){
+        const search=missionButton('표현 검색 🔍','deep-button deep-primary',()=>deepSearch(s));
+        search.disabled=sources.length>=3;
+        heading.append(search);
+        deepBody.append(element('small','dd-count','선택 '+sources.length+'/3 · 한 문장으로도 시작할 수 있어요.'));
+        sources.forEach((c,i)=>{
+            const panel=deepExample(c,i);
+            panel.append(deepIcon('×',(i+1)+'번 표현 삭제',()=>{
+                const group=deepGroup(s,c);
+                const other=sources.find(x=>x!==c);
+                if(other){
+                    if(!confirm('이 예문과 뉘앙스를 삭제할까요? 작성한 상황과 작문은 유지돼요.'))return;
+                    for(const x of group)Object.assign(x,deepReference(other));
+                    s.cards=[...s.cards.filter(x=>!group.includes(x)),...group.filter(deepHasScene)];
+                }else{
+                    if(group.some(x=>x.draft||x.intent||x.situation||x.nuance||x.final)&&!confirm('마지막 예문과 작성한 상황, 작문을 함께 지울까요?'))return;
+                    s.cards=[];
+                }
+                deepRenderEditor();
+            }));
+            deepBody.append(panel);
+        });
+    }else if(step===2){
+        const fields=sources.map((c,i)=>{
+            const panel=deepExample(c,i);
+            const field=deepInput('뉘앙스',c.nuance,v=>deepGroup(s,c).forEach(x=>x.nuance=v),true,'한 줄 메모');
+            panel.append(field);deepBody.append(panel);return field;
+        });
+        const note=element('section','dd-note');
+        const bar=element('div','dd-row');
+        const input=deepInput('📑 표현노트',s.note,v=>s.note=v,true,'공통 표현의 의미와 활용 방법을 정리해 보세요.');
+        const field=input.querySelector('textarea');field.rows=7;field.maxLength=10000;
+        field.setAttribute('aria-label','표현노트');
+        const view=element('div','');
+        const toggle=missionButton('수정','dd-edit',()=>{display(!input.hidden);if(!input.hidden)field.focus();});
+        function display(preview){
+            const read=preview&&!!field.value.trim();
+            input.hidden=read;view.hidden=!read;
+            toggle.textContent=read?'수정':'미리보기';
+            if(read)view.replaceChildren(deepNoteView(field.value));
+        }
+        field.showNote=()=>display(true);
+        input.replaceChildren(field);
+        bar.append(element('strong','','📑 표현노트'),toggle);
+        note.append(bar,view,input);display(true);
+        deepBody.append(note);
+        heading.append(missionButton('AI 분석','deep-button deep-primary',()=>deepBulk(s,'nuance',fields,field)));
+    }else if(step===3){
+        deepScenes(s,sources);
+    }else{
+        const fields=[];
+        s.cards.forEach((c,i)=>deepExercise(c,i,step===5,fields));
+        if(step===4)heading.append(missionButton('AI 첨삭','deep-button deep-primary',()=>deepBulk(s,'final',fields)));
+        else heading.append(missionButton('채점하기','deep-button deep-primary',()=>{
+            const first=s.cards.findIndex(c=>!studyWritingTokens(c.retry||'').length);
+            s.cards.forEach((c,i)=>{if(studyWritingTokens(c.retry||'').length){c.retryChecked=true;fields[i]();}});
+            deepStatus.textContent=first<0?'채점을 마쳤어요.':'작문 '+(first+1)+'번을 작성해 주세요.';
+            if(first>=0)deepBody.querySelector('textarea')?.focus();
+        }));
+    }
+    document.getElementById('dd-action').replaceChildren(missionButton(step===5?'완료':'다음','deep-button dd-next',step===5?deepFinish:()=>deepGo(step+1)));
+}
+function deepGo(target){
+    if(deepBusy||!deepEditor||target===deepEditor.step)return;
+    return deepSave(false,target);
+}
+// Compare the learner's own draft with the revision, never the source expression.
+function deepRevision(draft,final,compact=false){
+    const before=(draft||'').trim(),after=(final||'').trim();
+    const clean=element('strong','deep-final',after||before||'작문 전');
+    const normalize=t=>t.replace(/[‘’]/g,"'").replace(/\s+/g,' ');
+    if(!before||!after||normalize(before)===normalize(after))return clean;
+    const tokens=t=>Array.from(t.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’‘][\p{L}\p{M}\p{N}]+)*|[^\s]/gu));
+    const a=tokens(before),b=tokens(after);
+    const width=b.length+1, common=new Uint16Array((a.length+1)*width);
+    const x=a.map(t=>normalize(t[0])),y=b.map(t=>normalize(t[0]));
+    for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--){
+        const k=i*width+j;
+        common[k]=x[i]===y[j]?1+common[k+width+1]:Math.max(common[k+width],common[k+1]);
+    }
+    const line=element('div','deep-markup');
+    const piece=(text,list,start,end)=>text.slice(list[start].index,list[end-1].index+list[end-1][0].length);
+    let i=0,j=0,offset=0;
+    while(i<a.length||j<b.length){
+        if(i<a.length&&j<b.length&&x[i]===y[j]){
+            if(b[j].index>offset)line.append(element('span','',after.slice(offset,b[j].index)));
+            line.append(element('span','',b[j][0]));
+            offset=b[j].index+b[j][0].length;i++;j++;continue;
+        }
+        const left=i,right=j;
+        while((i<a.length||j<b.length)&&x[i]!==y[j]){
+            if(j===b.length || (i<a.length&&common[(i+1)*width+j]>=common[i*width+j+1]))i++;
+            else j++;
+        }
+        const group=element('span','deep-change');
+        if(i>left)group.append(element('del','',piece(before,a,left,i)));
+        if(j>right){
+            line.append(element('span','',after.slice(offset,b[right].index)));
+            group.append(element('ins','',piece(after,b,right,j)));
+            offset=b[j-1].index+b[j-1][0].length;
+        }else if(left>0&&/\s/u.test(before[a[left].index-1]))line.append(element('span','',' '));
+        line.append(group);
+    }
+    if(compact)return line;
+    const box=element('div','deep-revision');
+    box.append(element('small','','첨삭 전후'),line,element('small','','최종 문장'),clean);
+    return box;
+}
+function deepContext(label, value, accent=false, example='') {
+    const r=element('div','deep-context'+(accent?' deep-intent':''));
+    const caption=element('small','dd-row',label);
+    if(example)caption.append(deepIcon('💡','원래 예문 보기',()=>deepPopup('원래 예문',element('strong','dd-example',example))));
+    r.append(caption,element('strong','',value));return r;
+}
+const deepVersions=new WeakMap();
+const deepWrites=new WeakMap();
+function deepSavePatch(data,input,complete,now,day){
+            const state=data.stackUpDeepDive||{}, old=state.sets?.[input.id], rewards=data.jubRewards||{};
+            if(old?.deleted) throw Error('삭제된 학습이에요.');
+            if(old?.completedAt&&!input.completedAt) throw Error('이미 완료한 학습이에요. 다시 열어 주세요.');
+            if(input.completedAt&&(!old?.completedAt||deepRounds(old)!==deepRounds(input)))throw Error('학습 기록이 변경됐어요. 목록을 새로고침해 주세요.');
+            if(old?.completedAt&&!complete){
+                const editDraft={flow:5,note:input.note||"",passed:input.passed,step:input.step,cards:input.cards,title:input.title,titleKo:input.titleKo||'',titleEn:input.titleEn||''};
+                const changed=deepEdited(old,editDraft);
+                if(!changed&&!old.editDraft)return {value:{state,rewards}};
+                const delta={sets:{[input.id]:changed?{editDraft,updatedAt:now}:{editDraft:null}}};
+                return {patch:{stackUpDeepDive:delta},value:{state:mergeMissionMaps(state,delta),rewards}};
+            }
+            const next={...input,title:input.title.trim(),updatedAt:now,completedAt:old?.completedAt||null};
+            if(next.categoryId&&!deepCategories(state).some(([id])=>id===next.categoryId))next.categoryId=null;
+            let statePatch={sets:{[input.id]:next}}, rewardPatch=null, earned=false;
+            if(complete){
+                next.talkRounds=deepRounds(old);
+                next.lastTalk=old?.lastTalk||null;
+                next.step=5;next.editDraft=null;next.completedAt=old?.completedAt||now;
+                next.cards=input.cards.map(c=>{
+                    const prev=old?.cards.find(x=>x.id===c.id);
+                    const final=c.final.trim();
+                    const same=prev?.situation===c.situation&&prev?.intent===c.intent&&prev?.final===final;
+                    return {...c,final,talkRating:same?(prev?.talkRating||null):null,talkSession:same?(prev?.talkSession||null):null,readyDay:same&&prev?.readyDay?prev.readyDay:isoDay(utcDay(day)+DAY_MS),
+                        memory:same?(prev?.memory||null):null, rating:same?(prev?.rating||null):null};
+                });
+                if(!old?.completedAt) {
+                    const collected=state.studyDays?.[day]||[];
+                    const keys=[...new Set([...collected,...next.cards.map(c=>normalizeExpressionSearch(c.final))])].slice(0,3);
+                    statePatch.studyDays={[day]:keys};
+                    // The transaction's completedAt guard credits each new set only once.
+                    rewardPatch={deepGrapes:{[day]:(rewards.deepGrapes?.[day]||0)+DEEP_GRAPES_PER_SET}};
+                    earned=true;
+                }
+            }
+            const patch={stackUpDeepDive:statePatch,...(rewardPatch?{jubRewards:rewardPatch}:{})};
+            return {patch,value:{state:mergeMissionMaps(state,statePatch),rewards:rewardPatch?mergeMissionMaps(rewards,rewardPatch):rewards,earned}};
+}
+async function deepSave(complete, advance=false) {
+    if(deepBusy||!deepEditor||!currentUserUid) return;
+    if(advance>deepEditor.step&&!deepCheck(advance-1))return;
+    if(complete&&(deepEditor.step!==5||!deepCheck(5)||!deepEditor.titleKo?.trim()||!deepEditor.titleEn?.trim()))return;
+    const uid=currentUserUid, input=deepClone(deepEditor), now=simulatedNow(), day=kstDay(now);
+    if(!complete&&(!advance||advance<3)){
+        while(input.cards.at(-1)?.sourceId&&!deepHasScene(input.cards.at(-1)))input.cards.pop();
+    }
+    input.passed=[1,2,3,4,5].filter(n=>deepDone(n,input));
+    if(advance) input.step=advance;
+    const editor=deepEditor,prior=deepWrites.get(editor);
+    deepStatus.textContent='저장 중…';
+    if(advance){
+        editor.step=input.step;editor.passed=input.passed;
+        if(advance<3)editor.cards=deepClone(input.cards);
+        deepRenderEditor();
+    }else{deepBusy=true;deepSetBusy(true);}
+    const save=()=>{
+        if(uid!==currentUserUid||editor!==deepEditor)throw Error('학습 화면이 바뀌었어요.');
+        const base=draftVersion(deepDiveState.sets?.[input.id]);
+        if(deepVersions.has(editor)&&deepVersions.get(editor)!==base)throw Error('다른 기기에서 변경됐어요. 다시 열어 주세요.');
+        if(!complete)return queueStudy({kind:'draft',base,input,now,day});
+        if(activeBox()&&navigator.onLine===false)throw Error('인터넷 연결을 확인해 주세요.');
+        return beforeStudyWrite().then(()=>{
+            if(uid!==currentUserUid||editor!==deepEditor)throw Error('학습 화면이 바뀌었어요.');
+            return transactProgress(uid,data=>{
+                if(draftVersion(data.stackUpDeepDive?.sets?.[input.id])!==base)throw Error('학습 내용이 변경됐어요. 다시 열어 주세요.');
+                return deepSavePatch(data,input,true,now,day);
+            });
+        });
+    };
+    // Each write holds the entire draft. A later save can recover after an earlier failure.
+    const write=Promise.resolve(prior).then(save,save);
+    deepWrites.set(editor,write);
+    try{
+        const result=await write;
+        if(uid!==currentUserUid||editor!==deepEditor)return;
+        deepVersions.set(editor,draftVersion(result.state.sets?.[input.id]));
+        flagJubHarvestInvite(jubRewards,result.rewards);jubRewards=result.rewards;deepDiveState=result.state;
+        if(advance){
+            if(deepWrites.get(editor)===write&&deepStatus.textContent==='저장 중…')deepStatus.textContent='임시 저장했어요.';
+            return;
+        }
+        if(complete&&deepFilter)deepFilter=result.state.sets[input.id].categoryId||'';
+        deepDialog.close();renderJubRewards();renderStackUpHome();
+        showAppNotice(complete?(result.earned?'Deep Dive 완료! 포도알 '+DEEP_GRAPES_PER_SET+'개를 받았어요.':'수정한 내용을 저장했어요.'):'임시 저장했어요.');
+    }catch(e){
+        if(complete&&editor===deepEditor&&uid===currentUserUid&&activeBox()&&
+            (studyOutbox.failed||navigator.onLine===false)&&!studyOutbox.disabled){
+            try{
+                const base=draftVersion(deepDiveState.sets?.[input.id]);
+                if(!deepVersions.has(editor)||deepVersions.get(editor)===base){
+                    const backup=await queueStudy({kind:'draft',base,input,now,day});
+                    if(editor!==deepEditor||uid!==currentUserUid)return;
+                    deepDiveState=backup.state;
+                    deepVersions.set(editor,draftVersion(backup.state.sets?.[input.id]));
+                    deepStatus.textContent='임시 저장했어요. 연결 후 완료를 다시 눌러 주세요.';
+                    return;
+                }
+            }catch(backupError){console.warn('임시 저장 실패',backupError);}
+        }
+        if(editor===deepEditor&&deepWrites.get(editor)===write){
+            deepStatus.textContent='저장 실패 · '+(e.message||'다시 시도해 주세요.');
+            showAppNotice('저장하지 못했어요. 입력 내용은 화면에 남아 있어요. 💾를 눌러 다시 저장해 주세요.');
+        }
+    }finally{
+        if(deepWrites.get(editor)===write)deepWrites.delete(editor);
+        if(!advance){deepBusy=false;deepSetBusy(false);}
+    }
+}
+function deepSetBusy(on) {
+    for(const b of deepDialog.querySelectorAll('button,input,textarea')){
+        if(on&&!b.disabled){b.disabled=true;b.dataset.deepLock='1';}
+        else if(!on&&b.dataset.deepLock){b.disabled=false;delete b.dataset.deepLock;}
+    }
+}
+async function deepDelete(id) {
+    if(deepBusy||!confirm('이 Deep Dive 학습과 복습 카드를 삭제할까요?'))return;
+    const uid=currentUserUid;if(!uid)return;
+    try{
+        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
+        if(uid!==currentUserUid)return;
+        const result=await transactProgress(uid,data=>{
+            const state=data.stackUpDeepDive||{}, patch={sets:{[id]:{deleted:true}}};
+            return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
+        });
+        if(uid===currentUserUid){deepDiveState=result;deepRenderHome();}
+    }catch{showAppNotice('삭제하지 못했어요.');}
+}
+async function deepStartReview() {
+    if(!deepDialog||deepBusy||!progressReady||beginnerCourse||!currentUserUid)return;
+    const uid=currentUserUid,date=kstDay();
+    if(!deepDayPlan()&&!confirm('포도 1송이로 오늘의 줍줍 · Deep Dive 통합 복습을 시작할까요? 이어하기에는 추가 소진되지 않아요.'))return;
+    deepBusy=true;
+    try{
+        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
+        if(uid!==currentUserUid)return;
+        const result=await transactProgress(uid,data=>{
+            const state=data.stackUpDeepDive||{},rewards=data.jubRewards||{},existing=deepDayPlan(state,date);
+            if(existing)return {value:{state,rewards}};
+            const due=deepDue(state,date,data.jubs||[],data.stackUpHome||{}).slice(0,DEEP_LIMIT);
+            if(!due.length)throw Error('복습 대상 카드가 없어요.');
+            if(currentJubBunches(rewards)<1)throw Error('포도 1송이가 필요해요.');
+            const sp={reviewDays:{[date]:{keys:shuffleJubPuzzle(due.map(c=>c.id)),done:{},startedAt:simulatedNow()}}};
+            const rp={deepDiveUsedDays:{[date]:true}};
+            return {patch:{stackUpDeepDive:sp,jubRewards:rp},value:{state:mergeMissionMaps(state,sp),rewards:mergeMissionMaps(rewards,rp)}};
+        });
+        if(uid!==currentUserUid)return;
+        deepDiveState=result.state;jubRewards=result.rewards;deepEditor=null;deepMode='both';deepRevealed=false;
+        deepStatus.textContent='';deepRenderReview();deepRenderHome();renderJubRewards();renderStackUpHome();
+        if(!deepDialog.open)deepDialog.showModal();
+    }catch(e){showAppNotice(e.message||'복습을 시작하지 못했어요.');}
+    finally{deepBusy=false;}
+}
+function deepRenderReview(plan=deepDayPlan(),pending=deepPending(plan)){
+    const card=pending[0];
+    deepToolbar(0);deepTitle.textContent='줍줍 · Deep Dive 복습';
+    deepBody.replaceChildren();deepDialog.scrollTop=0;deepBody.scrollTop=0;
+    if(!card){
+        deepBody.append(element('p','','오늘 복습을 완료했어요.'),missionButton('닫기','deep-button deep-primary',()=>deepDialog.close()));return;
+    }
+    const jub=card.kind==='jub';
+    deepBody.append(element('strong','deep-progress',(jub?'🧺 줍줍':'🐳 Deep Dive')+' · '+(plan.keys.length-pending.length+1)+'/'+plan.keys.length));
+    const feedback=element('div','deep-feedback');
+    const ratings=element('div','deep-ratings');
+    const message=element('small','','평가를 선택하면 다음 카드로 넘어가요.');
+    const grade=()=>{
+        ratings.replaceChildren();
+        for(const [label,cls] of [['술술','good'],['버벅','hard'],['막힘','again']])
+            ratings.append(missionButton(label,'deep-button '+cls,()=>deepRate(card,label)));
+        feedback.append(message,ratings);
+    };
+    if(jub){
+        deepBody.append(deepContext('영어로 말해 보세요',card.intent,true));
+        deepBody.append(missionButton('문장 확인','deep-button deep-primary',()=>{
+            feedback.replaceChildren(element('strong','deep-final',card.final));
+            if(card.ipa)feedback.append(element('small','',card.ipa));
+            grade();
+        }),feedback);
+        return;
+    }
+    const modes=element('div','deep-modes');
+    const intent=deepContext('내가 전달하고 싶은 말',card.intent,true);
+    function setMode(mode){
+        deepMode=mode;intent.hidden=mode==='context';
+        for(const b of modes.children){
+            b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+            b.className='deep-button'+(b.dataset.mode===mode?' deep-active':'');
+        }
+    }
+    for(const [key,label] of [['both','상황 + 의도'],['context','상황만']]){
+        const b=missionButton(label,'deep-button',()=>setMode(key));b.dataset.mode=key;modes.append(b);
+    }
+    setMode(deepMode);
+    const hint=element('p','deep-hint',card.english);hint.hidden=true;
+    let answer='';
+    const field=deepInput('나의 작문','',v=>{answer=v;feedback.replaceChildren();},true,'상황을 떠올리며 영어로 작성해 보세요.');
+    function reveal(){
+        const text=answer.trim();
+        if(!text){feedback.replaceChildren(element('small','','먼저 작문하거나 정답 보기를 눌러 주세요.'));field.querySelector('textarea').focus();return;}
+        else{
+            const same=normalizeExpressionSearch(text)===normalizeExpressionSearch(card.final);
+            feedback.replaceChildren(element('strong','',same?'저장한 문장과 일치해요.':'저장한 문장과 비교해 보세요.'),deepRevision(text,card.final));
+        }
+        grade();
+        feedback.scrollIntoView({block:'nearest'});
+    }
+    const actions=element('div','deep-actions');
+    actions.append(missionButton('문장 확인','deep-button deep-primary',reveal),
+        missionButton('정답 보기','deep-button',()=>{feedback.replaceChildren(deepContext('최종 문장',card.final));grade();}));
+    deepBody.append(modes,deepContext('나의 상황',card.situation),intent,
+        missionButton('💡 핵심 표현','deep-button',()=>hint.hidden=!hint.hidden),hint,field,actions,feedback);
+}
+function subRatingPatch(data,card,rating,date,now){
+            const state=data.stackUpDeepDive||{},plan=deepDayPlan(state,date);
+            if(!plan?.keys.includes(card.id))throw Error('복습 목록이 변경됐어요.');
+            if(plan.done?.[card.id]){
+                if(plan.done[card.id]!==rating)throw Error('이미 평가한 카드예요.');
+                return {value:state};
+            }
+            if(card.kind==='jub'){
+                const latest=subCards(state,data.jubs||[],data.stackUpHome||{}).find(c=>c.id===card.id);
+                if(!latest||latest.final!==card.final||latest.intent!==card.intent)throw Error('줍줍 문장이 바뀌었어요. 복습을 다시 열어 주세요.');
+                if(latest.memory?.last_review!==card.memory?.last_review)throw Error('복습 기록이 변경됐어요.');
+                const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
+                const patch={jubHistory:{[card.id]:{memory,rating,final:card.final,intent:card.intent}},
+                    reviewDays:{[date]:{done:{[card.id]:rating}}}};
+                return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
+            }
+            const set=state.sets?.[card.setId],latest=set?.cards.find(c=>c.id===card.id);
+            if(!latest||set.deleted||latest.final!==card.final||latest.situation!==card.situation||latest.intent!==card.intent)throw Error('카드가 변경되었어요. 복습을 다시 열어 주세요.');
+            if(latest.memory?.last_review!==card.memory?.last_review)throw Error('복습 기록이 변경됐어요.');
+                const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
+            const cards=set.cards.map(c=>c.id===card.id?{...c,memory,rating}:c);
+            const patch={sets:{[set.id]:{cards}},reviewDays:{[date]:{done:{[card.id]:rating}}}};
+            return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
+}
+async function deepRate(card, rating){
+    if(deepBusy||!currentUserUid||!window.StackUpFsrs)return;
+    const date=kstDay(),uid=currentUserUid,now=simulatedNow();
+    const plan=deepDayPlan(),items=deepPending(plan);
+    if(items[0]?.id!==card.id)return;
+    const preview=items.length>1,previous=Array.from(deepBody.children);
+    deepBusy=true;
+    if(preview)deepRenderReview(plan,items.slice(1));
+    deepStatus.textContent='저장 중…';deepSetBusy(true);
+    try{
+        const result=await queueStudy({kind:'sub',card,rating,date,now});
+        if(!preview)void syncStudy();
+        if(uid!==currentUserUid)return;
+        deepDiveState=result;deepRevealed=false;deepStatus.textContent='';
+        const live=deepDayPlan(),next=deepPending(live);
+        if(!preview||next[0]?.id!==items[1]?.id||next[0]?.final!==items[1]?.final||next.length!==items.length-1)
+            deepRenderReview(live,next);
+    }catch(e){
+        if(uid!==currentUserUid)return;
+        if(preview)deepBody.replaceChildren(...previous);
+        deepStatus.textContent=e.message||'평가를 저장하지 못했어요.';
+    }
+    finally{deepBusy=false;deepSetBusy(false);}
+}
+function deepCanClose(){
+    if(deepBusy||deepWrites.has(deepEditor)){
+        deepStatus.textContent='저장 중…';return false;
+    }
+    return true;
+}
+deepDialog?.addEventListener('cancel',e=>{if(!deepCanClose())e.preventDefault();});
+deepDialog?.addEventListener('close',()=>{if(deepDialog.open)return;void syncStudy();document.getElementById('deep-assist')?.close();if(progressReady)deepRenderHome();deepEditor=null;deepRevealed=false;deepStatus.textContent='';});
+if(deepDialog) document.getElementById('deep-dive-close').onclick=()=>{if(deepCanClose())deepDialog.close();};
+
 function applyJubAddition(progress, day, english) {
     const collected = progress.days?.[day] || [];
     const sentence = english.normalize('NFKC').toLowerCase()
@@ -3308,7 +4937,14 @@ function applyJubAddition(progress, day, english) {
     return { ...progress, days: { ...progress.days, [day]: [...collected, key] } };
 }
 
+function grapesOnDay(progress,date){
+    const deep=progress.deepGrapes?.[date];
+    return Number((progress.days?.[date]?.length||0)>=additionsPerGrape)+(Number.isSafeInteger(deep)&&deep>0?deep:0);
+}
 function earnedJubGrapes(progress) {
+    return completedJubDays(progress)+Object.values(progress.deepGrapes||{}).reduce((sum,n)=>sum+(Number.isSafeInteger(n)&&n>0?n:0),0);
+}
+function completedJubDays(progress) {
     return Object.values(progress.days || {}).filter(day => day.length === additionsPerGrape).length;
 }
 
@@ -3332,7 +4968,7 @@ function totalJubBunches(progress) {
 }
 
 function currentJubBunches(progress) {
-    const used = Object.keys(progress.subMissionDays || {}).length;
+    const used = Object.keys(progress.subMissionDays || {}).length + Object.keys(progress.deepDiveUsedDays || {}).length;
     return Math.max(0, totalJubBunches(progress) - used);
 }
 
@@ -3384,7 +5020,17 @@ jubHarvestInvite.addEventListener('close', () => {
 });
 
 function jubPuzzleCandidates(jubs) {
-    return jubs.filter(jub => jub.kor && new Set(jub.eng?.trim().split(/\s+/).map(jubPuzzleWord)).size > 1);
+    const eligible = jub => jub.kor && jub.eng && new Set(jub.eng.trim().split(/\s+/).map(jubPuzzleWord)).size > 1;
+    const originals=jubs.filter(eligible);
+    if(beginnerCourse)return originals;
+    const seen=new Set(originals.map(jub=>normalizeExpressionSearch(jub.eng)));
+    const deep=deepCards().map(c=>({id:c.id,ch:c.chapter,eng:c.final,kor:c.intent})).filter(jub=>{
+        if(!eligible(jub))return false;
+        const key=normalizeExpressionSearch(jub.eng);
+        if(seen.has(key))return false;
+        seen.add(key);return true;
+    });
+    return [...originals,...deep];
 }
 
 function renderJubRewards() {
@@ -3432,7 +5078,7 @@ function renderJubRewards() {
         return slot;
     }));
     document.getElementById('jub-grape-status').textContent =
-        `오늘 ${today}/${additionsPerGrape} 문장 · 총 수확 ${totalJubBunches(jubRewards)}송이 · 현재 ${currentJubBunches(jubRewards)}송이`;
+        `오늘 줍줍 ${today}/${additionsPerGrape} 문장 · 총 수확 ${totalJubBunches(jubRewards)}송이 · 현재 ${currentJubBunches(jubRewards)}송이`;
 }
 
 function cardsInJubChapter() {
@@ -3443,6 +5089,7 @@ function cardsInJubChapter() {
 function renderJubCollection() {
     if (jubCollection.hidden) return;
     renderJubRewards();
+    selectCollectionView(collectionView);
     const chapters = [...new Set([
         ...Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0')),
         ...savedJubs.map(jub => jub.ch).filter(Boolean)
@@ -3475,12 +5122,8 @@ function renderJubCollection() {
     list.replaceChildren(...cards.map(card => jubSentenceBlock(card)));
 }
 
-function jubCollectionMemoCard(card) {
-    return { wk: card.ch, type: 'jubjub', idx: card.id, data: { text: card.eng } };
-}
-
 function jubCollectionMemo(card) {
-    return cardMemos[cardKey(jubCollectionMemoCard(card))] ?? cardMemos[card.ch + '_' + card.eng] ?? '';
+    return whaleMemo(makeJubCard(card));
 }
 
 function jubSentenceBlock(card) {
@@ -3488,16 +5131,6 @@ function jubSentenceBlock(card) {
     const text = element('div', 'jub-collection-text');
     text.append(element('strong', '', card.eng), element('p', '', card.kor));
     if (card.ipa) text.append(element('p', 'jub-collection-ipa', card.ipa));
-    const memo = jubCollectionMemo(card);
-    const memoButton = missionButton('', 'study-context-button', () => {
-        openCardMemo(jubCollectionMemoCard(card), memoButton, jubCollectionMemo(card));
-    });
-    memoButton.title = '메모';
-    memoButton.setAttribute('aria-label', '메모');
-    const info = element('span', '', 'i');
-    info.setAttribute('aria-hidden', 'true');
-    memoButton.append(info);
-    memoButton.classList.toggle('has-memo', Boolean(memo));
     const edit = jubIconButton('수정', () => openJubDraft(collectionJubDraft(card, edit), card));
     const remove = jubIconButton('삭제', () => {
         if (remove.disabled) return;
@@ -3506,8 +5139,13 @@ function jubSentenceBlock(card) {
     const actions = element('div', 'jub-collection-actions');
     actions.append(edit, remove);
     const tools = element('div', 'jub-collection-tools');
-    tools.append(memoButton, actions);
-    row.append(text, tools, element('p', 'study-context-memo', memo));
+    const icons=element('div','jub-info-icons');
+    const source=whaleSource(makeJubCard(card)),link=whaleLinks(source)[0];
+    const button=deepIcon('🐳',whaleLabel(link),()=>openWhale(source));
+    button.whaleSource=source;button.classList.add('whale-link');
+    button.dataset.noted=String(!!link?.nuance);icons.append(button);
+    tools.append(icons, actions);
+    row.append(text,tools);
     return row;
 }
 
@@ -3537,7 +5175,206 @@ const sentencePdfSaveStatus = document.getElementById('sentence-pdf-save-status'
 const sentencePdfShare = document.getElementById('sentence-pdf-share');
 let sentencePdfSession;
 
-async function openSentencePrintDocument(cards, title) {
+function deepPrint(){
+    const sets=deepSets().filter(s=>talkSelection.has(s.id)&&talkReady(s)).sort(deepListOrder);
+    if(!sets.length)return;
+    const items=sets.map(s=>({...s,category:deepDiveState.categories?.[s.categoryId]?.name||''}));
+    return openSentencePrintDocument([], 'StackUp_Deep_Dive_'+kstDay(),items);
+}
+// Draw selectable text and vector rules using the same embedded Korean font as 줍줍.
+async function deepWorkbook(sets,signal,pdf){
+    const L=44,R=551,B=786;
+    const purple='#58328a',ink='#20202d',gray='#565966';
+    let y=0,heading='',finished=0;
+    function text(line,x,top,size=11,bold=false,color=ink){
+        if(!line)return;
+        pdf.setFontSize(size).setTextColor(color);
+        pdf.setDrawColor(color).setLineWidth(size*.026);
+        pdf.text(String(line),x,top+size*.88,{renderingMode:bold?'fillThenStroke':'fill'});
+    }
+    function fill(color,x,top,width,height){
+        pdf.setFillColor(color).rect(x,top,width,height,'F');
+    }
+    function wrap(value,size,bold=false,width=R-L){
+        pdf.setFontSize(size);
+        const out=[];
+        for(const p of String(value||'').trim().split(/\r?\n/)){
+            let line='';
+            for(const token of p.trim().split(/\s+/)){
+                const next=line?line+' '+token:token;
+                if(pdf.getTextWidth(next)<=width){line=next;continue;}
+                if(line)out.push(line);
+                line='';
+                for(const ch of token){
+                    if(pdf.getTextWidth(line+ch)>width){out.push(line);line='';}
+                    line+=ch;
+                }
+            }
+            out.push(line);
+        }
+        return out;
+    }
+    function rule(top,x=L){fill('#c8c9d2',x,top,R-x,.6);}
+    function finish(){
+        if(!y)return;
+        rule(801);text('STACK UP     /     DEEP DIVE',L,810,8,true,gray);
+        text(String(++finished).padStart(2,'0'),R-14,810,9,true,purple);
+    }
+    async function start(label=heading){
+        finish();heading=label;
+        if(finished){
+            await new Promise(resolve=>setTimeout(resolve,0));
+            pdf.addPage();
+        }
+        if(signal.aborted)throw new Error('closed');
+        text(label,L,34,10,true,purple);y=58;
+    }
+    const sections=['01   작문 연습','02   커스텀 문장'];
+    const number=n=>String(n).padStart(2,'0');
+    function right(line,x,top,size){
+        pdf.setFontSize(size);
+        text(line,x-pdf.getTextWidth(line),top,size,false,gray);
+    }
+    // Parse labels only at line starts. Handwritten notes and older five-part notes still print.
+    function noteRows(s){
+        const rows=[];
+        for(const line of wrap(s.title,18,true,R-L-32))rows.push({line,title:true,h:28});
+        const entries=deepNoteParts(s.note);
+        if(entries.length)rows.push({divider:true,h:11});
+        for(const {label,body} of entries){
+            if(label)rows.push({line:label,bold:true,h:16});
+            if(body.trim())for(const line of wrap(body,10.5,false,R-L-32))rows.push({line,h:16});
+            rows.at(-1).h+=6;
+        }
+        return rows;
+    }
+    async function noteBox(s){
+        const rows=noteRows(s);
+        let index=0;
+        while(index<rows.length){
+            const top=y-1;
+            let end=index,h=48;
+            while(end<rows.length&&top+h+rows[end].h<=B)h+=rows[end++].h;
+            if(end<rows.length){
+                while(end>index&&(rows[end-1].bold||rows[end-1].divider))h-=rows[--end].h;
+            }
+            pdf.setFillColor('#f3f4f6').roundedRect(L,top,R-L,h,9,9,'F');
+            // Vector bookmark tabs keep the note icon independent of emoji fonts.
+            fill('#b3c6d9',L+15,top+13,13,16);
+            fill('#ffffff',L+16,top+14,11,14);
+            ['#ee8382','#e6b13b','#55bbad'].forEach((color,i)=>{
+                fill(color,L+25,top+15+i*4,5,2.6);
+                fill('#b3c6d9',L+17.5,top+16+i*4,6,.7);
+            });
+            text(index?'표현노트 (계속)':'표현노트',L+37,top+13,13,true);
+            y=top+39;
+            for(;index<end;index++){
+                const r=rows[index];
+                if(r.divider){fill('#dcdee5',L+16,y,R-L-32,.65);}
+                else text(r.line,L+16,y,r.title?18:r.bold?11:10.5,!!(r.title||r.bold),r.title?purple:r.bold?ink:gray);
+                y+=r.h;
+            }
+            y=top+h+22;
+            if(index<rows.length)await start();
+        }
+    }
+    const work=sets.map(s=>({s,groups:[deepSources(s),s.cards]}));
+    let total=0;
+    for(const [n,item] of work.entries()){
+        const {s,groups}=item;
+        await start('DEEP DIVE     /     '+number(n+1));
+        item.page=finished+1;
+        const date=s.createdAt||s.completedAt;
+        const meta=[date?String(kstDay(date)).replaceAll('-','.'):'',s.category].filter(Boolean).join('    ·    ');
+        const metaLines=meta?wrap(meta,10,false,345):[];
+        metaLines.forEach((line,i)=>right(line,R,34+i*14,10));
+        y+=14*Math.max(0,metaLines.length-1);
+        await noteBox(s);
+        const groupsMeasured=groups.map((cards,k)=>cards.map(c=>{
+            const hints=wrap(k?c.situation:c.nuance,10.5,false,R-L-27);
+            const prompts=wrap(k?c.intent:c.korean,12,true,R-L-27);
+            return {hints,prompts,height:(hints.length+prompts.length)*16+36};
+        }));
+        const questions=groupsMeasured.flat();
+        total+=questions.length;
+        const full=questions.reduce((sum,q)=>sum+q.height,68);
+        // Tighten whitespace before allowing a longer worksheet to flow across pages.
+        const trim=Math.min(10,Math.max(0,Math.ceil((y+full-B)/questions.length)));
+        for(const [k,qs] of groupsMeasured.entries()){
+            const sectionHeight=qs.reduce((sum,q)=>sum+q.height-trim,27);
+            if(sectionHeight<=B-58&&y+sectionHeight>B)await start();
+            for(const [i,q] of qs.entries()){
+                if(y+q.height-trim+(i?0:27)>B&&y>58)await start();
+                if(!i||y===58){text(sections[k]+(i?' (계속)':''),L,y,14,true,purple);y+=27;}
+                text(number(i+1),L,y,10,true,purple);
+                for(const line of q.hints){if(y+16>B)await start();text(line,L+27,y,10.5,false,gray);y+=16;}
+                for(const [j,line] of q.prompts.entries()){
+                    if(y+16+(j===q.prompts.length-1?21:0)>B)await start();
+                    text(line,L+27,y,12,true);y+=16;
+                }
+                rule(y+21,L+27);y+=36-trim;
+            }
+            y+=14;
+        }
+        item.last=finished+1;
+    }
+    // Pack whole sets top to bottom, then left to right. Only split oversized sets.
+    const width=235,top=120,capacity=B-top;
+    let col=1,x=0,cursor=B;
+    async function nextColumn(){
+        col=1-col;
+        if(!col){
+            await start('DEEP DIVE     /     ANSWER KEY');
+            text('정답 확인',L,58,21,true,purple);
+            right(sets.length+'개 표현    ·    '+total+'문장',R,64,10);
+            rule(98);
+        }else{
+            fill('#e3dfeb',297,118,.6,646);
+        }
+        x=col?316:L;cursor=top;
+    }
+    for(const [n,{s,groups,page,last}] of work.entries()){
+        const title=wrap(s.title,13,true,width);
+        const ref='p. '+number(page)+(last!==page?'–'+number(last):'');
+        const headerHeight=36+20*title.length;
+        const answers=groups.map((cards,k)=>cards.map(c=>wrap(k?c.final:c.english,11,false,width-21)));
+        const size=answers.reduce((h,group)=>h+37+group.reduce((a,lines)=>a+16*lines.length+9,0),headerHeight);
+        if(cursor+size>B||cursor+headerHeight+39>B||(col===0&&cursor>top&&n===work.length-1))await nextColumn();
+        else if(cursor>top){fill('#d9d4e3',x,cursor-25,width,.6);}
+        function header(continued){
+            text('DEEP DIVE   '+number(n+1)+(continued?'   (계속)':''),x,cursor,9,true,purple);
+            right(ref,x+width,cursor,9);
+            cursor+=20;
+            for(const line of title){text(line,x,cursor,13,true);cursor+=20;}
+            cursor+=16;
+        }
+        header(false);
+        for(const [k,group] of answers.entries()){
+            let label=true;
+            for(const [i,lines] of group.entries()){
+                const height=lines.length*16+9;
+                if(cursor+Math.min(height,capacity-headerHeight-23)+(label?23:0)>B){
+                    await nextColumn();header(true);label=true;
+                }
+                if(label){text(sections[k],x,cursor,10.5,true,purple);cursor+=23;label=false;}
+                text(number(i+1),x,cursor+1,9,true,gray);
+                for(const line of lines){
+                    if(cursor+16>B){
+                        await nextColumn();header(true);
+                        text(sections[k]+'   ·   '+number(i+1)+' (계속)',x,cursor,10.5,true,purple);cursor+=23;
+                    }
+                    text(line,x+20,cursor,11,false,ink);cursor+=16;
+                }
+                cursor+=9;
+            }
+            cursor+=14;
+        }
+        cursor+=53;
+    }
+    finish();
+    return pdf.output('blob');
+}
+async function openSentencePrintDocument(cards, title, workbook=null) {
     if (sentencePrintPreview.open) return;
     sentencePdfSession?.controller.abort();
     const session = { focus: document.activeElement, controller: new AbortController() };
@@ -3555,9 +5392,11 @@ async function openSentencePrintDocument(cards, title) {
     }
 
     try {
-        const { createSentencePdf, renderSentencePdf } = await import('./pdf-assets/sentence-pdf.mjs');
+        const { createSentencePdf, renderSentencePdf, createStackUpPdf } = await import('./pdf-assets/sentence-pdf.mjs?v=dd-text-13');
         if (signal.aborted) return;
-        const blob = await createSentencePdf(cards, title);
+        const blob = workbook
+            ? await deepWorkbook(workbook,signal,await createStackUpPdf(title,'pt'))
+            : await createSentencePdf(cards, title);
         if (signal.aborted) return;
         const name = title.replace(/[<>:"/\\|?*\x00-\x1F]+/g, '-').slice(0, 110).trim() + '.pdf';
         session.file = new File([blob], name, { type: 'application/pdf' });
@@ -3643,13 +5482,14 @@ async function harvestJubGrapes(milestone, restoreFocus) {
         jubRewards = result.progress;
         if (result.harvested) {
             renderStackUpHome();
-            showAppNotice(`포도 ${bunchesPerHarvest}송이를 수확했어요! 🍇 서브미션에 사용할 수 있어요.`);
+            showAppNotice(`포도 ${bunchesPerHarvest}송이를 수확했어요! 🍇 줍줍 · Deep Dive 통합 복습에 사용할 수 있어요.`);
         }
     } catch {
         showAppNotice('포도를 수확하지 못했어요. 다시 시도해 주세요.');
     } finally {
         jubHarvestPending = false;
         renderJubRewards();
+        if(!jubCollection.hidden)deepRenderHome();
         if (restoreFocus && uid === currentUserUid && !jubCollection.hidden) {
             const marker = jubCollection.querySelector('.jub-harvest-marker:not(:disabled)');
             (marker || document.getElementById('jub-grape-slots')).focus({ preventScroll: true });
@@ -4682,7 +6522,6 @@ function progressAfterReset(data, options) {
         next.jubs = (Array.isArray(data.jubs) ? data.jubs : [])
             .filter(entry => !options.has(isVariantJub(entry) ? 'variants' : 'jubs'));
     }
-    if (options.has('memos')) next.cardMemos = {};
     if (options.has('rounds') || options.has('achievement')) next.stackUpHome = home;
     return next;
 }
@@ -4707,6 +6546,8 @@ async function resetMyProgress(event) {
     const uid = currentUserUid;
     setSettingsFormBusy(form, true);
     try {
+        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
+        if(uid!==currentUserUid)return;
         if (testMode) {
             const next = progressAfterReset(readTestProgress(), options);
             localStorage.setItem(testStorageKey('progress'), JSON.stringify(next));
@@ -5145,6 +6986,10 @@ const initStackUpWriting = (() => {
             main.setAttribute('aria-pressed',String(playing || (recording && activeCapture.started && !activeCapture.stopping)));
             retry.parentElement.hidden=!listen;
             retry.disabled=!!activeCapture;
+            const download=elAudio('answer-download');
+            download.disabled=recording||!clip?.size;
+            download.title=recording?'녹음을 마친 후 저장할 수 있어요.':
+                clip?.size?'현재 답변의 녹음 파일 다운로드':'이 기기에서 답변을 먼저 녹음해 주세요.';
         }
         function pauseAnswer(){
             playTicket++;
@@ -5168,7 +7013,7 @@ const initStackUpWriting = (() => {
             pauseAnswer();
             if(activeCapture?.answer) stopRecording();
         }
-        function loadAnswerAudio(stage){
+        function loadAnswerAudio(stage,stageName){
             const key=JSON.stringify([account,chapter,stage]);
             audioKey=key;
             const n=++generation;
@@ -5190,6 +7035,19 @@ const initStackUpWriting = (() => {
                         if(audioKey===key) elAudio('save-status').textContent='녹음은 현재 화면에서만 들을 수 있어요.';
                     });
                 }});
+            };
+            elAudio('answer-download').onclick=()=>{
+                if(audioKey!==key||accountId()!==account||activeCapture?.answer||!clip?.size)return;
+                const type=clip.type.split(';')[0].trim().toLowerCase();
+                const ext=({'audio/mp4':'m4a','video/mp4':'m4a','audio/x-m4a':'m4a',
+                    'audio/webm':'webm','video/webm':'webm','audio/ogg':'ogg','audio/wav':'wav',
+                    'audio/x-wav':'wav','audio/aac':'aac','audio/mpeg':'mp3','audio/mp3':'mp3'})[type]||'bin';
+                const name='CH'+chapter+'_'+stageName+'_MyAnswer.'+ext;
+                try{
+                    downloadMissionFile({file:new File([clip],name,{type:type||'application/octet-stream'})});
+                }catch{
+                    elAudio('save-status').textContent='음성 파일을 저장하지 못했어요. 다시 시도해 주세요.';
+                }
             };
             elAudio('answer-redo').onclick=recordAnswer;
             main.onclick=()=>{
@@ -5390,7 +7248,7 @@ const initStackUpWriting = (() => {
                 el('question-text').textContent = current.text;
                 refreshDraftInputs();
                 answerVisible(true);
-                loadAnswerAudio(current.id);
+                loadAnswerAudio(current.id,current.name);
             }
 
             function goTo(stage) {
@@ -6067,7 +7925,7 @@ function hideWritingWorkspace() {
     writingHost.hidden = true;
 }
 let fsrsListCards = [];
-const learningListNames = { originals: '줍줍 문장', variants: '변형 문장', memos: '상황 메모' };
+const learningListNames = { originals: '줍줍 문장', variants: '변형 문장', memos: '🐳 Deep Dive 뉘앙스' };
 
 function normalizeExpressionSearch(text) {
     return String(text ?? '').normalize('NFKC').toLowerCase()
@@ -6108,7 +7966,7 @@ function setExpressionListHeading() {
     const title = learningListNames[learningListKind];
     document.getElementById('expression-search-title').textContent = title || '단어·표현 검색';
     expressionSearchResults.setAttribute('aria-label', title ? title + ' 목록' : '검색 결과');
-    expressionSearchInput.placeholder = learningListKind === 'memos' ? '문장 또는 메모로 찾기' : '한글 또는 영어로 검색';
+    expressionSearchInput.placeholder = learningListKind === 'memos' ? '문장 또는 뉘앙스로 찾기' : '한글 또는 영어로 검색';
     expressionSearchInput.setAttribute('aria-label', expressionSearchInput.placeholder);
     expressionSearchInput.autofocus = !title;
     expressionSearchStudy.textContent = title ? '🔥 툭탁 연습' : '🔥 문장카드 학습';
@@ -6181,6 +8039,7 @@ function getExpressionSearchCatalog(includeStackUp = false) {
 }
 
 function getLearningListEntries(kind) {
+    if(kind==='memos')return whaleEntries();
     if (kind === 'fsrs') return fsrsListCards.map(card =>
         expressionSearchEntry(card, card.typeBadge || PART_LABELS[card.type] || '복습'));
     const collected = savedJubs.filter(jub => jub?.ch && jub.eng);
@@ -6191,21 +8050,7 @@ function getLearningListEntries(kind) {
             memo: jubCollectionMemo(jub)
         }));
     }
-    const byKey = new Map();
-    for (const entry of getExpressionSearchCatalog()) {
-        const key = cardKey(entry.card);
-        if (!byKey.has(key)) byKey.set(key, entry);
-    }
-    for (const jub of collected) {
-        const entry = expressionSearchEntry(makeJubCard(jub), isVariantJub(jub) ? '변형' : '줍줍');
-        byKey.set(cardKey(entry.card), entry);
-        const oldKey = jub.ch + '_' + jub.eng;
-        if (!byKey.has(oldKey)) byKey.set(oldKey, entry);
-    }
-    return Object.entries(cardMemos).filter(([, memo]) => Boolean(memo)).map(([key, memo]) => ({
-        ...(byKey.get(key) || { card: null, area: '저장된 메모', english: '', korean: '', englishSearch: '', koreanSearch: '' }),
-        memo
-    }));
+    return [];
 }
 
 function expressionSearchLocation(card, area) {
@@ -6281,7 +8126,7 @@ function studyExpressionSearch(single = null) {
 function printExpressionSearch() {
     if (!expressionSearchMatches.length) return;
     const cards = expressionSearchMatches.map(({ card, area, english, korean, memo }) => ({
-        eng: english, kor: korean, ipa: card?.data.ipa, memo: memo ?? (card && cardMemos[cardKey(card)]),
+        eng: english, kor: korean, ipa: card?.data.ipa, memo: memo ?? (card && whaleMemo(card)),
         source: expressionSearchLocation(card, area)
     }));
     const name = learningListNames[learningListKind] || '검색 결과';
@@ -6339,7 +8184,7 @@ expressionSearchMore.addEventListener('click', () => {
                 testMode = false;
                 writingWorkspace?.reset();
                 hideWritingWorkspace();
-                currentUserUid = null;
+                resetStudySync();currentUserUid = null;
                 currentMemberId = '';
                 missionPromptOwner = '';
                 promptedMissionDate = '';
@@ -6550,9 +8395,7 @@ expressionSearchMore.addEventListener('click', () => {
 
     let recordedAudioUrl = null;
     let sessionRecordCache = new Map();
-    let cardMemos = {};
     let quizMemoMode = false;
-    let memoEditor = null;
     let autoQuizPace = 1.7;
     let autoQuizRepeat = [1, 2, 3].includes(Number(localStorage.getItem(coursePreference('stackup_v3_quiz_repeat'))))
         ? Number(localStorage.getItem(coursePreference('stackup_v3_quiz_repeat'))) : 2;
@@ -6789,6 +8632,10 @@ expressionSearchMore.addEventListener('click', () => {
         endAutoQuiz();
         stopAll();
         if (!auth) return;
+        if(activeBox()&&studyOutbox.items.length){
+            const ok=await syncStudy();
+            if(!ok&&!confirm('동기화하지 못한 기록은 이 브라우저에 남아요. 로그아웃할까요?'))return;
+        }
         await auth.signOut();
         clearHomePreview();
         location.reload();
@@ -6882,14 +8729,16 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function applyLoadedProgress(data) {
+        if(!testMode)loadMissionState(data);
+        data=restoreStudySync(data);
         data = withSharedJubProgress(data);
         cardStats = data.cardStats || {};
-        cardMemos = data.cardMemos || {};
         savedJubs = Array.isArray(data.jubs) ? data.jubs.map(normalizeDay60Jub).map(jub => {
             const chapter = beginnerJubChapter(jub);
             return chapter === jub.ch ? jub : {...jub, ch: chapter};
         }) : [];
         jubRewards = data.jubRewards || {};
+        deepDiveState = data.stackUpDeepDive || {};
         loadMissionState(data);
         rememberWritingDrafts(data);
         progressReady = true;
@@ -6899,9 +8748,11 @@ expressionSearchMore.addEventListener('click', () => {
         const uid = currentUserUid;
         progressReady = false;
         cardStats = {};
-        cardMemos = {};
         savedJubs = [];
         jubRewards = {};
+        deepDiveState = {};
+        deepFilter='';document.getElementById('deep-assist')?.close();talkSelection.clear();if(talkDialog.open)talkDialog.close();
+        if(deepDialog?.open)deepDialog.close();
         try {
             const data = await readProgressDocument(uid);
             if (uid !== currentUserUid) return;
@@ -6927,6 +8778,7 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function toggleMyPageView() {
+        void syncStudy();
         if (beginnerCourse && mypageArea.style.display === 'block' && !restoringBeginnerPage) {
             goBackInBeginner();
             return;
@@ -7201,6 +9053,7 @@ expressionSearchMore.addEventListener('click', () => {
         const weeklyUnique = new Set(data.filter(d => d.tracked).flatMap(d => [...d.sentences])).size;
         const days = data.map(({date, count, byMode}) => ({date, count, byMode}));
         drawWeeklyStudy(days, weeklyUnique);
+        drawWeeklyStudy(days, weeklyUnique, 'my-');
         document.getElementById('weekly-study').setAttribute('aria-busy', 'false');
         if (!beginnerCourse && currentUserUid && !testMode && !requestedTestMode && today === kstDay()) {
             try {
@@ -7210,24 +9063,25 @@ expressionSearchMore.addEventListener('click', () => {
         }
     }
 
-    function drawWeeklyStudy(data, weeklyUnique) {
-        const panel = document.getElementById('weekly-study');
+    function drawWeeklyStudy(data, weeklyUnique, prefix = '') {
+        const field = id => document.getElementById(prefix + id);
+        const panel = field('weekly-study');
         panel.hidden = false;
         panel.classList.remove('weekly-loading');
         const totals = data.filter(day => day.count != null);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
         const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
-        document.getElementById('fsrs-daily-modes').textContent =
+        field('fsrs-daily-modes').textContent =
             labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
         const max = Math.max(1, ...totals.map(day => day.count));
         const summary = count => {
             const average = (count / 7).toLocaleString('ko-KR', {minimumFractionDigits:1, maximumFractionDigits:1});
             return `주간 학습 ${count}문장 · 하루 평균 ${average}문장`;
         };
-        document.getElementById('fsrs-daily-average').textContent = summary(total);
-        document.getElementById('fsrs-weekly-unique').textContent = '중복 문장 제외 시 · ' + summary(weeklyUnique);
-        document.getElementById('fsrs-daily-chart').replaceChildren(...data.map(({date, count, byMode}) => {
+        field('fsrs-daily-average').textContent = summary(total);
+        field('fsrs-weekly-unique').textContent = '중복 문장 제외 시 · ' + summary(weeklyUnique);
+        field('fsrs-daily-chart').replaceChildren(...data.map(({date, count, byMode}) => {
             const bar = element('li');
             const label = `${Number(date.slice(5, 7))}/${Number(date.slice(8))}`;
             const graph = element('span', 'fsrs-daily-column');
@@ -7243,8 +9097,8 @@ expressionSearchMore.addEventListener('click', () => {
         }));
         const points = data.flatMap(({count}, index) =>
             count == null ? [] : [[50 + index * 100, 100 - count / max * 100]]);
-        document.getElementById('fsrs-daily-trend').setAttribute('points', points.length > 1 ? points.join(' ') : '');
-        document.getElementById('fsrs-daily-points').replaceChildren(...points.map(([x, y]) => {
+        field('fsrs-daily-trend').setAttribute('points', points.length > 1 ? points.join(' ') : '');
+        field('fsrs-daily-points').replaceChildren(...points.map(([x, y]) => {
             const point = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
             point.setAttribute('cx', x);
             point.setAttribute('cy', y);
@@ -7522,18 +9376,18 @@ expressionSearchMore.addEventListener('click', () => {
         const cards = [...chapters.flatMap(wk => makeChapterCards(wk)), ...jubs];
         const overall = cardProgress(cards);
         const { penalties, completed, totalMissions, jubs: originals, variants, memos } =
-            learningRecordSummary(missionState, savedJubs, cardMemos, simulatedNow());
+            learningRecordSummary(missionState, savedJubs, {}, simulatedNow());
         const missionPercent = totalMissions ? Math.round(completed / totalMissions * 100) : 0;
         const metrics = [
             ...(beginnerCourse
                 ? [['누적 회독', `${Object.values(missionState.rounds || {}).reduce((sum, count) => sum + count, 0)}회`, '']]
                 : [['패널티', `${penalties}회`, 'my-learning-penalties'],
                    ['미션 완료', `${completed}/${totalMissions}일 (${missionPercent}%)`, 'my-learning-missions']]),
-            ['줍줍 완료', `${earnedJubGrapes(jubRewards)}일`, ''],
+            ['줍줍 완료', `${completedJubDays(jubRewards)}일`, ''],
             ['누적 🍇', `${totalJubBunches(jubRewards)}송이`, 'my-learning-grapes'],
             ['줍줍', `${originals}문장`, '', 'originals'],
             ['변형', `${variants}문장`, '', 'variants'],
-            ['메모', `${memos}개`, '', 'memos']
+            ['🐳 뉘앙스', `${whaleNotes().length}개`, '', 'memos']
         ];
         document.getElementById('my-learning-summary').replaceChildren(...metrics.map(([label, value, className, kind]) => {
             const metric = element('div', className);
@@ -7913,15 +9767,15 @@ function runAutoQuizSequence() {
 
 function quizPromptMarkup(card, memo) {
     const {data: item, wk} = card;
-    const showMemo = quizMemoMode && memo;
+    if(quizMemoMode)return '<div class="trans-text quiz-card-copy whale-note">'+escapeCardText(memo||'아직 뉘앙스가 없어요. 🐳를 눌러 추가해 보세요.')+'</div>';
 
-    if (beginnerCourse && item.dialogue?.length && !showMemo) {
+    if (beginnerCourse && item.dialogue?.length) {
         const koreanOnly = /^g\d+$/.test(wk);
         const rows = courseDialogueRows(item, (line, index) =>
             `<div class="quiz-card-copy">${escapeCardText(koreanOnly || index > 0 ? line.kor : line.eng)}</div>`);
         return `<div class="beginner-dialogue-prompt"><strong>💭 ${escapeCardText(item.dialogueSituation || '실전 대화')}</strong>${rows}</div>`;
     }
-    return `<div class="trans-text quiz-card-copy">${escapeCardText(showMemo ? memo : item.trans)}</div>`;
+    return `<div class="trans-text quiz-card-copy">${escapeCardText(item.trans)}</div>`;
 }
 
 function setQuizMemoMode(enabled) {
@@ -7932,66 +9786,13 @@ function setQuizMemoMode(enabled) {
     document.getElementById('quiz-mode-script').setAttribute('aria-pressed', !enabled);
     document.getElementById('quiz-mode-memo').setAttribute('aria-pressed', enabled);
     const card = quizPool[currentQuizIndex];
-    const memo = enabled && cardMemos[cardKey(card)];
+    const memo = enabled && whaleMemo(card);
     document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(card, memo);
 }
 
-function openQuizMemo() {
-    const card = quizPool[currentQuizIndex];
-    if (activeCapture || !card) return;
-    if (isAutoQuizMode) {
-        endAutoQuiz();
-        stopAll();
-        renderQuizCard();
-    }
-    openCardMemo(card);
-}
-
-function openCardMemo(card, studyButton = null, initialMemo) {
-    const key = cardKey(card);
-    memoEditor = { key, studyButton };
-    document.getElementById('quiz-memo-script').textContent = sentenceText(card.data);
-    document.getElementById('quiz-memo-tip').innerHTML = courseTipMarkup(card.data, card.wk);
-    document.getElementById('quiz-memo-text').value = initialMemo ?? cardMemos[key] ?? '';
-    document.getElementById('quiz-memo-error').textContent = '';
-    document.getElementById('quiz-memo-dialog').showModal();
-}
-
-async function saveCardMemo(event) {
-    event.preventDefault();
-    const button = event.currentTarget.querySelector('[type=submit]');
-    if (button.disabled || !memoEditor || !currentUserUid) return;
-    const editor = memoEditor;
-    const { key, studyButton } = editor;
-    const uid = currentUserUid;
-    const memo = document.getElementById('quiz-memo-text').value.trim();
-    button.disabled = true;
-    try {
-        await saveProgressFields(uid, { cardMemos: { [key]: memo } });
-        if (uid !== currentUserUid) return;
-        cardMemos[key] = memo;
-        if (studyButton?.isConnected) {
-            studyButton.classList.toggle('has-memo', Boolean(memo));
-            studyButton.closest('.card, .jub-collection-chapter').querySelector('.study-context-memo').textContent = memo;
-        }
-        if (memoEditor !== editor) return;
-        document.getElementById('quiz-memo-dialog').close();
-        if (!studyButton && quizPool[currentQuizIndex] && cardKey(quizPool[currentQuizIndex]) === key &&
-            quizPlayArea.style.display === 'block') {
-            const edit = document.getElementById('quiz-memo-edit');
-            edit.classList.toggle('has-memo', Boolean(memo));
-            edit.title = memo ? '메모 수정' : '메모 쓰기';
-            edit.setAttribute('aria-label', edit.title);
-            document.querySelector('#quiz-card-element .quiz-prompt').innerHTML = quizPromptMarkup(quizPool[currentQuizIndex], memo);
-            document.getElementById('quiz-memo-edit')?.focus();
-        }
-    } catch (error) {
-        if (memoEditor === editor) {
-            document.getElementById('quiz-memo-error').textContent = '메모를 저장하지 못했어요. 다시 시도해 주세요.';
-        }
-    } finally {
-        button.disabled = false;
-    }
+function openQuizWhale() {
+    const card=quizPool[currentQuizIndex];
+    if(card)openWhale(whaleSource(card));
 }
 
 function playableCourseAudio(audio, item) {
@@ -8071,12 +9872,10 @@ function studyIpaMarkup(item, playable, perSpeaker = false) {
 }
 
 function studyContextMarkup(wk, type, item, index) {
-    if (!sentenceText(item)) return '';
-    const memo = cardMemos[cardKey({ wk, type, data: item })] || (beginnerCourse ? item.context : '') || '';
-    return `
-        <button type="button" class="study-context-button${memo ? ' has-memo' : ''}" data-study-memo-index="${index}"
-            title="상황 이해 훈련 카드" aria-label="상황 이해 훈련 카드"><span aria-hidden="true">i</span></button>
-        <p class="study-context-memo">${escapeCardText(memo)}</p>`;
+    const source=whaleSource({wk,type,idx:index,data:item});
+    if(!source.english)return '';
+    return whaleMarkup(source,'study-context-button',
+        'data-study-memo-index="'+index+'" data-whale-chapter="'+wk+'" data-whale-type="'+type+'"');
 }
 
 function studyWritingQuestions(items, chapter) {
@@ -8643,6 +10442,7 @@ function compareStudyWritingAnswer(text, english) {
     const input = studyWritingTokens(text);
     const book = studyWritingTokens(english);
     markStudyWritingNames(book, english);
+    for(const token of book)token.raw=english.slice(token.start,token.end);
     let best = alignStudyWritingAnswer(text, input, book);
     if (!best.edits.length || /[.!?]\s+\S/.test(english)) return best;
     const startsWith = (tokens, phrase) => phrase.every((word, i) => tokens[i]?.word === word);
@@ -9585,10 +11385,23 @@ function alignStudyWritingAnswer(text, input, book) {
         }
     }
 
-    const edits = [], changes = [];
+    const edits = [], changes = [], corrections = [];
     const spellings = new Set();
     const notes = new Set();
     for (let at = 0; steps[at]; at += Math.abs(steps[at])) {
+        // Keep original offsets for inline feedback, including accepted contractions and typo matches.
+        if(steps[at]<0||groupEdits.has(at)){
+            const i=Math.floor(at/width), j=at%width, end=at+Math.abs(steps[at]);
+            const start=input[i]?.start??text.length, k=Math.floor(end/width);
+            const target=book.slice(j,end%width).map(t=>t.raw||t.word).join(' ');
+            const nameTypo=steps[at]===-(width+1)&&book[j]?.spelling&&isStudyWritingNameTypo(input[i].word,book[j].word);
+            if(!nameTypo){
+                const last=corrections.at(-1), endOffset=k>i?input[k-1].end:start;
+                if(last&&last.end<=start&&!text.slice(last.end,start).trim()){
+                    last.end=endOffset;last.target=[last.target,target].filter(Boolean).join(' ');
+                }else corrections.push({start,end:endOffset,target});
+            }
+        }
         if (groupEdits.has(at)) {
             edits.push(...groupEdits.get(at));
             continue;
@@ -9617,7 +11430,7 @@ function alignStudyWritingAnswer(text, input, book) {
             }
         } else edits.push(token);
     }
-    return {filled: input.length > 0, edits, changes, spellings: [...spellings], notes: [...notes]};
+    return {filled: input.length > 0, edits, changes, corrections, spellings: [...spellings], notes: [...notes]};
 }
 
 function syncStudyWritingUnderlines(input) {
@@ -10604,6 +12417,7 @@ function studyChapterContent(wk, type, includeOverview = true) {
     }
 
     function cardKey(card) {
+        if(card.mainReviewKey)return card.mainReviewKey;
         if (card.type === 'jubjub') {
             return 'jub_' + card.wk + '_' + String(card.idx ?? sentenceText(card.data));
         }
@@ -10763,6 +12577,38 @@ function updateQuizStatusBadge(badge, status) {
     badge.dataset.status = label;
 }
 
+function reviewCardState(session,key){
+    const record=missionReviewRecord(missionState,session.date);
+    const jub=session.kind==='jubReview';
+    const done=jub||session.practiceOnly?session.done:record?.done;
+    const pending=session.pendingRatings?.get(key);
+    const rated=!!(done?.[key]||pending);
+    const editable=!pending&&(!rated||session.practiceOnly||jub||
+        missionState.reviewEditBases?.some(b=>b.key===key&&b.date===session.date));
+    const rating=pending?.status||(rated?session.ratings?.[key]||record?.ratings?.[key]:null);
+    return {done,rated,editable,rating};
+}
+function reviewCounter(session,done){
+    const count=quizPool.reduce((n,card)=>n+Number(!!done?.[cardKey(card)]),0);
+    return ' · 평가 '+count+'장'+(session.pendingRatings?.size?' · 저장 중':'');
+}
+function refreshReviewRating(session,changed){
+    const card=quizPool[currentQuizIndex];
+    if(session!==dailyReview||!card||quizPlayArea.style.display!=='block')return;
+    const key=cardKey(card),state=reviewCardState(session,key);
+    const counter=quizCardRenderZone.querySelector('.quiz-pagination-counter');
+    if(counter)counter.textContent=(currentQuizIndex+1)+' / '+quizPool.length+reviewCounter(session,state.done);
+    if(key!==changed)return;
+    if(state.rated&&session.pendingRatings?.has(key)&&document.getElementById('quiz-card-element')?.dataset.step==='korean')
+        toggleQuizCardFields();
+    updateQuizStatusBadge(document.getElementById('quiz-status-badge'),state.rating||cardStatus(card));
+    document.getElementById('status-choice-grp')?.querySelectorAll('.status-badge-btn').forEach(button=>{
+        const selected=button.textContent.trim()===state.rating;
+        button.disabled=!state.editable;
+        button.classList.toggle('disabled-gray',!selected);
+        button.setAttribute('aria-pressed',String(selected));
+    });
+}
 function renderQuizCard() {
     if (quizPool.length === 0) {
         quizCardRenderZone.innerHTML = `<div style="text-align:center; padding: 40px; color:var(--gray-text);">해당 조건의 카드가 없습니다.<br><br>필터를 변경하거나 챕터를 다시 선택해주세요.</div>`;
@@ -10783,21 +12629,14 @@ function renderQuizCard() {
     const savedStatus = cardStatus(qItem);
     const englishFullText = quizSentenceMarkup(item, Boolean(qItem.audio?.trim()));
     const dialogue = beginnerCourse && item.dialogue?.length;
-    const jubReview = dailyReview?.kind === 'jubReview';
-    const reviewDone = jubReview || dailyReview?.practiceOnly ? dailyReview.done : dailyReview && missionReviewRecord(missionState, dailyReview.date)?.done;
-    const pendingReview = dailyReview?.pendingRatings?.get(progressKey);
-    const alreadyReviewed = Boolean(reviewDone?.[progressKey] || pendingReview);
-    const editable = !pendingReview && (!alreadyReviewed || dailyReview.practiceOnly || jubReview ||
-        missionState.reviewEditBases?.some(b => b.key === progressKey && b.date === dailyReview.date));
-    const missionRating = pendingReview?.status || (alreadyReviewed
-        ? dailyReview?.ratings?.[progressKey] || missionReviewRecord(missionState, dailyReview.date)?.ratings?.[progressKey]
-        : null);
+    const {done:reviewDone,rated:alreadyReviewed,editable,rating:missionRating}=dailyReview
+        ?reviewCardState(dailyReview,progressKey):{editable:true};
     const activeRating = dailyReview ? missionRating : pendingQuizRatings.get(cardEvaluationKey(qItem))?.status ?? savedStatus;
     const displayedRating = activeRating || savedStatus;
     const currentSpeed = parseFloat(localStorage.getItem(coursePreference('stackup_v2_speed'))) || 1.0;
     const getSpeedClass = (s) => currentSpeed === s ? 'active' : '';
 
-    const memo = cardMemos[progressKey] || '';
+    const memo = whaleMemo(qItem);
     const chapterTitle = beginnerCourse && studyCatalog[wk]?.mystory?.title;
     const pattern = wk.startsWith('g') && chapterTitle;
     const jubCount = jubsForOriginal(wk, qItem.sourceOriginal || sentenceText(item)).length;
@@ -10838,7 +12677,7 @@ function renderQuizCard() {
                 <div class="quiz-card-counter-group">
                     <div class="quiz-type-badge">${beginnerCourse && studyCatalog[wk]
                         ? escapeCardText(StackUpBeginner.stepLabel(wk)) : qItem.typeBadge + ' ' + wk}</div>
-                    <div class="quiz-pagination-counter">${shownIndex + 1} / ${quizPool.length}${dailyReview ? ' · 평가 ' + Object.keys(reviewDone || {}).filter(key => quizPool.some(card => cardKey(card) === key)).length + '장' : ''}</div>
+                    <div class="quiz-pagination-counter">${shownIndex + 1} / ${quizPool.length}${dailyReview ? reviewCounter(dailyReview,reviewDone) : ''}</div>
                 </div>
                 ${dailyReview ? '<button class="quiz-close" type="button" onclick="closeDailyReview()" aria-label="홈으로 돌아가기">×</button>'
                     : `<button class="quiz-close" type="button" onclick="closeQuizCard()" aria-label="${closeLabel}">×</button>`}
@@ -10861,7 +12700,7 @@ function renderQuizCard() {
             </div>
             <div class="quiz-split-card" id="quiz-card-element" data-step="korean" onclick="toggleQuizCardFields()">
                 <div class="quiz-card-top-korean-zone">
-                    <button class="quiz-memo-edit${memo ? ' has-memo' : ''}" id="quiz-memo-edit" type="button" title="${memo ? '메모 수정' : '메모 쓰기'}" aria-label="${memo ? '메모 수정' : '메모 쓰기'}" onclick="event.stopPropagation(); openQuizMemo()">ⓘ</button>
+                    ${whaleMarkup(whaleSource(qItem),'quiz-memo-edit','id="quiz-memo-edit" onclick="event.stopPropagation(); openQuizWhale()"')}
                     <div class="quiz-prompt">${quizPromptMarkup(qItem, memo)}</div>
                 </div>
             <div class="quiz-card-bottom-english-zone">
@@ -10914,7 +12753,7 @@ function renderQuizCard() {
                 player.src = qItem.audio;
                 player.load();
             }
-        } else {
+        } else if(player.hasAttribute('src')){
             player.removeAttribute('src');
             player.load();
         }
@@ -11095,15 +12934,33 @@ function navigateQuiz(dir, isAuto = false) {
             if (destination < 0 && pending?.size) {
                 const session = dailyReview;
                 session.waitingForRatings = true;
-                void Promise.all([...pending.values()].map(item => item.finished)).then(() => {
-                    session.waitingForRatings = false;
-                    if (dailyReview === session && quizPool[currentQuizIndex] === qItem) navigateQuiz(1);
+                const writes=[...pending.entries()];
+                void Promise.all(writes.map(([,item])=>item.finished)).then(results=>{
+                    session.waitingForRatings=false;
+                    if(dailyReview!==session||quizPool[currentQuizIndex]!==qItem)return;
+                    const failed=results.indexOf(false);
+                    if(failed<0){navigateQuiz(1);return;}
+                    const retry=quizPool.findIndex(c=>cardKey(c)===writes[failed][0]);
+                    if(retry>=0&&retry!==currentQuizIndex){
+                        stopAll();currentQuizIndex=retry;renderQuizCard();
+                    }
                 });
                 return;
             }
             if (destination < 0) {
                 if (dailyReview.kind === 'jubReview') {
                     void completeJubReview();
+                    return;
+                }
+                if(activeBox()&&studyOutbox.items.length){
+                    const session=dailyReview;
+                    session.waitingForRatings=true;
+                    void syncStudy().then(ok=>{
+                        session.waitingForRatings=false;
+                        if(dailyReview!==session)return;
+                        if(ok)navigateQuiz(1);
+                        else showAppNotice('서버 동기화를 확인한 뒤 다시 다음을 눌러 주세요.');
+                    });
                     return;
                 }
                 showMissionResult(dailyReview.optional ? '자율 복습을 완료했어요.'
@@ -11155,6 +13012,7 @@ function navigateQuiz(dir, isAuto = false) {
     }
 
     function syncMicButtons() {
+        talkSession?.sync?.();
         writingWorkspace?.syncAudio();
         syncProgressRecorder();
         const start = document.getElementById('start-record-btn');
@@ -11705,20 +13563,26 @@ function navigateQuiz(dir, isAuto = false) {
         if (review) {
             review.pendingRatings ||= new Map();
             if (review.pendingRatings.has(reviewKey)) return;
-            if (!advanceWhileSaving) group.dataset.saving = 'true';
+            const jub=review.kind==='jubReview',ratedAt=simulatedNow(),uid=currentUserUid;
+            if(jub)group.dataset.saving='true';
             const previous = review.ratingQueue || Promise.resolve();
-            pending.finished = previous.then(() => review.kind === 'jubReview'
-                ? scoreJubDailyReview(review, card, status) : scoreDailyReview(review, card, status))
+            pending.finished = previous.then(() => {
+                if(uid!==currentUserUid)throw Error('로그인 정보가 바뀌었어요.');
+                return jub?scoreJubDailyReview(review,card,status):scoreDailyReview(review,card,status,ratedAt);
+            })
                 .then(() => true, error => {
                     showAppNotice('성취도를 저장하지 못했어요. ' + error.message);
                     return false;
                 }).finally(() => {
                     review.pendingRatings.delete(reviewKey);
                     delete group.dataset.saving;
-                    if (dailyReview === review && quizPool[currentQuizIndex] === card) renderQuizCard();
+                    if(jub){
+                        if(dailyReview===review&&quizPool[currentQuizIndex]===card)renderQuizCard();
+                    }else refreshReviewRating(review,reviewKey);
                 });
             review.ratingQueue = pending.finished;
             review.pendingRatings.set(reviewKey, pending);
+            if(!jub)refreshReviewRating(review,reviewKey);
             return pending.finished;
         } else {
             pending.finished = new Promise(resolve => { pending.resolve = resolve; });
@@ -11759,11 +13623,7 @@ function navigateQuiz(dir, isAuto = false) {
         const contextButton = event.target.closest('[data-study-memo-index]');
         if (contextButton) {
             if (activeCapture) return;
-            const wk = chapter || lastStudyChapter;
-            const type = sectionPart || lastStudyType;
-            const data = partItems(wk, type)[Number(contextButton.dataset.studyMemoIndex)];
-            if (data) openCardMemo({ wk, type, data }, contextButton);
-            return;
+            return openWhale(studyWhaleSource(contextButton));
         }
         const ipaButton = event.target.closest('.study-ipa-play');
         if (!ipaButton && event.target.closest('button, a, input, textarea, select, label')) return;
@@ -12101,7 +13961,7 @@ function navigateQuiz(dir, isAuto = false) {
         if (playBtnText) playBtnText.innerText = beginnerCourse ? '🎧 내 발음 듣기' : '내 녹음 듣기';
         if (playBtn) playBtn.style.background = '';
         
-        document.querySelectorAll('.playing, .active-play, .chunk.active').forEach(el => el.classList.remove('playing', 'active-play', 'active'));
+        (dailyReview&&quizPlayArea.style.display==='block'?quizCardRenderZone:document).querySelectorAll('.playing, .active-play, .chunk.active').forEach(el => el.classList.remove('playing', 'active-play', 'active'));
     }
 
 

@@ -40,14 +40,20 @@ function getGenerator() {
     return generator;
 }
 
-export async function createSentencePdf(cards, title) {
+export async function createStackUpPdf(title, unit='mm') {
     const { jsPDF, font } = await getGenerator();
-    const pdf = new jsPDF({ format: 'a4', unit: 'mm', compress: true, putOnlyUsedFonts: true });
+    const pdf = new jsPDF({ format: 'a4', unit, compress: true, putOnlyUsedFonts: true });
     const fontName = 'StackUpPDF';
     pdf.addFileToVFS('StackUpPDF-Regular.ttf', font);
     pdf.addFont('StackUpPDF-Regular.ttf', fontName, 'normal');
     pdf.setFont(fontName);
     pdf.setProperties({ title });
+    return pdf;
+}
+
+export async function createSentencePdf(cards, title) {
+    const pdf = await createStackUpPdf(title);
+    const fontName = 'StackUpPDF';
     const width = pdf.internal.pageSize.getWidth();
     const height = pdf.internal.pageSize.getHeight();
     const margin = 16;
