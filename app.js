@@ -360,221 +360,18 @@ function clearMissionState() {
     dailyReview = null;
 }
 
-// Durable, account-scoped outbox. Only individual user actions are persisted.
-let studyOutbox = null, studySchedulePending=false;
-function activeBox(box=studyOutbox) {
-    return !!box && box===studyOutbox && box.uid===currentUserUid && !testMode;
-}
-function syncBadge(box) {
-    if(!activeBox(box))return;
-    let b=document.getElementById('study-sync-status');
-    if(!b){
-        if(!box.items.length&&!box.conflicts.length)return;
-        b=document.createElement('button');b.id='study-sync-status';b.type='button';
-        b.style.cssText='position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5000;border:1px solid #d6dce9;border-radius:18px;background:white;color:#40516d;font-size:12px;padding:6px 10px';
-        document.body.append(b);
-    }
-    b.hidden=!box.items.length&&!box.conflicts.length;
-    b.textContent=box.items.length?(box.failed?'↻ 기기에 저장됨 · 다시 동기화':box.running?'☁ 동기화 중…':'💾 기기에 저장됨'):'⚠ 다른 기록 확인';
-    b.onclick=()=>{
-        if(box.items.length){void syncStudy();return;}
-        if(!box.conflicts.length)return;
-        if(confirm('학습 기록이 변경되어 일부 입력을 반영하지 못했어요. 서버 기록은 유지했어요. 미반영 내용을 파일로 받으시겠어요?')){
-            const a=document.createElement('a');
-            a.href=URL.createObjectURL(new Blob([JSON.stringify(box.conflicts.map(v=>v.event),null,2)],{type:'application/json'}));
-            a.download='StackUp_unsynced.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-        }
-    };
-}
-function resetStudySync(){
-    clearTimeout(studyOutbox?.timer);studyOutbox=null;
-    document.getElementById('study-sync-status')?.remove();
-}
-function scheduleStudy(box){
-    if(!activeBox(box)||box.timer||!box.items.length)return;
-    box.timer=setTimeout(()=>{box.timer=null;if(activeBox(box))void syncStudy();},30000);
-}
-function restoreStudySync(data){
-    resetStudySync();
-    if(testMode||!currentUserUid)return data;
-    const prefix=coursePreference('stackup_outbox_v1_')+encodeURIComponent(currentUserUid)+':';
-    const box=studyOutbox={uid:currentUserUid,prefix,items:[],conflicts:[],serial:0};
-    try{
-        for(let i=0;i<localStorage.length;i++){
-            const key=localStorage.key(i);
-            if(!key?.startsWith(prefix))continue;
-            try{
-                const row=JSON.parse(localStorage.getItem(key));
-                if(row?.event)(row.conflict?box.conflicts:box.items).push({...row,key});
-            }catch(e){console.warn('저장 대기 기록 읽기 실패',e);}
-        }
-    }catch(e){box.disabled=true;}
-    box.items.sort((a,b)=>a.serial-b.serial);
-    for(const row of box.items){
-        box.serial=Math.max(box.serial,row.serial);
-        try{const {patch}=studyAction(data,row.event);if(patch)data=mergeMissionMaps(data,patch);}
-        catch(e){/* Recheck against a fresh transaction before resolving a conflict. */}
-    }
-    syncBadge(box);
-    if(box.items.length)setTimeout(()=>{if(activeBox(box))void syncStudy();},0);
-    return data;
-}
-function dailyVersion(home,date,key){
-    const r=missionReviewRecord(home,date);
-    return JSON.stringify([home.recordingRatingsResetAt,!!r?.done?.[key],r?.ratings?.[key],home.memory?.[key]?.last_review,home.practiceReviews?.[key]?.memory?.last_review]);
-}
-function draftVersion(set){
-    return JSON.stringify([!!set,set?.updatedAt,set?.completedAt,!!set?.deleted,set?.categoryId,!!set?.editDraft]);
-}
-function studyAction(data,e,localOnly=false){
-    const state=data.stackUpDeepDive||{};
-    if(e.kind==='draft'){
-        const old=state.sets?.[e.input.id];
-        if(old?.updatedAt===e.now&&old?.step===e.input.step&&!old.completedAt&&old.title===e.input.title.trim()&&
-            (old.note||'')===(e.input.note||'')&&JSON.stringify(old.cards)===JSON.stringify(e.input.cards))return {value:{state,rewards:data.jubRewards||{}}};
-        if(draftVersion(old)!==e.base)throw Error('다른 기기에서 학습 내용이 변경됐어요.');
-        return deepSavePatch(data,e.input,false,e.now,e.day);
-    }
-    if(e.kind==='talk'){
-        const c=state.sets?.[e.item.s.id]?.cards?.[e.item.i];
-        if(c?.talkSession!==e.item.c.talkSession&&c?.talkSession!==e.sessionId && (c?.talkSession||e.item.c.talkSession))throw Error('발화 평가가 변경됐어요.');
-        return talkPatch(data,e.item,e.sessionId,e.label);
-    }
-    if(e.kind==='sub')return subRatingPatch(data,e.card,e.rating,e.date,e.now);
-    if(e.kind!=='daily')throw Error('알 수 없는 기록이에요.');
-    const {session,card,status,now}=e,key=cardKey(card);
-    if(!localOnly)data=withSharedJubProgress(data);
-    const home=data.stackUpHome||{},review=missionReviewRecord(home,session.date);
-    if(dailyVersion(home,session.date,key)!==e.base){
-        if(review?.done?.[key]&&review.ratings?.[key]===status)return {value:{state:home}};
-        throw Error('다른 기기에서 복습 기록이 변경됐어요.');
-    }
-    const result=missionChange(data,previous=>dailyRatingPatch(previous,session,card,status,now),now,true);
-    // Replaying a late upload must not remove a newer day's correction history.
-    const bases=home.reviewEditBases||[];
-    if(result.patch?.stackUpHome?.reviewEditBases && bases.some(b=>b.day>kstDay(now))){
-        result.patch.stackUpHome.reviewEditBases=bases;
-    }
-    return result;
-}
-function queueStudy(event){
-    const box=studyOutbox,uid=currentUserUid;
-    if(!activeBox(box)||box.disabled)return transactProgress(uid,data=>studyAction(data,event));
-    const local={stackUpHome:missionState,cardStats,stackUpDeepDive:deepDiveState,jubRewards,jubs:savedJubs};
-    const {patch,value}=studyAction(local,event,true);
-    if(!patch)return value;
-    const key=box.prefix+deepId(),serial=Math.max(Date.now()*1000,box.serial+1);
-    try{
-        const raw=JSON.stringify({event,serial});
-        localStorage.setItem(key,raw);
-        box.items.push({event:JSON.parse(raw).event,key,serial});box.serial=serial;
-    }catch(e){
-        return beforeStudyWrite().then(()=>{
-            if(!activeBox(box))throw Error('계정이 변경됐어요.');
-            return transactProgress(uid,data=>studyAction(data,event));
-        });
-    }
-    syncBadge(box);scheduleStudy(box);
-    if(box.items.length>=5&&!box.failed)void syncStudy();
-    return value;
-}
-function studyBatch(document,rows){
-    let data=document,patch=null;
-    const conflicts=[];
-    // An earlier attempt can commit before the tab receives its acknowledgement.
-    const acknowledged=new Map();
-    for(const {event:e} of rows){
-        if(e.kind!=='draft')continue;
-        const set=document.stackUpDeepDive?.sets?.[e.input.id];
-        const saved=set?.completedAt?set.editDraft:set;
-        if(set?.updatedAt===e.now&&saved?.step===e.input.step&&saved?.title===e.input.title.trim()&&
-            (saved.note||'')===(e.input.note||'')&&JSON.stringify(saved.cards)===JSON.stringify(e.input.cards))
-            acknowledged.set(e.input.id,e.now);
-    }
-    for(const row of rows){
-        const e=row.event;
-        if(e.kind==='draft'&&acknowledged.get(e.input.id)>=e.now)continue;
-        let result;
-        try{result=studyAction(data,row.event);}
-        catch(error){
-            if(error.constructor!==Error)throw error;
-            conflicts.push(row.key);continue;
-        }
-        if(!result.patch)continue;
-        patch=mergeMissionMaps(patch||{},result.patch);
-        data=mergeMissionMaps(data,result.patch);
-    }
-    return {patch,value:{data,conflicts}};
-}
-async function syncStudy(){
-    const box=studyOutbox;
-    if(!activeBox(box)||!box.items.length)return true;
-    if(box.running)return box.running;
-    if(studySchedulePending && !beginnerCourse && box.items.some(r=>r.event.kind==='daily'&&r.event.session.date>currentRound.at(-1).date)){
-        box.failed=true;syncBadge(box);scheduleStudy(box);return false;
-    }
-    clearTimeout(box.timer);box.timer=null;
-    if(navigator.onLine===false){box.failed=true;syncBadge(box);scheduleStudy(box);return false;}
-    box.failed=false;
-    box.running=Promise.resolve().then(async()=>{
-        let conflict=false,touchedHome=false,touchedDeep=false;
-        while(activeBox(box)&&box.items.length){
-            const rows=box.items.slice(0,20);
-            touchedHome ||= rows.some(r=>r.event.kind==='daily');
-            touchedDeep ||= rows.some(r=>r.event.kind!=='daily');
-            const {data,conflicts}=await transactProgress(box.uid,doc=>{
-                if(!activeBox(box))throw Error('계정이 변경됐어요.');
-                return studyBatch(doc,rows);
-            });
-            if(!activeBox(box))return false;
-            if(conflicts.length)conflict=true;
-            for(const row of rows){
-                if(conflicts.includes(row.key)){
-                    conflict=true;
-                    localStorage.setItem(row.key,JSON.stringify({...row,conflict:true}));
-                    box.conflicts.push(row);
-                }else localStorage.removeItem(row.key);
-                box.items.shift();
-            }
-            if(!box.items.length&&progressReady){
-                if(touchedHome||conflict){
-                    const latest=withSharedJubProgress(data);
-                    missionState=latest.stackUpHome||{};cardStats=latest.cardStats||{};
-                    if(beginnerCourse)expressionSearchCatalog=null;
-                }
-                if(touchedDeep||conflict)deepDiveState=data.stackUpDeepDive||{};
-                if(conflict){
-                    showAppNotice('다른 기록과 겹쳐 서버 기록을 유지했어요. 왼쪽 아래에서 미반영 내용을 확인해 주세요.');
-                    if(!deepDialog.open)deepRenderHome();
-                    if(dailyReview&&!dailyReview.done){
-                        dailyReview.ratings={...missionReviewRecord(missionState,dailyReview.date)?.ratings};
-                        if(quizPlayArea.style.display==='block')renderQuizCard();
-                    }
-                }
-            }
-        }
-        return activeBox(box)&&!conflict;
-    }).catch(e=>{box.failed=true;console.warn('동기화 대기',e);return false;})
-      .finally(()=>{box.running=null;syncBadge(box);scheduleStudy(box);});
-    syncBadge(box);
-    return box.running;
-}
-async function beforeStudyWrite(){
-    if(!await syncStudy())throw Error('기기에 저장한 내용을 동기화한 뒤 다시 시도해 주세요.');
-}
-window.addEventListener('online',()=>void syncStudy());
-window.addEventListener('pagehide',()=>void syncStudy());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)void syncStudy();});
-
-function missionChange(document,makePatch,now=simulatedNow(),shared=false){
-        const data = shared?document:withSharedJubProgress(document);
+async function updateMissionState(makePatch, { refreshHome = true } = {}) {
+    if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
+    const uid = currentUserUid;
+    const result = await transactProgress(uid, document => {
+        const data = withSharedJubProgress(document);
         const oldState = data.stackUpHome || {};
-        const promotion = promotePracticeReviews(oldState,now);
+        const promotion = promotePracticeReviews(oldState);
         const state = promotion ? mergeMissionMaps(oldState, promotion) : oldState;
         const change = makePatch(state, data);
         const patch = promotion ? mergeMissionMaps({ stackUpHome: promotion }, change || {}) : change;
         if (patch?.cardStats) {
-            const day = kstDay(now);
+            const day = kstDay();
             const entries = [...(state.ratingHistory?.[day] || [])];
             const known = new Set(entries.map(item => item.key));
             for (const key of Object.keys(patch.cardStats)) {
@@ -589,13 +386,7 @@ function missionChange(document,makePatch,now=simulatedNow(),shared=false){
             });
         }
         return { patch, value: { state, patch } };
-}
-async function updateMissionState(makePatch, { refreshHome = true } = {}) {
-    if (!progressReady || !currentUserUid) throw new Error('회원 기록을 불러오는 중이에요.');
-    const uid = currentUserUid;
-    if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
-    if(uid!==currentUserUid)throw Error('계정이 변경됐어요.');
-    const result=await transactProgress(uid,document=>missionChange(document,makePatch));
+    });
     if (uid !== currentUserUid) throw new Error('로그인 정보가 바뀌었어요.');
     missionState = mergeMissionMaps(result.state, result.patch?.stackUpHome || {});
     if (beginnerCourse && result.patch?.stackUpHome?.rounds) expressionSearchCatalog = null;
@@ -2396,9 +2187,9 @@ function reviewRatingsForDate(state, ratings, date) {
     return eligible;
 }
 
-function promotePracticeReviews(state,now=simulatedNow()) {
+function promotePracticeReviews(state) {
     // Keep yesterday's list consistent until its Korean-time grace period ends.
-    const date = kstDay(now - MISSION_GRACE_MS);
+    const date = kstDay(simulatedNow() - MISSION_GRACE_MS);
     const finished = Object.entries(state.practiceReviews || {}).filter(([, entry]) => entry && entry.effectiveDay <= date);
     if (!finished.length) return null;
     const memory = reviewMemoryForDate(state, date);
@@ -2575,8 +2366,14 @@ async function recordCompletedQuizRounds(cards, completed, origin) {
     return true;
 }
 
-function dailyRatingPatch(previous,session,card,status,now){
-    const key=cardKey(card);
+async function scoreDailyReview(session, card, status, now = simulatedNow()) {
+    const key = cardKey(card);
+    if (session.practiceOnly) {
+        session.done[key] = true;
+        session.ratings[key] = status;
+        return;
+    }
+    await updateMissionState(previous => {
         if (!canRunReview(session.date, session.makeup, session.optional, now)) {
             throw new Error('이 날짜의 복습을 다시 열어 주세요.');
         }
@@ -2639,22 +2436,7 @@ function dailyRatingPatch(previous,session,card,status,now){
             ...(!hasLaterReview && { cardStats: { [key]: status } }),
             stackUpHome: homePatch
         };
-}
-async function scoreDailyReview(session, card, status, now = simulatedNow()) {
-    const key = cardKey(card);
-    if (session.practiceOnly) {
-        session.done[key] = true;
-        session.ratings[key] = status;
-        return;
-    }
-    if(!progressReady||!currentUserUid)throw Error('회원 기록을 불러오는 중이에요.');
-    const uid=currentUserUid;
-    const result=await queueStudy({kind:'daily',session:{date:session.date,makeup:session.makeup,optional:session.optional,
-        ratings:{[key]:session.ratings[key]}},card,status,now,base:dailyVersion(missionState,session.date,key)});
-    if(uid!==currentUserUid)return;
-    missionState=mergeMissionMaps(result.state,result.patch?.stackUpHome||{});
-    if(result.patch?.cardStats)Object.assign(cardStats,result.patch.cardStats);
-    if(beginnerCourse&&result.patch?.stackUpHome?.rounds)expressionSearchCatalog=null;
+    }, {refreshHome: false});
     if (dailyReview !== session) return;
     session.ratings[key] = missionReviewRecord(missionState, session.date)?.ratings?.[key] || status;
 
@@ -2749,7 +2531,6 @@ function closeDailyReview() {
         return;
     }
     if (document.getElementById('status-choice-grp')?.dataset.saving || dailyReview?.finishing) return;
-    void syncStudy();
     if (dailyReview?.kind === 'jubReview' && quizPool.length && quizPool.every(card => dailyReview.done[cardKey(card)])) {
         void completeJubReview();
     } else {
@@ -2935,20 +2716,13 @@ function watchSchedule(uid, profile) {
         installThirdRound(roundDraft);
         return;
     }
-    studySchedulePending=true;
     roundDraft = profile.missionPlanDraft;
     stopScheduleWatch = roundRef().onSnapshot(snapshot => {
         if (uid !== currentUserUid || testMode || snapshot.metadata.hasPendingWrites) return;
         installThirdRound(snapshot.data());
-        studySchedulePending=false;
-        if(activeBox()&&studyOutbox.items.some(r=>r.event.kind==='daily'))void syncStudy();
         if (progressReady && entryScreen.style.display === 'flex') renderStackUpHome();
         if (adminDialog.open) showPublishedRound();
     }, () => {
-        if(uid===currentUserUid&&activeBox()&&studyOutbox.items.length){
-            studyOutbox.failed=true;syncBadge(studyOutbox);
-            showAppNotice('미션 일정을 불러오지 못했어요. 저장 대기 기록은 이 기기에 남아 있어요. 다시 접속해 주세요.');
-        }
         if (uid === currentUserUid && adminDialog.open) showPublishedRound();
     });
 }
@@ -3638,8 +3412,6 @@ async function deepCategoryWrite(build,after){
     if(!uid||!progressReady||deepBusy)return;
     deepBusy=true;
     try{
-        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
-        if(uid!==currentUserUid)return;
         const state=await transactProgress(uid,data=>{
             const current=data.stackUpDeepDive||{},delta=build(current);
             return {patch:{stackUpDeepDive:delta},value:mergeMissionMaps(current,delta)};
@@ -3918,8 +3690,7 @@ function renderTalk(){
             t.index++;t.url=null;renderTalk();
         }
         try{
-            const state=await queueStudy({kind:'talk',item,sessionId:t.id,label});
-            if(!next)void syncStudy();
+            const state=await transactProgress(t.uid,data=>talkPatch(data,item,t.id,label));
             if(currentUserUid!==t.uid||talkSession!==t)return;
             deepDiveState=state;t.busy=false;
             if(next)t.sync();
@@ -3956,7 +3727,7 @@ function renderTalk(){
     talkDialog.append(element('div','dd-position',s.title+' · '+(t.index+1)+' / '+t.queue.length),card,controls,message,grades);
 }
 talkDialog.addEventListener('cancel',e=>{if(talkSession?.busy)e.preventDefault();});
-talkDialog.addEventListener('close',()=>{closeTalk();void syncStudy();});
+talkDialog.addEventListener('close',closeTalk);
 document.getElementById('dd-fire').onclick=startTalk;
 let collectionView='jub';
 function selectCollectionView(view){
@@ -4673,9 +4444,27 @@ function deepContext(label, value, accent=false, example='') {
     if(example)caption.append(deepIcon('💡','원래 예문 보기',()=>deepPopup('원래 예문',element('strong','dd-example',example))));
     r.append(caption,element('strong','',value));return r;
 }
-const deepVersions=new WeakMap();
 const deepWrites=new WeakMap();
-function deepSavePatch(data,input,complete,now,day){
+async function deepSave(complete, advance=false) {
+    if(deepBusy||!deepEditor||!currentUserUid) return;
+    if(advance>deepEditor.step&&!deepCheck(advance-1))return;
+    if(complete&&(deepEditor.step!==5||!deepCheck(5)||!deepEditor.titleKo?.trim()||!deepEditor.titleEn?.trim()))return;
+    const uid=currentUserUid, input=deepClone(deepEditor), now=simulatedNow(), day=kstDay(now);
+    if(!complete&&(!advance||advance<3)){
+        while(input.cards.at(-1)?.sourceId&&!deepHasScene(input.cards.at(-1)))input.cards.pop();
+    }
+    input.passed=[1,2,3,4,5].filter(n=>deepDone(n,input));
+    if(advance) input.step=advance;
+    const editor=deepEditor,prior=deepWrites.get(editor);
+    deepStatus.textContent='저장 중…';
+    if(advance){
+        editor.step=input.step;editor.passed=input.passed;
+        if(advance<3)editor.cards=deepClone(input.cards);
+        deepRenderEditor();
+    }else{deepBusy=true;deepSetBusy(true);}
+    const save=()=>{
+        if(uid!==currentUserUid||editor!==deepEditor)throw Error('학습 화면이 바뀌었어요.');
+        return transactProgress(uid,data=>{
             const state=data.stackUpDeepDive||{}, old=state.sets?.[input.id], rewards=data.jubRewards||{};
             if(old?.deleted) throw Error('삭제된 학습이에요.');
             if(old?.completedAt&&!input.completedAt) throw Error('이미 완료한 학습이에요. 다시 열어 주세요.');
@@ -4712,36 +4501,6 @@ function deepSavePatch(data,input,complete,now,day){
             }
             const patch={stackUpDeepDive:statePatch,...(rewardPatch?{jubRewards:rewardPatch}:{})};
             return {patch,value:{state:mergeMissionMaps(state,statePatch),rewards:rewardPatch?mergeMissionMaps(rewards,rewardPatch):rewards,earned}};
-}
-async function deepSave(complete, advance=false) {
-    if(deepBusy||!deepEditor||!currentUserUid) return;
-    if(advance>deepEditor.step&&!deepCheck(advance-1))return;
-    if(complete&&(deepEditor.step!==5||!deepCheck(5)||!deepEditor.titleKo?.trim()||!deepEditor.titleEn?.trim()))return;
-    const uid=currentUserUid, input=deepClone(deepEditor), now=simulatedNow(), day=kstDay(now);
-    if(!complete&&(!advance||advance<3)){
-        while(input.cards.at(-1)?.sourceId&&!deepHasScene(input.cards.at(-1)))input.cards.pop();
-    }
-    input.passed=[1,2,3,4,5].filter(n=>deepDone(n,input));
-    if(advance) input.step=advance;
-    const editor=deepEditor,prior=deepWrites.get(editor);
-    deepStatus.textContent='저장 중…';
-    if(advance){
-        editor.step=input.step;editor.passed=input.passed;
-        if(advance<3)editor.cards=deepClone(input.cards);
-        deepRenderEditor();
-    }else{deepBusy=true;deepSetBusy(true);}
-    const save=()=>{
-        if(uid!==currentUserUid||editor!==deepEditor)throw Error('학습 화면이 바뀌었어요.');
-        const base=draftVersion(deepDiveState.sets?.[input.id]);
-        if(deepVersions.has(editor)&&deepVersions.get(editor)!==base)throw Error('다른 기기에서 변경됐어요. 다시 열어 주세요.');
-        if(!complete)return queueStudy({kind:'draft',base,input,now,day});
-        if(activeBox()&&navigator.onLine===false)throw Error('인터넷 연결을 확인해 주세요.');
-        return beforeStudyWrite().then(()=>{
-            if(uid!==currentUserUid||editor!==deepEditor)throw Error('학습 화면이 바뀌었어요.');
-            return transactProgress(uid,data=>{
-                if(draftVersion(data.stackUpDeepDive?.sets?.[input.id])!==base)throw Error('학습 내용이 변경됐어요. 다시 열어 주세요.');
-                return deepSavePatch(data,input,true,now,day);
-            });
         });
     };
     // Each write holds the entire draft. A later save can recover after an earlier failure.
@@ -4750,7 +4509,6 @@ async function deepSave(complete, advance=false) {
     try{
         const result=await write;
         if(uid!==currentUserUid||editor!==deepEditor)return;
-        deepVersions.set(editor,draftVersion(result.state.sets?.[input.id]));
         flagJubHarvestInvite(jubRewards,result.rewards);jubRewards=result.rewards;deepDiveState=result.state;
         if(advance){
             if(deepWrites.get(editor)===write&&deepStatus.textContent==='저장 중…')deepStatus.textContent='임시 저장했어요.';
@@ -4760,20 +4518,6 @@ async function deepSave(complete, advance=false) {
         deepDialog.close();renderJubRewards();renderStackUpHome();
         showAppNotice(complete?(result.earned?'Deep Dive 완료! 포도알 '+DEEP_GRAPES_PER_SET+'개를 받았어요.':'수정한 내용을 저장했어요.'):'임시 저장했어요.');
     }catch(e){
-        if(complete&&editor===deepEditor&&uid===currentUserUid&&activeBox()&&
-            (studyOutbox.failed||navigator.onLine===false)&&!studyOutbox.disabled){
-            try{
-                const base=draftVersion(deepDiveState.sets?.[input.id]);
-                if(!deepVersions.has(editor)||deepVersions.get(editor)===base){
-                    const backup=await queueStudy({kind:'draft',base,input,now,day});
-                    if(editor!==deepEditor||uid!==currentUserUid)return;
-                    deepDiveState=backup.state;
-                    deepVersions.set(editor,draftVersion(backup.state.sets?.[input.id]));
-                    deepStatus.textContent='임시 저장했어요. 연결 후 완료를 다시 눌러 주세요.';
-                    return;
-                }
-            }catch(backupError){console.warn('임시 저장 실패',backupError);}
-        }
         if(editor===deepEditor&&deepWrites.get(editor)===write){
             deepStatus.textContent='저장 실패 · '+(e.message||'다시 시도해 주세요.');
             showAppNotice('저장하지 못했어요. 입력 내용은 화면에 남아 있어요. 💾를 눌러 다시 저장해 주세요.');
@@ -4793,8 +4537,6 @@ async function deepDelete(id) {
     if(deepBusy||!confirm('이 Deep Dive 학습과 복습 카드를 삭제할까요?'))return;
     const uid=currentUserUid;if(!uid)return;
     try{
-        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
-        if(uid!==currentUserUid)return;
         const result=await transactProgress(uid,data=>{
             const state=data.stackUpDeepDive||{}, patch={sets:{[id]:{deleted:true}}};
             return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
@@ -4808,8 +4550,6 @@ async function deepStartReview() {
     if(!deepDayPlan()&&!confirm('포도 1송이로 오늘의 줍줍 · Deep Dive 통합 복습을 시작할까요? 이어하기에는 추가 소진되지 않아요.'))return;
     deepBusy=true;
     try{
-        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
-        if(uid!==currentUserUid)return;
         const result=await transactProgress(uid,data=>{
             const state=data.stackUpDeepDive||{},rewards=data.jubRewards||{},existing=deepDayPlan(state,date);
             if(existing)return {value:{state,rewards}};
@@ -4886,30 +4626,6 @@ function deepRenderReview(plan=deepDayPlan(),pending=deepPending(plan)){
     deepBody.append(modes,deepContext('나의 상황',card.situation),intent,
         missionButton('💡 핵심 표현','deep-button',()=>hint.hidden=!hint.hidden),hint,field,actions,feedback);
 }
-function subRatingPatch(data,card,rating,date,now){
-            const state=data.stackUpDeepDive||{},plan=deepDayPlan(state,date);
-            if(!plan?.keys.includes(card.id))throw Error('복습 목록이 변경됐어요.');
-            if(plan.done?.[card.id]){
-                if(plan.done[card.id]!==rating)throw Error('이미 평가한 카드예요.');
-                return {value:state};
-            }
-            if(card.kind==='jub'){
-                const latest=subCards(state,data.jubs||[],data.stackUpHome||{}).find(c=>c.id===card.id);
-                if(!latest||latest.final!==card.final||latest.intent!==card.intent)throw Error('줍줍 문장이 바뀌었어요. 복습을 다시 열어 주세요.');
-                if(latest.memory?.last_review!==card.memory?.last_review)throw Error('복습 기록이 변경됐어요.');
-                const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
-                const patch={jubHistory:{[card.id]:{memory,rating,final:card.final,intent:card.intent}},
-                    reviewDays:{[date]:{done:{[card.id]:rating}}}};
-                return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
-            }
-            const set=state.sets?.[card.setId],latest=set?.cards.find(c=>c.id===card.id);
-            if(!latest||set.deleted||latest.final!==card.final||latest.situation!==card.situation||latest.intent!==card.intent)throw Error('카드가 변경되었어요. 복습을 다시 열어 주세요.');
-            if(latest.memory?.last_review!==card.memory?.last_review)throw Error('복습 기록이 변경됐어요.');
-                const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
-            const cards=set.cards.map(c=>c.id===card.id?{...c,memory,rating}:c);
-            const patch={sets:{[set.id]:{cards}},reviewDays:{[date]:{done:{[card.id]:rating}}}};
-            return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
-}
 async function deepRate(card, rating){
     if(deepBusy||!currentUserUid||!window.StackUpFsrs)return;
     const date=kstDay(),uid=currentUserUid,now=simulatedNow();
@@ -4920,8 +4636,24 @@ async function deepRate(card, rating){
     if(preview)deepRenderReview(plan,items.slice(1));
     deepStatus.textContent='저장 중…';deepSetBusy(true);
     try{
-        const result=await queueStudy({kind:'sub',card,rating,date,now});
-        if(!preview)void syncStudy();
+        const result=await transactProgress(uid,data=>{
+            const state=data.stackUpDeepDive||{},plan=deepDayPlan(state,date);
+            if(!plan?.keys.includes(card.id)||plan.done?.[card.id])return {value:state};
+            if(card.kind==='jub'){
+                const latest=subCards(state,data.jubs||[],data.stackUpHome||{}).find(c=>c.id===card.id);
+                if(!latest||latest.final!==card.final||latest.intent!==card.intent)throw Error('줍줍 문장이 바뀌었어요. 복습을 다시 열어 주세요.');
+                const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
+                const patch={jubHistory:{[card.id]:{memory,rating,final:card.final,intent:card.intent}},
+                    reviewDays:{[date]:{done:{[card.id]:rating}}}};
+                return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
+            }
+            const set=state.sets?.[card.setId],latest=set?.cards.find(c=>c.id===card.id);
+            if(!latest||set.deleted||latest.final!==card.final||latest.situation!==card.situation||latest.intent!==card.intent)throw Error('카드가 변경되었어요. 복습을 다시 열어 주세요.');
+            const memory=StackUpFsrs.rate(latest.memory||null,rating,now,DEEP_RETENTION);
+            const cards=set.cards.map(c=>c.id===card.id?{...c,memory,rating}:c);
+            const patch={sets:{[set.id]:{cards}},reviewDays:{[date]:{done:{[card.id]:rating}}}};
+            return {patch:{stackUpDeepDive:patch},value:mergeMissionMaps(state,patch)};
+        });
         if(uid!==currentUserUid)return;
         deepDiveState=result;deepRevealed=false;deepStatus.textContent='';
         const live=deepDayPlan(),next=deepPending(live);
@@ -4941,7 +4673,7 @@ function deepCanClose(){
     return true;
 }
 deepDialog?.addEventListener('cancel',e=>{if(!deepCanClose())e.preventDefault();});
-deepDialog?.addEventListener('close',()=>{if(deepDialog.open)return;void syncStudy();document.getElementById('deep-assist')?.close();if(progressReady)deepRenderHome();deepEditor=null;deepRevealed=false;deepStatus.textContent='';});
+deepDialog?.addEventListener('close',()=>{if(deepDialog.open)return;document.getElementById('deep-assist')?.close();if(progressReady)deepRenderHome();deepEditor=null;deepRevealed=false;deepStatus.textContent='';});
 if(deepDialog) document.getElementById('deep-dive-close').onclick=()=>{if(deepCanClose())deepDialog.close();};
 
 function applyJubAddition(progress, day, english) {
@@ -6568,8 +6300,6 @@ async function resetMyProgress(event) {
     const uid = currentUserUid;
     setSettingsFormBusy(form, true);
     try {
-        if(activeBox()&&studyOutbox.items.length)await beforeStudyWrite();
-        if(uid!==currentUserUid)return;
         if (testMode) {
             const next = progressAfterReset(readTestProgress(), options);
             localStorage.setItem(testStorageKey('progress'), JSON.stringify(next));
@@ -8206,7 +7936,7 @@ expressionSearchMore.addEventListener('click', () => {
                 testMode = false;
                 writingWorkspace?.reset();
                 hideWritingWorkspace();
-                resetStudySync();currentUserUid = null;
+                currentUserUid = null;
                 currentMemberId = '';
                 missionPromptOwner = '';
                 promptedMissionDate = '';
@@ -8654,10 +8384,6 @@ expressionSearchMore.addEventListener('click', () => {
         endAutoQuiz();
         stopAll();
         if (!auth) return;
-        if(activeBox()&&studyOutbox.items.length){
-            const ok=await syncStudy();
-            if(!ok&&!confirm('동기화하지 못한 기록은 이 브라우저에 남아요. 로그아웃할까요?'))return;
-        }
         await auth.signOut();
         clearHomePreview();
         location.reload();
@@ -8751,8 +8477,6 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function applyLoadedProgress(data) {
-        if(!testMode)loadMissionState(data);
-        data=restoreStudySync(data);
         data = withSharedJubProgress(data);
         cardStats = data.cardStats || {};
         savedJubs = Array.isArray(data.jubs) ? data.jubs.map(normalizeDay60Jub).map(jub => {
@@ -8800,7 +8524,6 @@ expressionSearchMore.addEventListener('click', () => {
     }
 
     function toggleMyPageView() {
-        void syncStudy();
         if (beginnerCourse && mypageArea.style.display === 'block' && !restoringBeginnerPage) {
             goBackInBeginner();
             return;
@@ -12972,17 +12695,6 @@ function navigateQuiz(dir, isAuto = false) {
             if (destination < 0) {
                 if (dailyReview.kind === 'jubReview') {
                     void completeJubReview();
-                    return;
-                }
-                if(activeBox()&&studyOutbox.items.length){
-                    const session=dailyReview;
-                    session.waitingForRatings=true;
-                    void syncStudy().then(ok=>{
-                        session.waitingForRatings=false;
-                        if(dailyReview!==session)return;
-                        if(ok)navigateQuiz(1);
-                        else showAppNotice('서버 동기화를 확인한 뒤 다시 다음을 눌러 주세요.');
-                    });
                     return;
                 }
                 showMissionResult(dailyReview.optional ? '자율 복습을 완료했어요.'
