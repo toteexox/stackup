@@ -4033,7 +4033,7 @@ function deepBulk(s,key,fields,noteField){
     const targets=writing?s.cards:deepSources(s);
     const count=targets.length;
     const bulk=deepInput(writing?'첨삭 문장 붙여넣기 · '+count+'줄':'뉘앙스와 표현 노트 붙여넣기','',()=>{},true,
-        writing?'AI 답변의 복사용 부분을 붙여 넣으세요.':'번호가 붙은 뉘앙스와 [표현 노트]를 한 번에 붙여 넣으세요.');
+        writing?'AI 답변의 [Deep Dive 복사용] 부분만 붙여 넣으세요.':'AI 답변의 [Deep Dive 복사용] 부분만 붙여 넣으세요.');
     const box=bulk.querySelector('textarea');
     if(writing&&targets.some(c=>c.final)){
         box.value=targets.map((c,i)=>(i+1)+'. '+(c.final||'').replace(/\s+/g,' ')).join('\n');
