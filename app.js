@@ -3377,6 +3377,39 @@ function deepCatalog() {
     for(const j of savedJubs.filter(j=>j?.eng&&j.ch))entries.push(whaleSource(makeJubCard(j)));
     return entries.filter(e=>e.english?.trim());
 }
+// Use the target sentence, never a learner's typo, set ID or card position.
+function deepSentenceKey(text){
+    return String(text||'').normalize('NFKC').toLowerCase().replace(/[‘’]/g,"'")
+        .replace(/[.,!?…“”"]/g,'').replace(/\s+/g,' ').trim();
+}
+function deepActivity(data,day,keys){
+    const home=data.stackUpHome||{};
+    return studyActivityPatch(home,day,'deepDive',keys);
+}
+function applyDeepActivity(day,home){
+    const keys=home?.studyActivity?.[day]?.byMode?.deepDive;
+    if(!keys?.length)return;
+    // Other cards may have finished saving while this request was in flight.
+    missionState=mergeMissionMaps(missionState,studyActivityPatch(missionState,day,'deepDive',keys));
+}
+async function trackDeepGrade(cards){
+    const uid=currentUserUid,day=kstDay();
+    const keys=[...new Set(cards.map(c=>deepSentenceKey(c.final)).filter(Boolean))];
+    if(!uid||!keys.length)return;
+    const recorded=new Set(missionState.studyActivity?.[day]?.byMode?.deepDive||[]);
+    if(keys.every(key=>recorded.has(key)))return;
+    try{
+        const home=await transactProgress(uid,data=>{
+            const patch=deepActivity(data,day,keys);
+            return {patch:{stackUpHome:patch},value:patch};
+        });
+        if(currentUserUid!==uid)return;
+        applyDeepActivity(day,home);
+        renderDailyStudyChart(kstDay());
+    }catch(error){
+        if(currentUserUid===uid)showAppNotice('작문은 채점했지만 학습량을 반영하지 못했어요. 네트워크를 확인하고 다시 채점해 주세요.');
+    }
+}
 function deepId() {
     return 'd'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,11);
 }
@@ -3501,7 +3534,7 @@ function deepRemoveCategory(state,id){
 }
 function deepEdited(set,draft){
     if(!Array.isArray(draft?.cards))return false;
-    const fields=['id','key','english','nuance','situation','intent','draft','final','retry','retryChecked'];
+    const fields=['id','key','english','nuance','situation','intent','draft','final','retry','retryChecked','sourceRetry','sourceChecked'];
     const content=s=>JSON.stringify([s.title,s.note||"",s.cards.map(c=>fields.map(k=>c[k]||''))]);
     return content(set)!==content(draft);
 }
@@ -3656,7 +3689,7 @@ function closeTalk(){
     const capture=talkSession.capture;
     talkSession=null;
     if(capture&&activeCapture===capture)stopRecording();
-    if(progressReady)deepRenderHome();
+    if(progressReady){deepRenderHome();renderDailyStudyChart(kstDay());}
 }
 function startTalk(){
     if(!currentUserUid||!progressReady||deepBusy||activeCapture||talkSession)return;
@@ -3789,8 +3822,16 @@ function renderTalk(){
         const reveal=!answer.hidden;
         if(dest>=0){releaseTalkAudio();t.index=dest;t.sync=null;renderTalk();}
         try{
-            const state=await transactProgress(t.uid,data=>talkPatch(data,item,t.id,label));
-            if(currentUserUid!==t.uid||talkSession!==t)return;
+            const day=kstDay(),key=deepSentenceKey(c.final);
+            const {state,home}=await transactProgress(t.uid,data=>{
+                const result=talkPatch(data,item,t.id,label);
+                const home=result.patch&&key?deepActivity(data,day,[key]):null;
+                if(home)result.patch.stackUpHome=home;
+                return {...result,value:{state:result.value,home}};
+            });
+            if(currentUserUid!==t.uid)return;
+            applyDeepActivity(day,home);
+            if(talkSession!==t){renderDailyStudyChart(kstDay());return;}
             deepDiveState=state;t.ratings.set(index,label);t.busy=false;
             if(dest>=0)t.sync();
             else move(t.queue.length);
@@ -4043,9 +4084,7 @@ function deepPractice(id){
     const heading=element('div','dd-step');
     heading.append(element('span','dd-badge','Step 5'),element('h3','',deepStages[4]));
     document.getElementById('dd-top').replaceChildren(heading);
-    const originals=deepSources(s).filter(c=>c.english?.trim()).map((c,i)=>({
-        original:true,number:i+1,situation:deepPracticeHint(saved,c),intent:c.korean||'해석 미등록',final:c.english
-    }));
+    const originals=deepOriginalQuestions(s,true);
     const custom=s.cards.map((c,i)=>({...c,number:i+1}));
     const sessionId=deepId();
     deepRetryForm([...originals,...custom],()=>finishDeepPractice(s,sessionId));
@@ -4359,6 +4398,18 @@ function deepFeedback(text,final,showHints=true){
     if(r.spellings.length)box.append(element('small','','이름 표기 · '+r.spellings.join(', ')));
     return box;
 }
+// A source has one answer even when several exercises share it. Practice is disposable.
+function deepOriginalQuestions(s,practice=false){
+    return deepSources(s).filter(c=>c.english?.trim()).map((c,i)=>{
+        const item={original:true,number:i+1,situation:practice?deepPracticeHint(s,c):c.nuance,
+            intent:c.korean||'해석 미등록',final:c.english};
+        if(practice)return item;
+        return Object.defineProperties(item,{
+            retry:{get:()=>c.sourceRetry||'',set:v=>{c.sourceRetry=v;}},
+            retryChecked:{get:()=>!!c.sourceChecked,set:v=>{c.sourceChecked=v;}}
+        });
+    });
+}
 function deepRetryForm(cards,onFinish=null){
     const practice=!!onFinish;
     const footer=document.getElementById('dd-action');
@@ -4366,16 +4417,17 @@ function deepRetryForm(cards,onFinish=null){
         deepBody.replaceChildren();
         deepStatus.textContent='';
         cards.forEach((c,i)=>{
-            c.retryChecked=graded;
+            if(graded)c.retryChecked=true;
             deepExercise(c,i,true,[],practice,()=>{
+                cards.forEach(q=>q.retryChecked=false);
                 render(false);
                 deepBody.querySelectorAll('textarea')[i]?.focus();
-            });
+            },graded);
         });
         deepBody.scrollTop=0;
         if(graded){
             const again=missionButton('⟳ 재도전','deep-button deep-primary',()=>{
-                cards.forEach(c=>c.retry='');
+                cards.forEach(c=>{c.retry='';c.retryChecked=false;});
                 render(false);
             });
             footer.replaceChildren(again,missionButton('완료','deep-button dd-next',onFinish||deepFinish));
@@ -4388,13 +4440,14 @@ function deepRetryForm(cards,onFinish=null){
                     deepBody.querySelectorAll('textarea')[i]?.focus();return;
                 }
                 render(true);
+                return trackDeepGrade(cards);
             }));
         }
     }
-    if(practice)cards.forEach(c=>c.retry='');
+    if(practice)cards.forEach(c=>{c.retry='';c.retryChecked=false;});
     render(!practice&&cards.every(c=>c.retryChecked&&studyWritingTokens(c.retry||'').length));
 }
-function deepExercise(c,i,retry,fields,practice=false,reopen=null){
+function deepExercise(c,i,retry,fields,practice=false,reopen=null,graded=true){
     const card=element('section','deep-card dd-exercise dd-compact');
     const title=(c.original?'기본 예문 ':'작문 ')+(c.number||i+1);
     const problem=element('div','dd-problem');
@@ -4407,7 +4460,7 @@ function deepExercise(c,i,retry,fields,practice=false,reopen=null){
     const key=retry?'retry':'draft';
     function paint(){
         const checked=retry?c.retryChecked:c.final;
-        if(checked&&c[key]?.trim()&&c.final){
+        if(checked&&c[key]?.trim()&&c.final&&graded){
             area.replaceChildren(deepFeedback(c[key],c.final,retry));
             if(!practice)area.append(missionButton('수정하기','dd-edit',reopen||(()=>edit(true))));
         }else edit(false);
@@ -4452,8 +4505,10 @@ function deepMissing(s,through){
         if(i>=0)return {step:4,message:'Step 4의 '+(i+1)+'번 '+(s.cards[i].draft?.trim()?'작문에 AI 첨삭 결과를 반영해 주세요.':'작문을 작성해 주세요.')};
     }
     if(through>=5){
+        const j=sources.findIndex(c=>c.sourceChecked!==true||!studyWritingTokens(c.sourceRetry||'').length);
+        if(j>=0)return {step:5,index:j,message:'기본 예문 '+(j+1)+'번을 다시 쓰고 채점해 주세요.'};
         const i=s.cards.findIndex(c=>c.retryChecked!==true||!studyWritingTokens(c.retry||'').length);
-        if(i>=0)return {step:5,message:'Step 5의 '+(i+1)+'번 문장을 다시 쓰고 채점해 주세요.'};
+        if(i>=0)return {step:5,index:sources.length+i,message:'작문 '+(i+1)+'번을 다시 쓰고 채점해 주세요.'};
     }
     return null;
 }
@@ -4522,6 +4577,8 @@ function deepScenes(s,sources){
                 s.cards.splice(index,1);
                 if(c===source){
                     const next=group[1];
+                    if(c.sourceRetry!==undefined)next.sourceRetry=c.sourceRetry;
+                    if(c.sourceChecked!==undefined)next.sourceChecked=c.sourceChecked;
                     delete next.sourceId;
                     for(const rest of group.slice(2))rest.sourceId=next.id;
                 }
@@ -4614,7 +4671,7 @@ function deepRenderEditor() {
         s.cards.forEach((c,i)=>deepExercise(c,i,false,fields));
         heading.append(missionButton('AI 첨삭','deep-button deep-primary',()=>deepBulk(s,'final',fields)));
     }else{
-        deepRetryForm(s.cards);
+        deepRetryForm([...deepOriginalQuestions(s),...s.cards]);
         return;
     }
     document.getElementById('dd-action').replaceChildren(missionButton('다음','deep-button dd-next',()=>deepGo(step+1)));
@@ -9016,9 +9073,36 @@ expressionSearchMore.addEventListener('click', () => {
                 !Array.isArray(saved.days) || saved.days.length !== 7 ||
                 !saved.days.every((d,i) => d.date === isoDay(utcDay(today) - (6-i)*DAY_MS) &&
                     (d.count === null || valid(d.count)) && Array.isArray(d.byMode) &&
-                    d.byMode.length === 6 && d.byMode.every(valid))) return;
+                    [6,7].includes(d.byMode.length) && d.byMode.every(valid))) return;
+            for(const d of saved.days)if(d.byMode.length===6)d.byMode.push(0);
             drawWeeklyStudy(saved.days, saved.unique);
         } catch { /* Wait for live data when local storage is unavailable. */ }
+    }
+
+    function includeDeepActivity(rows,state,jubs){
+        const days=rows.map(row=>new Set(state.studyActivity?.[row.date]?.byMode?.deepDive||[]));
+        const targets=new Set(days.flatMap(day=>[...day]));
+        // Only alias textbook and collected cards matching a Deep Dive target this week.
+        const aliases=new Map();
+        if(targets.size)for(const j of jubs){
+            if(!j?.eng||!j.ch)continue;
+            const text=deepSentenceKey(j.eng);
+            if(targets.has(text))aliases.set(cardKey(makeJubCard(j)),text);
+        }
+        rows.forEach((row,i)=>{
+            const day=days[i];
+            row.byMode[6]=day.size;
+            if(!targets.size)return;
+            const unique=new Set();
+            for(const key of row.sentences){
+                const text=aliases.get(key)||deepSentenceKey(String(key).replace(/^[^_]+_/,''));
+                unique.add(targets.has(text)?'deep:'+text:key);
+            }
+            for(const text of day)unique.add('deep:'+text);
+            row.sentences=unique;
+            if(day.size)row.tracked=true;
+            if(row.tracked)row.count=unique.size;
+        });
     }
 
     function renderDailyStudyChart(today, writingProgress) {
@@ -9032,6 +9116,7 @@ expressionSearchMore.addEventListener('click', () => {
             row.tracked=true;
             row.count=row.sentences.size;
         }
+        includeDeepActivity(data,missionState,savedJubs);
         const weeklyUnique = new Set(data.filter(d => d.tracked).flatMap(d => [...d.sentences])).size;
         const days = data.map(({date, count, byMode}) => ({date, count, byMode}));
         drawWeeklyStudy(days, weeklyUnique);
@@ -9052,7 +9137,7 @@ expressionSearchMore.addEventListener('click', () => {
         panel.classList.remove('weekly-loading');
         const totals = data.filter(day => day.count != null);
         const total = totals.reduce((sum, day) => sum + day.count, 0);
-        const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문'];
+        const labels = ['미션', '학습', '툭탁', '줍줍', '변형', '작문', '딥다이브'];
         const modeTotals = labels.map((_, index) => totals.reduce((sum, day) => sum + day.byMode[index], 0));
         field('fsrs-daily-modes').textContent =
             labels.map((label, index) => `${label} ${modeTotals[index]}`).join(' · ');
