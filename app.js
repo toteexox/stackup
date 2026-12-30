@@ -1390,6 +1390,31 @@ function missionShareComplete(date) {
         missionCompletionTimes(date, missionState.days?.[date]).every(time => Number.isFinite(Date.parse(time)));
 }
 
+function appendHomeShare(audio, share) {
+    const icon = element('span', 'mission-share-icon', '↑');
+    icon.setAttribute('aria-hidden', 'true');
+    share.prepend(icon);
+    audio.append(share);
+}
+
+// Reserve the real button's space while the profile and IndexedDB recording load.
+// Never restore another session's click handler, clip or completion state.
+function renderHomeSharePreview(missions) {
+    const audio = document.getElementById('home-mission-audio');
+    audio.replaceChildren();
+    const first = missions[0];
+    const hasRecordMission = first?.localName === 'button' &&
+        first.classList.contains('home-mission') && !first.classList.contains('home-sub-mission');
+    audio.hidden = beginnerCourse || !(hasRecordMission || missionForDay(kstDay()));
+    if (audio.hidden) return;
+    const share = element('button', 'study-action mission-share-button', '공유하기');
+    share.type = 'button';
+    share.disabled = true;
+    share.setAttribute('aria-disabled', 'true');
+    share.setAttribute('aria-busy', 'true');
+    appendHomeShare(audio, share);
+}
+
 function renderHomeMissionRecording() {
     const previous = previousGraceMission();
     const mission = displayedHomeMission();
@@ -1415,10 +1440,7 @@ function renderHomeMissionRecording() {
         return shareCertification(currentClip, image);
     });
     share.setAttribute('aria-disabled', String(!clip || !missionShareComplete(recordingDate)));
-    const icon = element('span', 'mission-share-icon', '↑');
-    icon.setAttribute('aria-hidden', 'true');
-    share.prepend(icon);
-    audio.append(share);
+    appendHomeShare(audio, share);
     if (clip) audio.append(missionButton('음성 파일 저장', 'study-action', () => downloadMissionFile(clip)));
 }
 
@@ -8672,7 +8694,7 @@ expressionSearchMore.addEventListener('click', () => {
         if (preview) {
             document.getElementById('today-heading').textContent = '🔥 오늘의 미션';
             document.getElementById('mission-back-today').hidden = true;
-            document.getElementById('home-mission-audio').hidden = true;
+            renderHomeSharePreview(preview[0]);
             HOME_PREVIEW_SECTIONS.forEach((id, index) => document.getElementById(id).replaceChildren(...preview[index]));
         } else {
             renderStackUpHome();
