@@ -3641,13 +3641,18 @@ function talkTile(s){
 }
 function releaseTalkAudio(){
     const audio=talkSession?.audio;
-    if(audio){audio.onplay=audio.onpause=audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load();}
-    if(talkSession?.url){URL.revokeObjectURL(talkSession.url);talkSession.url=null;}
+    if(!audio)return;
+    talkSession.playId++;
+    audio.onplay=audio.onpause=audio.onended=audio.onerror=null;
+    audio.pause();
+    loadCardRecording(audio,null);
 }
 function closeTalk(){
     talkDialog.onkeydown=null;
     if(!talkSession)return;
     releaseTalkAudio();
+    for(const url of talkSession.clips.values())releaseQuizRecordingSource(url);
+    talkSession.clips.clear();
     const capture=talkSession.capture;
     talkSession=null;
     if(capture&&activeCapture===capture)stopRecording();
@@ -3658,7 +3663,8 @@ function startTalk(){
     const sets=deepSets().filter(s=>talkSelection.has(s.id)&&talkReady(s)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
     if(!sets.length)return;
     const queue=sets.flatMap(s=>s.cards.map((c,i)=>({s,c,i})));
-    talkSession={uid:currentUserUid,id:deepId(),queue,index:0,busy:false,ratings:new Map(),clips:new Map(),speed:1};
+    talkSession={uid:currentUserUid,id:deepId(),queue,index:0,busy:false,ratings:new Map(),clips:new Map(),speed:1,playId:0,audio:element('audio','')};
+    talkSession.audio.preload='auto';
     renderTalk();talkDialog.showModal();
 }
 function talkPatch(data,item,sessionId,label){
@@ -3725,37 +3731,54 @@ function renderTalk(){
     shell.append(tools,card);
     const footer=element('div','quiz-footer stack-quiz-card');
     const controls=element('div','quiz-audio-action-row');
-    const audio=t.audio=element('audio','');audio.preload='auto';t.capture=null;
+    const audio=t.audio;t.capture=null;
     const message=element('small','dd-msg','');
     message.setAttribute('role','status');
     function move(dest){
         if(t.busy||activeCapture||talkSession!==t||dest<0||dest>t.queue.length)return;
         releaseTalkAudio();t.index=dest;t.sync=null;renderTalk();
     }
-    function attach(clip){
-        audio.src=clip.dataUrl||(t.url=URL.createObjectURL(clip.blob));audio.playbackRate=t.speed;
+    const current=()=>talkSession===t&&t.index===index&&talkDialog.open;
+    function attach(url){
+        audio.defaultPlaybackRate=t.speed;
+        loadCardRecording(audio,url);
+        audio.playbackRate=t.speed;
     }
     if(t.clips.has(index))attach(t.clips.get(index));
     const mic=missionButton('🎤 녹음 시작','quiz-bar-action-btn',()=>{
         if(t.capture&&activeCapture===t.capture){stopRecording();return;}
         if(activeCapture||t.busy)return;
+        t.playId++;
         audio.pause();
-        beginCapture({accept:(blob,dataUrl)=>{
-            if(talkSession!==t||t.audio!==audio||!talkDialog.open)return;
-            releaseTalkAudio();
-            audio.onplay=audio.onpause=audio.onended=t.sync;
-            const clip=dataUrl?{dataUrl}:{blob};t.clips.set(index,clip);attach(clip);
+        beginCapture({regularQuiz:true,accept:(blob,dataUrl)=>{
+            if(!current())return;
+            const previous=t.clips.get(index);
+            const url=dataUrl||URL.createObjectURL(blob);
+            t.clips.set(index,url);
+            attach(url);
+            releaseQuizRecordingSource(previous);
             message.textContent='녹음한 목소리를 들어보세요.';t.sync();
         }});
         t.capture=activeCapture;t.sync();
     });
     const play=missionButton('내 녹음 듣기','quiz-bar-action-btn',async()=>{
+        if(!current()||activeCapture||t.busy||!t.clips.has(index))return;
+        const request=++t.playId;
         if(!audio.paused){audio.pause();return;}
-        try{audio.currentTime=0;audio.playbackRate=t.speed;await audio.play();}catch{message.textContent='재생하지 못했어요. 다시 녹음해 주세요.';}
+        stopAll();
+        message.textContent='';
+        try{
+            // play() resumes a pause and automatically restarts an ended clip.
+            await playCardRecording(audio,t.speed);
+        }catch(error){
+            if(current()&&request===t.playId&&error.name!=='AbortError')
+                message.textContent='녹음을 재생하지 못했어요. 다시 시도해 주세요.';
+        }
+        if(current()&&request===t.playId)t.sync();
     });
     const speed=element('div','quiz-speed-panel'),line=element('div','speed-controls-row'),group=element('div','btn-grp');
     const rates=[0.3,0.5,0.7,1];
-    const speeds=rates.map(v=>missionButton('x'+v.toFixed(1),'btn',()=>{t.speed=v;audio.playbackRate=v;t.sync();}));
+    const speeds=rates.map(v=>missionButton('x'+v.toFixed(1),'btn',()=>{t.speed=v;audio.defaultPlaybackRate=v;audio.playbackRate=v;t.sync();}));
     group.append(...speeds);line.append(element('span','quiz-speed-label','오디오 배속'),group);speed.append(line);
     const status=element('div','quiz-status-panel'),grades=element('div','status-choice-grp');
     const buttons=talkLabels.map((label,i)=>missionButton(label,'status-badge-btn '+['tg','bb','bg'][i],async()=>{
@@ -3819,6 +3842,12 @@ function renderTalk(){
         });
     };
     audio.onplay=audio.onpause=audio.onended=t.sync;
+    audio.onerror=()=>{
+        if(current()&&audio.error&&t.clips.has(index)){
+            message.textContent='녹음을 불러오지 못했어요. 다시 시도해 주세요.';
+            t.sync();
+        }
+    };
     controls.append(play,mic,audio);status.append(element('h4','','🎯 성취도 체크'),grades);
     footer.append(speed,controls,status,message);talkDialog.append(footer);t.sync();
 }
@@ -12985,11 +13014,19 @@ function navigateQuiz(dir, isAuto = false) {
 
     function setQuizRecordingSource(url) {
         recordedAudioUrl = url || null;
-        const recording = document.getElementById('record-player');
-        if (recording.getAttribute('src') === recordedAudioUrl) return;
-        if (recordedAudioUrl) recording.src = recordedAudioUrl;
+        loadCardRecording(document.getElementById('record-player'), recordedAudioUrl);
+    }
+
+    function loadCardRecording(recording, url) {
+        if (recording.getAttribute('src') === url) return;
+        if (url) recording.src = url;
         else recording.removeAttribute('src');
         recording.load();
+    }
+
+    function playCardRecording(recording, speed) {
+        recording.playbackRate = speed;
+        return recording.play();
     }
 
     function releaseQuizRecordingSource(url) {
@@ -13466,8 +13503,7 @@ function navigateQuiz(dir, isAuto = false) {
         const button = document.getElementById('play-record-btn');
         const label = document.getElementById('record-btn-text');
         try {
-            recording.playbackRate = player.playbackRate;
-            await recording.play();
+            await playCardRecording(recording, player.playbackRate);
             if (request !== playbackRequest || recording.paused || !button.isConnected) return;
             label.textContent = '⏹️ 재생 정지';
             button.style.background = '#a8e6cf';
