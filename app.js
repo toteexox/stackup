@@ -3506,7 +3506,7 @@ function deepEdited(set,draft){
     return content(set)!==content(draft);
 }
 function deepWriting(set){
-    return !set.completedAt;
+    return !set.completedAt || (Array.isArray(set.cards) && deepEdited(set,set.editDraft));
 }
 function deepListOrder(a,b){
     return Number(deepWriting(b))-Number(deepWriting(a))||(b.updatedAt||0)-(a.updatedAt||0);
@@ -4275,8 +4275,6 @@ function deepSearch(s){
                 const pick=missionButton('','deep-result',()=>{
                     if(selected.has(normalizeExpressionSearch(c.english)))return;
                     // Refresh only the shared analysis. Keep all surviving exercises and IDs.
-                    if((s.note||s.cards.some(x=>x.nuance))&&
-                        !confirm('예문을 추가하면 뉘앙스와 표현노트만 초기화돼요. 기존 상황과 작문, 첨삭, 채점 결과는 유지돼요. 추가할까요?'))return;
                     for(const card of s.cards)card.nuance='';
                     s.cards.push(deepNewCard(c));
                     s.note='';
@@ -4548,8 +4546,6 @@ function deepRenderEditor() {
             const panel=deepExample(c,i);
             panel.append(deepIcon('×',(i+1)+'번 표현 삭제',()=>{
                 const group=deepGroup(s,c);
-                if(group.some(x=>x.nuance||deepHasScene(x)||x.retryChecked)&&
-                    !confirm('이 예문과 연결된 뉘앙스, 상황, 작문, 첨삭과 채점 결과를 함께 삭제할까요?'))return;
                 s.cards=s.cards.filter(x=>!group.includes(x));
                 s.passed=[1,2,3,4,5].filter(n=>deepDone(n,s));
                 deepStatus.textContent='';
