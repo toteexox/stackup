@@ -3395,8 +3395,17 @@ function refreshDeepMission(button=document.getElementById('home-deep-review')){
 }
 let deepFilter='';
 function deepCategories(state=deepDiveState){
-    return Object.entries(state.categories||{}).filter(([,c])=>c?.name&&!c.deleted)
+    const items=Object.entries(state.categories||{}).filter(([,c])=>c?.name&&!c.deleted)
         .sort((a,b)=>a[1].createdAt-b[1].createdAt);
+    // Virtual until edited. Reuse a personal category with the same name.
+    if(!state.categories?.thoughts&&!items.some(([,c])=>c.name.replace(/\s/g,'')==='생각말하기'))
+        items.unshift(['thoughts',{name:'생각 말하기',createdAt:0}]);
+    return items;
+}
+function matchesDeepCategory(s){
+    if(!deepFilter)return true;
+    if(deepFilter==='__none')return !s.categoryId||!deepCategories().some(([key])=>key===s.categoryId);
+    return s.categoryId===deepFilter;
 }
 function deepCategorySelect(id){
     const select=element('select','dd-category');
@@ -3420,9 +3429,9 @@ async function deepCategoryWrite(build,after){
         deepDiveState=state;after();deepRenderHome();
     }finally{deepBusy=false;}
 }
-function deepCategoryDialog(id){
-    const current=deepDiveState.categories?.[id];
-    const field=deepInput('카테고리 이름',current?.name,()=>{},false,'예) 일상 회화');
+function deepCategoryDialog(id,fromManager=false){
+    const current=deepCategories().find(([key])=>key===id)?.[1];
+    const field=deepInput('카테고리 이름',current?.name,()=>{},false,'예) 생각말하기');
     const input=field.querySelector('input');input.maxLength=32;
     const error=element('small','deep-receipt');error.setAttribute('role','alert');
     const key=id||deepId();
@@ -3431,17 +3440,13 @@ function deepCategoryDialog(id){
         if(remove&&!confirm('카테고리를 삭제할까요? 학습은 미분류로 남아요.'))return;
         try{
             await deepCategoryWrite(state=>{
-                const old=state.categories?.[key];
+                const old=deepCategories(state).find(([k])=>k===key)?.[1];
                 if(id&&(!old||old.deleted))throw Error('이미 삭제된 카테고리예요.');
-                if(remove){
-                    const sets={};
-                    for(const s of deepSets(state))if(s.categoryId===key)sets[s.id]={categoryId:null};
-                    return {categories:{[key]:{deleted:true}},...(Object.keys(sets).length?{sets}:{})};
-                }
+                if(remove)return deepRemoveCategory(state,key);
                 if(!name||['전체','미분류','＋','+'].includes(name))throw Error('다른 이름을 입력해 주세요.');
                 if(deepCategories(state).some(([k,c])=>k!==key&&c.name.toLowerCase()===name.toLowerCase()))throw Error('이미 있는 이름이에요.');
-                return {categories:{[key]:{name,createdAt:old?.createdAt||simulatedNow()}}};
-            },()=>{deepFilter=remove?'':key;popup.close();});
+                return {categories:{[key]:{name,createdAt:old?.createdAt??simulatedNow()}}};
+            },()=>{popup.close();if(fromManager)deepManageCategories();});
         }catch(e){error.textContent=e.message||'저장하지 못했어요.';}
     }
     const buttons=element('div','deep-actions');
@@ -3453,17 +3458,46 @@ function deepCategoryDialog(id){
 }
 function deepCategoryBar(){
     const bar=document.getElementById('dd-categories'),items=deepCategories();
-    if(!items.some(([id])=>id===deepFilter))deepFilter='';
+    if(deepFilter!=='__none'&&!items.some(([id])=>id===deepFilter))deepFilter='';
     bar.replaceChildren();
-    for(const [id,c] of [['',{name:'전체'}],...items]){
+    for(const [id,c] of [['',{name:'전체'}],...items,['__none',{name:'미분류'}]]){
         const tab=missionButton(c.name,'dd-tab',()=>{deepFilter=id;deepRenderHome();});
         tab.setAttribute('aria-pressed',String(deepFilter===id));
-        bar.append(tab);
-        if(id&&id===deepFilter)bar.append(deepIcon('⚙','카테고리 관리',()=>deepCategoryDialog(id)));
+        const sep=element('span','dd-sep','|');sep.setAttribute('aria-hidden','true');
+        bar.append(tab,sep);
     }
     const plus=deepIcon('＋','카테고리 추가하기',()=>deepCategoryDialog());
-    plus.disabled=!progressReady;
-    bar.append(element('span','','|'),plus);
+    const manage=deepIcon('⚙️','카테고리 관리',deepManageCategories);
+    plus.disabled=manage.disabled=!progressReady;
+    bar.append(plus,manage);
+}
+function deepManageCategories(){
+    const error=element('small','deep-receipt');
+    error.setAttribute('role','alert');
+    const rows=deepCategories().map(([id,c])=>{
+        const row=element('div','dd-manage-row');
+        const edit=jubIconButton('수정',()=>{popup.close();deepCategoryDialog(id,true);});
+        const remove=jubIconButton('삭제',async()=>{
+            if(deepBusy||!confirm('“'+c.name+'” 카테고리를 삭제할까요? 학습은 미분류에 남아요.'))return;
+            try{
+                await deepCategoryWrite(state=>{
+                    const live=deepCategories(state).find(([k])=>k===id)?.[1];
+                    if(live?.name!==c.name)throw Error('카테고리가 변경됐어요. 다시 열어 주세요.');
+                    return deepRemoveCategory(state,id);
+                },()=>{if(popup.open&&row.isConnected){popup.close();deepManageCategories();}});
+            }catch(e){error.textContent=e.message||'삭제하지 못했어요.';}
+        });
+        edit.setAttribute('aria-label',c.name+' 수정');remove.setAttribute('aria-label',c.name+' 삭제');
+        row.append(element('span','',c.name),edit,remove);return row;
+    });
+    const add=missionButton('＋','deep-button dd-manage-add',()=>{popup.close();deepCategoryDialog(undefined,true);});
+    add.title='카테고리 추가하기';add.setAttribute('aria-label',add.title);
+    const popup=deepPopup('카테고리 관리',error,...rows,add);
+}
+function deepRemoveCategory(state,id){
+    const sets={};
+    for(const s of deepSets(state))if(s.categoryId===id)sets[s.id]={categoryId:null};
+    return {categories:{[id]:{deleted:true}},...(Object.keys(sets).length?{sets}:{})};
 }
 function deepEdited(set,draft){
     if(!Array.isArray(draft?.cards))return false;
@@ -3485,6 +3519,9 @@ function deepTitleParts(set){
     return /[가-힣]/.test(old)?[old,'']:['',old];
 }
 function deepRounds(set){
+    return deepTalkRounds(set)+(set?.completedAt&&Number.isSafeInteger(set.writingRounds)?Math.max(0,set.writingRounds):0);
+}
+function deepTalkRounds(set){
     if(!set?.completedAt)return 0;
     if(Number.isSafeInteger(set.talkRounds))return Math.max(0,set.talkRounds);
     return Number.isSafeInteger(set.rounds)?Math.max(0,set.rounds-1):0;
@@ -3498,7 +3535,7 @@ function deepRenderHome() {
     document.getElementById('deep-dive-create').disabled = !progressReady;
     const list=document.getElementById('deep-dive-list');
     deepCategoryBar();
-    const sets=deepSets().filter(s=>!deepFilter||s.categoryId===deepFilter).sort(deepListOrder);
+    const sets=deepSets().filter(s=>matchesDeepCategory(s)).sort(deepListOrder);
     for(const key of talkSelection)if(!sets.some(s=>s.id===key&&talkReady(s)))talkSelection.delete(key);
     list.replaceChildren(...sets.map(talkTile));
     syncTalkChoice();
@@ -3515,7 +3552,7 @@ function talkCounts(set){
     return [...counts,set.cards.length-counts.reduce((a,b)=>a+b,0)];
 }
 function visibleTalkSets(){
-    return deepSets().filter(s=>(!deepFilter||s.categoryId===deepFilter)&&talkReady(s));
+    return deepSets().filter(s=>(matchesDeepCategory(s))&&talkReady(s));
 }
 function toggleAllDeep(){
     if(!progressReady)return;
@@ -3568,7 +3605,7 @@ function talkTile(s){
     }
     const n=deepRounds(s);
     const stamp=element('span','tracker-stamp',String(n));
-    stamp.setAttribute('aria-label','툭탁 '+n+'회독');
+    stamp.setAttribute('aria-label','작문·툭탁 누적 '+n+'회독');
     const counts=element('span','tracker-scores');
     talkCounts(s).forEach((value,i)=>{
         if(i)counts.append(element('span','tracker-divider',' / '));
@@ -3578,6 +3615,7 @@ function talkTile(s){
     });
     body.append(meta,stamp,element('strong','',title),element('span','dd-total',ready?s.cards.length+'문장':s.completedAt?'첨삭 문장 확인 필요':'작성 중'),counts);
     const actions=element('div','deep-actions');
+    if(ready)actions.append(missionButton('작문 연습','deep-button dd-practice',()=>deepPractice(s.id)));
     actions.append(missionButton(writing?'이어하기':'수정','deep-button',()=>deepOpenEditor(s.id)),
         missionButton('삭제','deep-button',()=>deepDelete(s.id)));
     row.append(body);
@@ -3593,7 +3631,7 @@ function talkTile(s){
                     if(!state.sets?.[s.id]||state.sets[s.id].deleted)throw Error('학습을 찾을 수 없어요.');
                     if(id&&!deepCategories(state).some(([k])=>k===id))throw Error('카테고리를 찾을 수 없어요.');
                     return {sets:{[s.id]:{categoryId:id||null}}};
-                },()=>{if(deepFilter)deepFilter=id;});
+                },()=>{});
             }catch(e){select.value=s.categoryId||'';alert(e.message||'분류를 저장하지 못했어요.');}
             finally{select.disabled=false;}
         };
@@ -3607,6 +3645,7 @@ function releaseTalkAudio(){
     if(talkSession?.url){URL.revokeObjectURL(talkSession.url);talkSession.url=null;}
 }
 function closeTalk(){
+    talkDialog.onkeydown=null;
     if(!talkSession)return;
     releaseTalkAudio();
     const capture=talkSession.capture;
@@ -3619,7 +3658,7 @@ function startTalk(){
     const sets=deepSets().filter(s=>talkSelection.has(s.id)&&talkReady(s)).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
     if(!sets.length)return;
     const queue=sets.flatMap(s=>s.cards.map((c,i)=>({s,c,i})));
-    talkSession={uid:currentUserUid,id:deepId(),queue,index:0,busy:false};
+    talkSession={uid:currentUserUid,id:deepId(),queue,index:0,busy:false,ratings:new Map(),clips:new Map(),speed:1};
     renderTalk();talkDialog.showModal();
 }
 function talkPatch(data,item,sessionId,label){
@@ -3628,42 +3667,76 @@ function talkPatch(data,item,sessionId,label){
         const before=s.cards[k];return v.id!==before.id||v.final!==before.final||v.situation!==before.situation||v.intent!==before.intent;
     }))throw Error('학습 내용이 변경됐어요. 목록을 새로고침해 주세요.');
     if(!talkLabels.includes(label)||live.cards[i]?.id!==c.id)throw Error('평가할 문장을 확인해 주세요.');
-    const last=i===s.cards.length-1;
+
     if(live.lastTalk===sessionId)return {value:state};
-    if(deepRounds(live)!==deepRounds(s))throw Error('다른 곳에서 회독을 완료했어요. 새로고침해 주세요.');
+    if(deepTalkRounds(live)!==deepTalkRounds(s))throw Error('다른 곳에서 회독을 완료했어요. 새로고침해 주세요.');
     const cards=live.cards.map((v,k)=>k===i?{...v,talkRating:label,talkSession:sessionId}:v);
     const change={cards};
-    if(last){
-        if(!cards.every(v=>v.talkSession===sessionId))throw Error('다른 연습 기록과 겹쳤어요. 이 세트를 다시 시작해 주세요.');
-        change.talkRounds=deepRounds(live)+1;change.lastTalk=sessionId;
+    const complete=cards.every(v=>v.talkSession===sessionId);
+    if(!complete&&talkSession?.id===sessionId&&talkSession.queue.every((x,k)=>
+        x.s.id!==s.id||x===item||talkSession.ratings.has(k)))
+        throw Error('다른 곳에서 평가가 바뀌었어요. 이 세트를 다시 시작해 주세요.');
+    if(complete){
+        change.talkRounds=deepTalkRounds(live)+1;change.lastTalk=sessionId;
     }
     const delta={sets:{[s.id]:change}};
     return {patch:{stackUpDeepDive:delta},value:mergeMissionMaps(state,delta)};
 }
 function renderTalk(){
     const t=talkSession,item=t.queue[t.index];
-    const exit=deepIcon('×','툭탁 닫기',()=>talkDialog.close());
-    const top=element('div','dd-row');
-    top.append(element('strong','','🐳 Deep Dive · 툭탁'),exit);
-    talkDialog.replaceChildren(top);talkDialog.scrollTop=0;
+    talkDialog.onkeydown=null;
+    const exit=missionButton('×','quiz-close',()=>talkDialog.close());
+    exit.setAttribute('aria-label','툭탁 닫기');
+    const shell=element('div','quiz-container stack-quiz-card');
+    const top=element('div','quiz-card-meta-row');
+    const counter=element('div','quiz-card-counter-group');
+    counter.append(element('div','quiz-type-badge','🐳 Deep Dive'),element('div','quiz-pagination-counter',Math.min(t.index+1,t.queue.length)+' / '+t.queue.length));
+    top.append(counter,exit);shell.append(top);
+    talkDialog.replaceChildren(shell);talkDialog.scrollTop=0;
     if(!item){
         const count=new Set(t.queue.map(x=>x.s.id)).size;
         talkDialog.append(element('strong','dd-finished',count+'개 학습 · '+t.queue.length+'문장 완료'),
             element('p','','완료한 학습마다 회독을 1회씩 더했어요.'),missionButton('닫기','deep-button deep-primary',()=>talkDialog.close()));
         return;
     }
-    const {s,c}=item;
-    const card=element('section','dd-flash');
-    const reveal=missionButton('영어 문장 보기','dd-reveal',()=>{
-        reveal.textContent=c.final;reveal.className='dd-reveal visible';reveal.disabled=true;
-        grades.hidden=false;
+    const {s,c}=item,index=t.index;
+    counter.children[0].textContent='🐳 '+(s.title||'Deep Dive');
+    const tools=element('div','quiz-card-meta-row quiz-tools-row');
+    const badge=element('div','quiz-status-badge',t.ratings.get(index)||c.talkRating||'미평가');
+    badge.dataset.status=badge.textContent;
+    tools.append(badge);
+    const card=element('div','quiz-split-card');
+    const ko=element('div','quiz-card-top-korean-zone'),prompt=element('div','quiz-prompt');
+    prompt.append(element('small','dd-position',c.situation||''),element('div','quiz-card-copy dd-intent',c.intent));
+    ko.append(prompt);
+    const en=element('div','quiz-card-bottom-english-zone');
+    const answer=element('div','dd-final-answer quiz-card-copy',c.final);
+    const guide=missionButton('💡 터치해서 영어 정답 확인','dd-tap',()=>{});
+    const nav=element('div','quiz-in-card-nav');
+    const prev=missionButton('◀','quiz-nav-arrow',e=>{e?.stopPropagation();move(index-1);});
+    const next=missionButton('▶','quiz-nav-arrow',e=>{
+        e?.stopPropagation();
+        const dest=index+1<t.queue.length?index+1:t.queue.findIndex((_,i)=>!t.ratings.has(i));
+        if(dest===index){show(true);message.textContent='성취도를 선택하면 회독이 완료돼요.';return;}
+        move(dest<0?t.queue.length:dest);
     });
-    card.append(element('small','',c.situation),element('strong','',c.intent),reveal);
-    const controls=element('div','dd-record');
+    prev.setAttribute('aria-label','이전 카드');next.setAttribute('aria-label','다음 카드');
+    nav.append(prev,next);en.append(answer,guide,nav);card.append(ko,en);
+    shell.append(tools,card);
+    const footer=element('div','quiz-footer stack-quiz-card');
+    const controls=element('div','quiz-audio-action-row');
     const audio=t.audio=element('audio','');audio.preload='auto';t.capture=null;
-    const message=element('small','dd-msg','먼저 영어로 말한 뒤 문장을 확인해 보세요.');
+    const message=element('small','dd-msg','');
     message.setAttribute('role','status');
-    const mic=missionButton('🎙️ 녹음','deep-button',()=>{
+    function move(dest){
+        if(t.busy||activeCapture||talkSession!==t||dest<0||dest>t.queue.length)return;
+        releaseTalkAudio();t.index=dest;t.sync=null;renderTalk();
+    }
+    function attach(clip){
+        audio.src=clip.dataUrl||(t.url=URL.createObjectURL(clip.blob));audio.playbackRate=t.speed;
+    }
+    if(t.clips.has(index))attach(t.clips.get(index));
+    const mic=missionButton('🎤 녹음 시작','quiz-bar-action-btn',()=>{
         if(t.capture&&activeCapture===t.capture){stopRecording();return;}
         if(activeCapture||t.busy)return;
         audio.pause();
@@ -3671,60 +3744,83 @@ function renderTalk(){
             if(talkSession!==t||t.audio!==audio||!talkDialog.open)return;
             releaseTalkAudio();
             audio.onplay=audio.onpause=audio.onended=t.sync;
-            audio.src=dataUrl||(t.url=URL.createObjectURL(blob));
-            message.textContent='녹음한 목소리를 들어보세요.';
+            const clip=dataUrl?{dataUrl}:{blob};t.clips.set(index,clip);attach(clip);
+            message.textContent='녹음한 목소리를 들어보세요.';t.sync();
         }});
         t.capture=activeCapture;t.sync();
     });
-    const play=missionButton('🎧 듣기','deep-button',async()=>{
+    const play=missionButton('내 녹음 듣기','quiz-bar-action-btn',async()=>{
         if(!audio.paused){audio.pause();return;}
-        try{audio.currentTime=0;await audio.play();}catch{message.textContent='재생하지 못했어요. 다시 녹음해 주세요.';}
+        try{audio.currentTime=0;audio.playbackRate=t.speed;await audio.play();}catch{message.textContent='재생하지 못했어요. 다시 녹음해 주세요.';}
     });
-    const grades=element('div','deep-ratings');grades.hidden=true;
-    const buttons=talkLabels.map((label,i)=>missionButton(label,'deep-button '+['good','hard','again'][i],async()=>{
-        if(t.busy||activeCapture||talkSession!==t||t.queue[t.index]!==item||t.uid!==currentUserUid)return;
+    const speed=element('div','quiz-speed-panel'),line=element('div','speed-controls-row'),group=element('div','btn-grp');
+    const rates=[0.3,0.5,0.7,1];
+    const speeds=rates.map(v=>missionButton('x'+v.toFixed(1),'btn',()=>{t.speed=v;audio.playbackRate=v;t.sync();}));
+    group.append(...speeds);line.append(element('span','quiz-speed-label','오디오 배속'),group);speed.append(line);
+    const status=element('div','quiz-status-panel'),grades=element('div','status-choice-grp');
+    const buttons=talkLabels.map((label,i)=>missionButton(label,'status-badge-btn '+['tg','bb','bg'][i],async()=>{
+        if(t.busy||activeCapture||talkSession!==t||t.index!==index||t.uid!==currentUserUid||t.ratings.has(index))return;
         t.busy=true;t.sync();audio.pause();message.textContent='저장 중…';
-        const next=t.index+1<t.queue.length;
-        const prior={nodes:Array.from(talkDialog.children),audio,url:t.url,sync:t.sync};
-        if(next){
-            t.index++;t.url=null;renderTalk();
-        }
+        const open=t.queue.findIndex((_,k)=>k>index&&!t.ratings.has(k));
+        const dest=open>=0?open:t.queue.findIndex((_,k)=>k!==index&&!t.ratings.has(k));
+        const reveal=!answer.hidden;
+        if(dest>=0){releaseTalkAudio();t.index=dest;t.sync=null;renderTalk();}
         try{
             const state=await transactProgress(t.uid,data=>talkPatch(data,item,t.id,label));
             if(currentUserUid!==t.uid||talkSession!==t)return;
-            deepDiveState=state;t.busy=false;
-            if(next)t.sync();
-            else{releaseTalkAudio();t.index++;t.sync=null;renderTalk();}
+            deepDiveState=state;t.ratings.set(index,label);t.busy=false;
+            if(dest>=0)t.sync();
+            else move(t.queue.length);
         }catch(e){
             if(talkSession!==t)return;
-            if(next){
-                releaseTalkAudio();t.index--;t.audio=prior.audio;t.url=prior.url;t.sync=prior.sync;
-                talkDialog.replaceChildren(...prior.nodes);
+            t.busy=false;
+            if(dest>=0){
+                move(index);
+                if(reveal)t.show(true);
             }
-            t.busy=false;message.textContent=e.message||'저장하지 못했어요. 다시 평가해 주세요.';t.sync?.();
-        }finally{
-            if(next&&t.audio!==prior.audio){
-                prior.audio.onplay=prior.audio.onpause=prior.audio.onended=null;
-                prior.audio.removeAttribute('src');
-                if(prior.url)URL.revokeObjectURL(prior.url);
-            }
+            t.message.textContent=e.message||'저장하지 못했어요. 다시 평가해 주세요.';
+            t.sync?.();
         }
     }));
     grades.append(...buttons);
+    function show(open){
+        card.dataset.step=open?'english':'korean';
+        answer.hidden=!open;guide.hidden=open;
+        card.setAttribute('aria-expanded',String(open));
+    }
+    t.message=message;t.show=show;show(t.ratings.has(index));
+    guide.onclick=e=>{e?.stopPropagation();show(true);};
+    card.onclick=()=>show(answer.hidden);
+    talkDialog.onkeydown=e=>{
+        if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+        const button=e.key==='ArrowLeft'?prev:e.key==='ArrowRight'?next:null;
+        if(button&&!button.disabled){e.preventDefault();button.click();}
+    };
+    card.tabIndex=0;
+    card.onkeydown=e=>{if(e.target===card&&['Enter',' '].includes(e.key)){e.preventDefault();show(answer.hidden);}};
     t.sync=()=>{
         const capturing=activeCapture&&activeCapture===t.capture;
         if(t.busy)message.textContent='저장 중…';
-        else if(message.textContent==='저장 중…')message.textContent='먼저 영어로 말한 뒤 문장을 확인해 보세요.';
+        else if(message.textContent==='저장 중…')message.textContent='';
+        const locked=t.busy||!!activeCapture;
         mic.disabled=t.busy||!!activeCapture?.stopping;
-        mic.textContent=capturing?(activeCapture.started?'⏹ 녹음 중지':'마이크 준비 중…'):audio.src?'🎙️ 재녹음':'🎙️ 녹음';
-        play.disabled=t.busy||!!activeCapture||!audio.src;
-        play.textContent=audio.paused?'🎧 듣기':'⏸ 일시정지';
-        exit.disabled=t.busy;
-        for(const b of buttons)b.disabled=t.busy||!!activeCapture;
+        mic.textContent=capturing?(activeCapture.started?'⏹️ 녹음 중지':'마이크 준비 중…'):t.clips.has(index)?'🎤 재녹음':'🎤 녹음 시작';
+        play.disabled=locked||!t.clips.has(index);
+        play.textContent=audio.paused?'내 녹음 듣기':'⏸ 일시정지';
+        exit.disabled=t.busy;prev.disabled=locked||!index;next.disabled=locked;
+        mic.className='quiz-bar-action-btn'+(capturing?' recording-active':'');
+        speeds.forEach((b,k)=>{
+            b.className=t.speed===rates[k]?'btn active':'btn';
+            b.setAttribute('aria-pressed',String(t.speed===rates[k]));
+        });
+        buttons.forEach((b,k)=>{
+            b.disabled=locked||t.ratings.has(index);
+            b.setAttribute('aria-pressed',String(t.ratings.get(index)===talkLabels[k]));
+        });
     };
     audio.onplay=audio.onpause=audio.onended=t.sync;
-    t.sync();controls.append(mic,play,audio);
-    talkDialog.append(element('div','dd-position',s.title+' · '+(t.index+1)+' / '+t.queue.length),card,controls,message,grades);
+    controls.append(play,mic,audio);status.append(element('h4','','🎯 성취도 체크'),grades);
+    footer.append(speed,controls,status,message);talkDialog.append(footer);t.sync();
 }
 talkDialog.addEventListener('cancel',e=>{if(talkSession?.busy)e.preventDefault();});
 talkDialog.addEventListener('close',closeTalk);
@@ -3870,10 +3966,67 @@ function whaleEntries(){
             englishSearch:normalizeExpressionSearch(source.english),koreanSearch:normalizeExpressionSearch(source.korean)}),memo:nuance};
     });
 }
+// Practice stores only the round credit. Keep the original answers, draft, rewards and talk ratings.
+function practiceRoundPatch(data,s,sessionId){
+    const state=data.stackUpDeepDive||{},live=state.sets?.[s.id];
+    if(!talkReady(live)||live.cards.length!==s.cards.length||live.cards.some((c,i)=>
+        ['id','english','korean','nuance','situation','intent','final','sourceId'].some(k=>c[k]!==s.cards[i][k])))
+        throw Error('학습 내용이 변경됐어요. 다시 열어 주세요.');
+    if(live.lastWritingRound===sessionId)return {value:state};
+    const current=live.writingRounds||0;
+    if(current!==(s.writingRounds||0))throw Error('다른 기기에서 작문 회독이 변경됐어요. 다시 열어 주세요.');
+    const delta={sets:{[s.id]:{writingRounds:current+1,lastWritingRound:sessionId}}};
+    return {patch:{stackUpDeepDive:delta},value:mergeMissionMaps(state,delta)};
+}
+async function finishDeepPractice(s,sessionId){
+    if(deepBusy||s!==deepEditor||!currentUserUid||!deepDialog.open)return;
+    const uid=currentUserUid;
+    deepBusy=true;deepSetBusy(true);deepStatus.textContent='회독 저장 중…';
+    try{
+        const state=await transactProgress(uid,data=>practiceRoundPatch(data,s,sessionId));
+        if(uid!==currentUserUid||s!==deepEditor)return;
+        deepDiveState=state;
+        deepDialog.close();
+        showAppNotice('작문 연습 완료 · 1회독 추가');
+    }catch(e){
+        if(uid===currentUserUid&&s===deepEditor)deepStatus.textContent=e.message||'저장하지 못했어요. 완료를 다시 눌러 주세요.';
+    }finally{deepBusy=false;deepSetBusy(false);}
+}
+// Use the saved Step 2 hint only. Keep the published set unchanged for grading and credit.
+function deepPracticeHint(set,source){
+    const draft=set.editDraft;
+    if(!Array.isArray(draft?.cards))return source.nuance||'';
+    const match=deepSources(draft).find(c=>
+        whaleText(c.english)===whaleText(source.english)&&
+        ((c.sourceId||c.id)===(source.sourceId||source.id)||(source.key&&c.key===source.key)));
+    return match?.nuance?.trim()||source.nuance||'';
+}
+function deepPractice(id){
+    const saved=deepDiveState.sets?.[id];
+    if(!progressReady||deepBusy||deepDialog.open||!talkReady(saved))return;
+    const s=deepClone(saved);
+    deepEditor=s;
+    s.step=5;
+    deepTitle.textContent='🐳 Deep Dive';
+    deepToolbar(5);
+    const tools=document.getElementById('dd-tools');
+    tools.replaceChildren();tools.hidden=true;
+    const heading=element('div','dd-step');
+    heading.append(element('span','dd-badge','Step 5'),element('h3','',deepStages[4]));
+    document.getElementById('dd-top').replaceChildren(heading);
+    const originals=deepSources(s).filter(c=>c.english?.trim()).map((c,i)=>({
+        original:true,number:i+1,situation:deepPracticeHint(saved,c),intent:c.korean||'해석 미등록',final:c.english
+    }));
+    const custom=s.cards.map((c,i)=>({...c,number:i+1}));
+    const sessionId=deepId();
+    deepRetryForm([...originals,...custom],()=>finishDeepPractice(s,sessionId));
+    deepDialog.showModal();
+}
+
 function deepOpenEditor(id,seed,link) {
     if (!deepDialog || !progressReady || deepBusy) return;
     const saved=id && deepDiveState.sets?.[id];
-    deepEditor = saved ? deepClone(saved) : {id:deepId(), title:'',cards:[], step:1, completedAt:null,createdAt:simulatedNow(),categoryId:deepFilter||null};
+    deepEditor = saved ? deepClone(saved) : {id:deepId(), title:'',cards:[], step:1, completedAt:null,createdAt:simulatedNow(),categoryId:deepFilter==='__none'?null:deepFilter||null};
     const draft=deepEdited(deepEditor,deepEditor.editDraft)?deepEditor.editDraft:null;
     delete deepEditor.editDraft;
     if(draft) Object.assign(deepEditor,draft);
@@ -3895,7 +4048,7 @@ function deepOpenEditor(id,seed,link) {
         deepCheck(missing.step);
     }else if(link){
         const index=deepSources(deepEditor).findIndex(c=>c.id===link.sourceId);
-        const target=link.nuance?deepBody.children[0]?.children[index]:deepBody.children[index];
+        const target=link.nuance?deepBody.querySelectorAll('.dd-summary')[index]:deepBody.children[index];
         if(target){
             target.classList.add('dd-linked');
             target.scrollIntoView({block:'start'});
@@ -3916,7 +4069,7 @@ function deepPrompt(kind) {
     const compare=kind==='compare';
     const cards=compare?deepSources(deepEditor):deepEditor.cards;
     const instructions=compare?[
-        '미국 영어 회화 코치처럼 자연스러운 한국어로 설명해 줘. 아래 세 부분을 순서대로 작성해 줘.',
+        '아래 세 부분을 미국 영어 학습 노트 형식으로 작성해 줘. 핵심 표현 설명과 [표현 노트]는 학습자에게 직접 설명하듯 짧고 부드러운 해요체로 써 줘. 같은 뜻을 반복하거나 문맥에 없는 감정을 덧붙이지 마.',
         cards.length===1
             ? '먼저 “핵심 표현과 뉘앙스”에서 이 예문의 중심 표현을 한 줄로 제시해 줘. 예문별 특징에는 입력한 예문만 사용해 줘. 비슷한 표현은 아래 비교 항목에서 따로 소개해 줘.'
             : '먼저 “핵심 표현과 뉘앙스”에서 '+cards.length+'개 예문이 공유하는 표현이나 문장 틀을 한 줄로 제시해 줘. 달라지는 부분은 ~로 표시하고, 공통점이 약하면 억지로 묶지 마.',
@@ -3926,23 +4079,26 @@ function deepPrompt(kind) {
         '**이럴 때 써요** — 일상에서 이 말이 자연스럽게 나오는 장면 하나를 구체적으로.',
         '**비슷한 표현과의 차이** — 같은 상황에서 쓸 수 있는 다른 영어 표현 하나를 골라 영어로 직접 적어 줘. 첫 문장은 그 비교 표현으로 시작하고, 그 표현을 고르면 어떤 의도나 느낌이 더 두드러지는지 설명해 줘. 필요하면 둘째 문장에서 학습 표현과 대조해 줘. 의미가 겹치면 억지로 차이를 만들지 마.',
         '**기억할 점** — 이 말만으로는 단정할 수 없는 부분이나 흔한 오해 한 가지. 문맥에 따라 달라지면 분명히 밝혀 줘.',
-        '다음 “예문별 특징”에서는 입력 순서대로 번호와 영어 원문을 쓰고 그 아래에 각 예문만의 뉘앙스를 쉬운 한국어 1~2문장으로 설명해 줘. 화자가 무엇을 전하려는지, 특정 단어나 맥락이 어떤 느낌을 더하는지만 자연스럽게 풀어 줘. 공통 설명, 질문별 분석, 추가 예문이나 문법 항목을 반복하지 마.',
-        '마지막에 “Deep Dive 복사용” 제목을 쓰고, 예문별로 화자가 언제 어떤 의도로 말하는지 핵심 뉘앙스만 자연스러운 한국어 한 문장으로 정리해 줘. 각 줄은 40자 안팎으로 쓰고, 번호가 붙은 줄에는 공통 분석을 반복하지 마. 이 줄들에는 번호 외에 항목명, 영어 원문, 문법 설명, 상황 예시와 기억할 포인트는 넣지 마.'
+        '“예문별 특징”은 입력 순서대로 번호와 영어 원문을 적고, 그 아래에 그 말을 하는 구체적인 상황과 의도를 한국어 한 문장으로 적어 줘. 끝은 “~할 때 하는 말”로 맺어 줘. 예를 들면 “오늘 저녁에 초밥이 당긴다는 마음을 가볍게 표현할 때 하는 말”처럼 써 줘. 이 예시는 형식만 참고하고 실제 예문에 맞춰 써 줘.',
+        '뉘앙스는 영어를 스스로 떠올리기 위한 단서야. 영어 원문은 위 제목에만 쓰고, 뉘앙스 설명에는 예문의 영어 단어, 구절, 알파벳, 영어 발음을 한글로 옮긴 힌트, 문법 용어를 넣지 마. 한국어 해석을 그대로 되풀이하지 말고, 문맥에 없는 감정이나 배경도 단정하지 마.',
+        '마지막에 [Deep Dive 복사용] 제목을 쓰고 “예문별 특징”의 한국어 설명만 번호 순서대로 그대로 복사해 줘. 축약하거나 바꿔 쓰지 마. 각 번호는 1줄로 쓰고 모두 “~할 때 하는 말”로 끝나는지, 영어가 섞이지 않았는지 확인해 줘. 이 규칙은 [표현 노트]에는 적용하지 마.'
     ]:[
-        '각 작문이 내가 적은 상황과 전달 의도에 맞고 미국 영어로 자연스러운지 살펴봐 줘. 문장별로 잘한 점과 필요한 수정 이유만 한국어로 짧게 알려 줘.',
-        '끝에 “Deep Dive 복사용” 제목을 쓰고, 내 의도를 유지한 최종 영어 문장만 한 줄씩 적어 줘. 이미 자연스러우면 원문 그대로 포함해 줘. 번역이나 수정 기호는 넣지 마.'
+        '문장마다 먼저 나의 상황과 전달 의도가 서로 맞는지, 그 장면에서 학습 표현을 쓰면 의도한 뉘앙스와 말투가 자연스럽게 전달되는지 확인해 줘. 참고 예문과 상황이 달라도 자연스러우면 인정해 줘.',
+        '상황이 모호하거나 표현과 어울리지 않으면 그 이유와 이 표현이 어울리는 대안 상황을 한국어로 한 가지 짧게 알려 줘. 원래 의도에 더 맞는 영어 표현이 있으면 추천해 줘. 내 상황이나 의도를 임의로 바꾸지 마.',
+        '이어서 각 작문의 문법과 미국식 회화의 자연스러움을 점검하고 잘한 점과 필요한 수정 이유를 한국어로 간단히 알려 줘. 학습 표현이 어울리지 않으면 억지로 넣지 마.',
+        '끝에 [Deep Dive 복사용] 제목을 쓰고, 내 의도를 유지한 최종 영어 문장만 한 줄씩 적어 줘. 이미 자연스러우면 원문 그대로 포함해 줘. 번역이나 수정 기호는 넣지 마.'
     ];
     const format=compare
         ? [
-            '복사용 부분은 하나의 일반 텍스트 코드 블록에 넣어 줘. 처음 '+cards.length+'줄은 1. 부터 번호를 붙인 예문별 뉘앙스만 써 줘. 영어 원문을 생략하라는 지시는 이 번호가 붙은 줄에만 적용해 줘.',
-            '다음 줄에 [표현 노트]를 단독으로 쓰고, 한눈에 보는 뜻, 이럴 때 써요, 비슷한 표현과의 차이, 기억할 점 순서로 네 소제목을 그대로 써 줘. 각 소제목 바로 아래에 쉬운 한국어로 1~2문장씩 설명해 줘. 번호와 강조 기호는 생략해 줘.',
-            '뜻과 상황에는 화자의 마음을 담아 줘. 글자 수에 맞추려고 핵심 정보를 생략하지 말고, 이미 설명한 내용은 반복하지 마.',
+            '복사용 부분은 하나의 일반 텍스트 코드 블록에 넣어 줘. 처음 '+cards.length+'줄은 1. 부터 번호를 붙인 예문별 뉘앙스만 써 줘. 이 번호 줄에는 영어를 쓰지 마. [표현 노트]에서는 영어 비교 표현을 꼭 포함해 줘.',
+            '다음 줄에 [표현 노트]를 단독으로 쓰고, 한눈에 보는 뜻, 이럴 때 써요, 비슷한 표현과의 차이, 기억할 점 순서로 네 소제목을 그대로 써 줘. 각 소제목 아래에는 핵심을 짧고 자연스러운 해요체로 적어 줘. 예를 들어 “그때 먹고 싶은 음식을 말할 때 써요.”처럼 끝내 줘. [표현 노트]에서는 ‘~함’, ‘한정’처럼 끊지 마. 차이를 설명할 때만 두 문장까지 허용해. ‘자연스럽게’, ‘살짝’, ‘느낌을 더해요’ 같은 불필요한 수식은 빼 줘. 번호와 강조 기호는 생략해 줘.',
+            '뜻과 상황에는 화자의 마음을 담아 줘. 글자 수에 맞추려고 핵심 정보를 생략하지 말고, 표현 노트 안에서 같은 설명을 반복하지 마.',
             '“비슷한 표현과의 차이”에는 본문에서 소개한 다른 영어 표현을 맨 앞에 그대로 적고, 그 표현이 특히 강조하는 의미나 쓰임을 한국어로 이어 써 줘. 학습 표현 자체의 뜻은 반복하지 마. 길이를 줄이려고 비교 표현을 빼거나 한국어로만 바꾸지 마.',
             '출력 전에 복사용 블록의 비교 항목에 본문과 동일한 영어 비교 표현이 있는지 확인하고 빠졌으면 보완해 줘. 블록 뒤에 추가 설명은 생략해 줘.'
         ].join('\n')
         : '복사용 부분은 하나의 일반 텍스트 코드 블록 안에 입력 순서대로 1번부터 번호와 마침표를 붙여 정확히 '+cards.length+'줄만 넣어 줘. 제목은 블록 밖에 두고 그 뒤에 설명을 덧붙이지 마.';
     return [...instructions,format,
-        '',...cards.map((c,i)=>(i+1)+'. '+(compare?c.english:'참고 예문 · '+deepSources(deepEditor).map(x=>x.english).join(' / ')+'\n상황 · '+(c.situation||'')+'\n의도 · '+(c.intent||'')+'\n나의 작문 · '+(c.draft||'')))].join('\n');
+        '',...cards.map((c,i)=>(i+1)+'. '+(compare?c.english:'참고 예문 · '+c.english+'\n상황 · '+(c.situation||'')+'\n의도 · '+(c.intent||'')+'\n나의 작문 · '+(c.draft||'')))].join('\n');
 }
 function deepAnalysis(text){
     const blocks=[...text.matchAll(/\x60{3}[^\n]*\n([\s\S]*?)\x60{3}/g)];
@@ -3980,8 +4136,8 @@ function deepFinish(){
     if(s.step!==5)return;
     if(!deepCheck(5))return;
     const [ko,en]=deepTitleParts(s);
-    const korean=deepInput('한글 해석',ko,()=>{},false,'~라고 생각했어');
-    const english=deepInput('영어 표현',en,()=>{},false,'I thought ~');
+    const korean=deepInput('한글 해석',ko,()=>{},false,'작성예시  ~라고 생각했어');
+    const english=deepInput('영어 표현',en,()=>{},false,'작성예시  I thought ~');
     const first=korean.querySelector('input'),second=english.querySelector('input');
     first.enterKeyHint='next';second.enterKeyHint='done';
     const preview=element('div','dd-title-preview');
@@ -4033,7 +4189,7 @@ function deepBulk(s,key,fields,noteField){
     const targets=writing?s.cards:deepSources(s);
     const count=targets.length;
     const bulk=deepInput(writing?'첨삭 문장 붙여넣기 · '+count+'줄':'뉘앙스와 표현 노트 붙여넣기','',()=>{},true,
-        writing?'AI 답변의 [Deep Dive 복사용] 부분만 붙여 넣으세요.':'AI 답변의 [Deep Dive 복사용] 부분만 붙여 넣으세요.');
+        'AI 답변의 [Deep Dive 복사용] 부분만 붙여 넣으세요.');
     const box=bulk.querySelector('textarea');
     if(writing&&targets.some(c=>c.final)){
         box.value=targets.map((c,i)=>(i+1)+'. '+(c.final||'').replace(/\s+/g,' ')).join('\n');
@@ -4101,7 +4257,17 @@ function deepSearch(s){
     results.setAttribute('aria-label','표현 검색 결과');
     const catalog=deepCatalog(), selected=new Set(s.cards.map(c=>normalizeExpressionSearch(c.english)));
     const popup=deepPopup('표현 검색 🔍',search,results);
+    const title=popup.querySelector('h3');
+    const done=missionButton('선택 완료','deep-button deep-primary',()=>popup.close());
+    popup.children[0].append(done);
     function paint(){
+        const n=deepSources(s).length;
+        title.textContent='표현 검색 · '+n+'/3';
+        search.disabled=n>=3;
+        if(search.disabled){
+            results.replaceChildren(element('p','','예문 3개를 선택했어요.'));
+            done.focus();return;
+        }
         const q=normalizeExpressionSearch(search.value);
         const found=catalog.filter(c=>!selected.has(normalizeExpressionSearch(c.english))&&
             (!q||normalizeExpressionSearch(c.english+' '+c.korean+' '+c.area).includes(q)));
@@ -4113,11 +4279,13 @@ function deepSearch(s){
             for(const c of page){
                 const pick=missionButton('','deep-result',()=>{
                     if(deepSources(s).length>=3)return;
-                    const spare=s.cards.find(x=>x.sourceId);
+                    const spare=s.cards.find(x=>x.sourceId&&!deepHasScene(x));
                     if(spare){
                         Object.assign(spare,c,{id:spare.id,nuance:''});delete spare.sourceId;
                     }else s.cards.push(deepNewCard(c));
-                    popup.close();deepRenderEditor();
+                    selected.add(normalizeExpressionSearch(c.english));
+                    deepRenderEditor();paint();
+                    if(!search.disabled){search.focus({preventScroll:true});search.select?.();}
                 });
                 pick.append(element('strong','',c.english),element('span','',c.korean),element('small','',c.area+' · CH '+c.chapter));
                 results.append(pick);
@@ -4165,17 +4333,55 @@ function deepFeedback(text,final,showHints=true){
     if(r.spellings.length)box.append(element('small','','이름 표기 · '+r.spellings.join(', ')));
     return box;
 }
-function deepExercise(c,i,retry,fields){
+function deepRetryForm(cards,onFinish=null){
+    const practice=!!onFinish;
+    const footer=document.getElementById('dd-action');
+    function render(graded){
+        deepBody.replaceChildren();
+        deepStatus.textContent='';
+        cards.forEach((c,i)=>{
+            c.retryChecked=graded;
+            deepExercise(c,i,true,[],practice,()=>{
+                render(false);
+                deepBody.querySelectorAll('textarea')[i]?.focus();
+            });
+        });
+        deepBody.scrollTop=0;
+        if(graded){
+            const again=missionButton('⟳ 재도전','deep-button deep-primary',()=>{
+                cards.forEach(c=>c.retry='');
+                render(false);
+            });
+            footer.replaceChildren(again,missionButton('완료','deep-button dd-next',onFinish||deepFinish));
+        }else{
+            footer.replaceChildren(missionButton('채점하기','deep-button dd-next',()=>{
+                const i=cards.findIndex(c=>!studyWritingTokens(c.retry||'').length);
+                if(i>=0){
+                    const c=cards[i];
+                    deepStatus.textContent=(c.original?'기본 예문 ':'작문 ')+(c.number||i+1)+'번을 작성해 주세요.';
+                    deepBody.querySelectorAll('textarea')[i]?.focus();return;
+                }
+                render(true);
+            }));
+        }
+    }
+    if(practice)cards.forEach(c=>c.retry='');
+    render(!practice&&cards.every(c=>c.retryChecked&&studyWritingTokens(c.retry||'').length));
+}
+function deepExercise(c,i,retry,fields,practice=false,reopen=null){
     const card=element('section','deep-card dd-exercise');
     const problem=element('div','dd-problem');
-    problem.append(deepContext('나의 상황',c.situation),deepContext('내가 전달하고 싶은 말',c.intent,true,deepSources(deepEditor).map(x=>x.english).join('  /  ')));
+    if(c.original){
+        if(c.situation)problem.append(deepContext('뉘앙스',c.situation));
+        problem.append(deepContext('한글 뜻',c.intent,true));
+    }else problem.append(deepContext('나의 상황',c.situation),deepContext('내가 전달하고 싶은 말',c.intent,true,c.english));
     const area=element('div','dd-answer');
     const key=retry?'retry':'draft';
     function paint(){
         const checked=retry?c.retryChecked:c.final;
         if(checked&&c[key]?.trim()&&c.final){
-            area.replaceChildren(element('small','',retry?'다시 쓴 문장':'나의 작문'),deepFeedback(c[key],c.final,retry),
-                missionButton('수정하기','dd-edit',()=>edit(true)));
+            area.replaceChildren(element('small','',retry?'다시 쓴 문장':'나의 작문'),deepFeedback(c[key],c.final,retry));
+            if(!practice)area.append(missionButton('수정하기','dd-edit',reopen||(()=>edit(true))));
         }else edit(false);
     }
     function edit(focus){
@@ -4190,7 +4396,7 @@ function deepExercise(c,i,retry,fields){
         if(focus)field.querySelector('textarea').focus();
     }
     fields.push(paint);paint();
-    card.append(element('strong','dd-ribbon','작문 '+(i+1)),problem,area);
+    card.append(element('strong','dd-ribbon',(c.original?'기본 예문 ':'작문 ')+(c.number||i+1)),problem,area);
     deepBody.append(card);
 }
 function deepMissing(s,through){
@@ -4260,54 +4466,54 @@ function deepHasScene(c){
     return !!(c.situation||c.intent||c.draft||c.final||c.retry);
 }
 function deepScenes(s,sources){
-    const box=element('section','deep-card dd-example-card dd-summary');
-    sources.forEach((c,i)=>{
-        const entry=element('section','');
-        entry.append(element('strong','',(i+1)+'. '+c.english));
-        if(c.korean)entry.append(element('span','',c.korean));
-        entry.append(element('small','',c.nuance));
-        box.append(entry);
-    });
-    deepBody.append(box);
     if(s.note?.trim()){
         const note=element('details','dd-note');
         note.append(element('summary','','📑 표현노트'),deepNoteView(s.note));
         deepBody.append(note);
     }
-    // Keep one source per example for compatibility with older sets and whale links.
-    function appendScene(){
-        const ref=deepReference(sources[0]);
-        s.cards.push({...deepNewCard(ref),nuance:ref.nuance});
-    }
-    deepBody.append(element('small','dd-count','선택한 예문 '+sources.length+'개 · 기본 상황 '+sources.length+'개. 필요한 만큼 작문을 추가할 수 있어요.'));
-    s.cards.forEach((c,i)=>{
-        const panel=element('section','deep-card dd-scene');
-        const header=element('div','dd-row');
-        header.append(element('strong','','상황 '+(i+1)));
-        if(s.cards.length>sources.length)header.append(missionButton('삭제','dd-edit',()=>{
-            if(deepHasScene(c)&&!confirm('이 상황과 작문을 삭제할까요?'))return;
-            const refs=sources.map(deepReference);
-            s.cards.splice(i,1);
-            // Preserve the display order of examples independently of the removed exercise.
-            s.cards.forEach((item,n)=>{
-                Object.assign(item,refs[n]||refs[0]);
-                if(n<refs.length)delete item.sourceId;
-                else item.sourceId=s.cards[0].id;
-            });
+    // Keep every extra exercise next to the source it was created from.
+    s.cards=sources.flatMap(source=>deepGroup(s,source));
+    sources.forEach((source,n)=>{
+        const box=element('section','deep-card dd-example-card dd-summary');
+        const entry=element('section','');
+        entry.append(element('strong','',(n+1)+'. '+source.nuance),element('span','',source.english));
+        if(source.korean)entry.append(element('small','',source.korean));
+        box.append(entry);
+        deepBody.append(box);
+        const group=deepGroup(s,source);
+        for(const c of group){
+            const index=s.cards.indexOf(c);
+            const panel=element('section','deep-card dd-scene');
+            const header=element('div','dd-row');
+            header.append(element('strong','','작문 '+(index+1)));
+            if(group.length>1)header.append(missionButton('삭제','dd-edit',()=>{
+                if(deepHasScene(c)&&!confirm('이 상황과 작문을 삭제할까요?'))return;
+                s.cards.splice(index,1);
+                if(c===source){
+                    const next=group[1];
+                    delete next.sourceId;
+                    for(const rest of group.slice(2))rest.sourceId=next.id;
+                }
+                deepRenderEditor();
+            }));
+            const update=(key,v)=>{
+                if(v!==c[key]){c.final='';c.retryChecked=false;}
+                c[key]=v;
+            };
+            panel.append(header,deepInput('나의 상황',c.situation,v=>update('situation',v),true,'구체적인 상황을 떠올려 보세요.'),
+                deepInput('내가 전달하고 싶은 말',c.intent,v=>update('intent',v),true,'상대에게 어떤 의미를 전달할까요?'));
+            deepBody.append(panel);
+        }
+        const add=missionButton('＋ 작문 추가','deep-button dd-add',()=>{
+            const ref=deepReference(source);
+            const index=s.cards.indexOf(group.at(-1))+1;
+            s.cards.splice(index,0,{...deepNewCard(ref),nuance:ref.nuance});
             deepRenderEditor();
-        }));
-        const update=(key,v)=>{
-            if(v!==c[key]){c.final='';c.retryChecked=false;}
-            c[key]=v;
-        };
-        panel.append(header,deepInput('나의 상황',c.situation,v=>update('situation',v),true,'구체적인 상황을 떠올려 보세요.'),
-            deepInput('내가 전달하고 싶은 말',c.intent,v=>update('intent',v),true,'상대에게 어떤 의미를 전달할까요?'));
-        deepBody.append(panel);
+            deepBody.querySelectorAll('textarea')[index*2]?.focus();
+        });
+        add.setAttribute('aria-label',(n+1)+'번 예문에 작문 추가');
+        deepBody.append(add);
     });
-    deepBody.append(missionButton('＋ 작문 추가','deep-button dd-add',()=>{
-        appendScene();deepRenderEditor();
-        deepBody.querySelectorAll('textarea')[(s.cards.length-1)*2]?.focus();
-    }));
 }
 
 function deepRenderEditor() {
@@ -4379,18 +4585,15 @@ function deepRenderEditor() {
         heading.append(missionButton('AI 분석','deep-button deep-primary',()=>deepBulk(s,'nuance',fields,field)));
     }else if(step===3){
         deepScenes(s,sources);
-    }else{
+    }else if(step===4){
         const fields=[];
-        s.cards.forEach((c,i)=>deepExercise(c,i,step===5,fields));
-        if(step===4)heading.append(missionButton('AI 첨삭','deep-button deep-primary',()=>deepBulk(s,'final',fields)));
-        else heading.append(missionButton('채점하기','deep-button deep-primary',()=>{
-            const first=s.cards.findIndex(c=>!studyWritingTokens(c.retry||'').length);
-            s.cards.forEach((c,i)=>{if(studyWritingTokens(c.retry||'').length){c.retryChecked=true;fields[i]();}});
-            deepStatus.textContent=first<0?'채점을 마쳤어요.':'작문 '+(first+1)+'번을 작성해 주세요.';
-            if(first>=0)deepBody.querySelector('textarea')?.focus();
-        }));
+        s.cards.forEach((c,i)=>deepExercise(c,i,false,fields));
+        heading.append(missionButton('AI 첨삭','deep-button deep-primary',()=>deepBulk(s,'final',fields)));
+    }else{
+        deepRetryForm(s.cards);
+        return;
     }
-    document.getElementById('dd-action').replaceChildren(missionButton(step===5?'완료':'다음','deep-button dd-next',step===5?deepFinish:()=>deepGo(step+1)));
+    document.getElementById('dd-action').replaceChildren(missionButton('다음','deep-button dd-next',()=>deepGo(step+1)));
 }
 function deepGo(target){
     if(deepBusy||!deepEditor||target===deepEditor.step)return;
@@ -4480,7 +4683,7 @@ async function deepSave(complete, advance=false) {
             if(next.categoryId&&!deepCategories(state).some(([id])=>id===next.categoryId))next.categoryId=null;
             let statePatch={sets:{[input.id]:next}}, rewardPatch=null, earned=false;
             if(complete){
-                next.talkRounds=deepRounds(old);
+                next.talkRounds=deepTalkRounds(old);
                 next.lastTalk=old?.lastTalk||null;
                 next.step=5;next.editDraft=null;next.completedAt=old?.completedAt||now;
                 next.cards=input.cards.map(c=>{
@@ -4514,7 +4717,6 @@ async function deepSave(complete, advance=false) {
             if(deepWrites.get(editor)===write&&deepStatus.textContent==='저장 중…')deepStatus.textContent='임시 저장했어요.';
             return;
         }
-        if(complete&&deepFilter)deepFilter=result.state.sets[input.id].categoryId||'';
         deepDialog.close();renderJubRewards();renderStackUpHome();
         showAppNotice(complete?(result.earned?'Deep Dive 완료! 포도알 '+DEEP_GRAPES_PER_SET+'개를 받았어요.':'수정한 내용을 저장했어요.'):'임시 저장했어요.');
     }catch(e){
@@ -4669,6 +4871,17 @@ async function deepRate(card, rating){
 function deepCanClose(){
     if(deepBusy||deepWrites.has(deepEditor)){
         deepStatus.textContent='저장 중…';return false;
+    }
+    // Closing a completed set on Step 2 should not discard manual edits.
+    if(deepEditor?.step===2&&deepEditor.completedAt&&progressReady&&currentUserUid){
+        const set=deepDiveState.sets?.[deepEditor.id];
+        const prior=Array.isArray(set?.editDraft?.cards)?set.editDraft:set;
+        if(prior&&((deepEditor.note||'')!==(prior.note||'')||deepSources(deepEditor).some(c=>
+            (c.nuance||'')!==(prior.cards.find(x=>x.id===c.id)?.nuance||'')))){
+            if(deepStatus.textContent?.startsWith('저장 실패')&&confirm('저장하지 않은 변경 내용을 버리고 닫을까요?'))return true;
+            void deepSave(false);
+            return false;
+        }
     }
     return true;
 }
